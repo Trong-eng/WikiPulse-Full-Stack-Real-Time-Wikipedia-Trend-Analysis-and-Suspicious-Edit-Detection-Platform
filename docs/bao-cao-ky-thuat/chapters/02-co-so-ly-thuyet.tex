@@ -1,205 +1,380 @@
 \chapter{Cơ sở lý thuyết và công nghệ}\label{chap:nen}
 
-Chương này giải thích các khái niệm mà thiết kế ở Chương~\ref{chap:thietke} dựa vào: dữ liệu luồng khác dữ liệu tĩnh ở
-đâu, Kafka giữ sự kiện thế nào, Spark tổng hợp theo thời gian ra sao khi sự kiện đến lộn xộn, vì sao dữ liệu được lưu
-thành ba tầng, và vì sao Cassandra được chọn để phục vụ kết quả.
+\section{Xử lý dữ liệu luồng}\label{sec:luong}
 
-\section{Bài toán xử lý dữ liệu luồng}\label{sec:luong}
-Dữ liệu tĩnh (một file, một bảng) có điểm bắt đầu và kết thúc: chạy truy vấn một lần là có kết quả. Dữ liệu luồng thì
-\textbf{không bao giờ kết thúc}: sự kiện đến liên tục, kết quả phải được tính dần và cập nhật mãi. Ngoài ra, mỗi sự kiện
-có hai mốc thời gian khác nhau:
+Khác với việc xử lý một tập dữ liệu có sẵn, xử lý dữ liệu luồng 
+(stream processing) là quá trình tiếp nhận và xử lý các sự kiện 
+liên tục, cho phép cập nhật kết quả khi có dữ liệu mới.
+
+Trong hệ thống xử lý dữ liệu luồng, cần phân biệt hai mốc thời gian:
+
 \begin{itemize}
-  \item \textbf{Event time}: lúc sự việc thật sự xảy ra, ví dụ lúc một người bấm lưu chỉnh sửa trên Wikipedia.
-  \item \textbf{Processing time}: thời điểm hệ thống xử lý sự kiện; thời điểm nhận là một mốc khác.
+    \item \textbf{Event time}: thời điểm sự kiện xảy ra tại nguồn 
+    dữ liệu, chẳng hạn thời điểm một chỉnh sửa được lưu trên 
+    Wikipedia.
+
+    \item \textbf{Processing time}: thời điểm sự kiện được xử lý 
+    bởi hệ thống.
 \end{itemize}
-Hai mốc này lệch nhau vì mạng chậm, nguồn mất kết nối rồi gửi bù, hay hệ thống tạm dừng. Hình~\ref{fig:eventtime} cho thấy
-ba hiện tượng mà mọi hệ thống luồng phải xử lý.
+
+Do độ trễ truyền dữ liệu hoặc gián đoạn kết nối, các sự kiện có thể 
+đến muộn, đến không đúng thứ tự hoặc xuất hiện nhiều lần, như minh họa 
+trong Hình~\ref{fig:eventtime}.
 
 \begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{so-do/theory-01-event-time.pdf}
-\caption{Event time và processing time. Mỗi mũi tên nối lúc sự kiện xảy ra với lúc hệ thống xử lý. Sự kiện có thể đến
-\textcolor{wpamber}{muộn và lộn thứ tự} (e3), \textcolor{wpred}{đến hai lần} khi nguồn gửi lại (e5), hoặc đến ở dạng
-hỏng không đọc được.}\label{fig:eventtime}
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-01-event-time.pdf}
+    \caption{Minh họa sự khác biệt giữa thứ tự xảy ra và thứ tự 
+    xử lý sự kiện}
+    \label{fig:eventtime}
 \end{figure}
 
-Nếu đếm theo processing time, kết quả phụ thuộc vào việc mạng nhanh hay chậm, và chạy lại cùng dữ liệu sẽ ra số khác.
-WikiPulse dùng \textbf{event time} để xếp event vào window theo thời điểm nguồn. Kết quả vẫn phụ thuộc dữ liệu đầu vào, watermark, trạng thái và thứ tự đến; replay không tự bảo đảm cùng kết quả trong mọi điều kiện. Hệ thống cần xử lý late event, bản trùng và bản ghi hỏng. Các mục sau giải thích cách làm từng việc.
+Nếu thống kê theo processing time, một chỉnh sửa xảy ra lúc 10:00 
+nhưng được xử lý lúc 10:02 sẽ được tính vào thời điểm 10:02. Điều 
+này khiến kết quả thống kê có thể không phản ánh đúng thời điểm 
+diễn ra hoạt động chỉnh sửa.
 
-\section{Luồng sự kiện thay đổi của Wikipedia}
-Wikimedia công bố mọi thay đổi trên các dự án của mình qua dịch vụ EventStreams~\cite{eventstreams}. Client mở một kết nối
-HTTP dài và nhận từng sự kiện dạng JSON ngay khi nó xảy ra (giao thức Server-Sent Events). Bảng~\ref{tab:recentchange} liệt
-kê các thông tin của một sự kiện mà hệ thống dùng tới.
+Vì vậy, WikiPulse sử dụng event time để tổng hợp dữ liệu theo thời 
+điểm xảy ra sự kiện. Hệ thống đồng thời cần xử lý các sự kiện đến 
+muộn, dữ liệu trùng lặp và dữ liệu không hợp lệ.
+
+\section{Nguồn dữ liệu Wikimedia EventStreams}
+
+Wikimedia EventStreams là dịch vụ cung cấp các luồng dữ liệu sự kiện 
+từ các dự án của Wikimedia~\cite{eventstreams}. Trong đồ án này, 
+WikiPulse sử dụng luồng \texttt{recentchange} để thu thập các sự kiện 
+chỉnh sửa, tạo trang và các thay đổi khác trên Wikipedia.
+
+Dữ liệu được truyền dưới dạng JSON thông qua giao thức Server-Sent 
+Events (SSE). Giao thức này cho phép máy chủ gửi dữ liệu liên tục 
+đến ứng dụng thông qua một kết nối HTTP mà không cần gửi yêu cầu 
+mới cho mỗi sự kiện.
+
+Bảng~\ref{tab:recentchange} trình bày các trường dữ liệu chính 
+được sử dụng trong quá trình phân tích.
 
 \begin{table}[H]
-\centering\small
-\renewcommand{\arraystretch}{1.18}
-\caption{Thông tin chính trong một sự kiện thay đổi và cách hệ thống dùng}\label{tab:recentchange}
-\begin{tabularx}{\linewidth}{@{}lXX@{}}
-\toprule
-\textbf{Thông tin} & \textbf{Ý nghĩa} & \textbf{Dùng để} \\ \midrule
-Định danh sự kiện & Duy nhất cho mỗi sự kiện & Loại bản trùng \\
-Thời điểm & Lúc thay đổi xảy ra (event time) & Xếp vào cửa sổ thời gian \\
-Wiki, trang & Ví dụ \enquote{enwiki}, tên bài viết & Nhóm kết quả theo wiki, theo trang \\
-Loại thay đổi & Sửa trang, tạo trang mới, ghi nhật ký & Đếm từng loại \\
-Kích thước trước, sau & Số byte của trang & Phát hiện xóa nhiều nội dung \\
-Người sửa, cờ ẩn danh, cờ bot & Tài khoản hoặc địa chỉ IP và các cờ & Silver băm user với salt; giữ các cờ. Bronze raw giữ payload nguồn \\
-\bottomrule
-\end{tabularx}
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các trường dữ liệu chính của luồng recentchange}
+    \label{tab:recentchange}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Trường dữ liệu} & \textbf{Ý nghĩa} 
+        & \textbf{Mục đích sử dụng} \\
+        \midrule
+        \texttt{meta.id} & Định danh sự kiện 
+        & Loại bỏ dữ liệu trùng lặp \\
+
+        \texttt{timestamp} & Thời điểm xảy ra thay đổi 
+        & Thống kê theo thời gian \\
+
+        \texttt{wiki} & Mã wiki, ví dụ enwiki và viwiki 
+        & Phân loại nguồn dữ liệu \\
+
+        \texttt{title} & Tên trang 
+        & Phân tích xu hướng chỉnh sửa \\
+
+        \texttt{type} & Loại thay đổi 
+        & Phân loại và thống kê sự kiện \\
+
+        \texttt{length} & Kích thước nội dung trước và sau 
+        chỉnh sửa (byte) 
+        & Tính mức độ thay đổi nội dung \\
+
+        \texttt{user} & Thông tin người chỉnh sửa 
+        & Thống kê người chỉnh sửa \\
+
+        \texttt{bot} & Thông tin nhận biết hoạt động của bot 
+        & Thống kê hoạt động của bot \\
+
+        \texttt{comment} & Nội dung tóm tắt chỉnh sửa 
+        & Nhận diện dấu hiệu hoàn tác \\
+        \bottomrule
+    \end{tabularx}
 \end{table}
 
-Kết nối dài có thể đứt. Khi nối lại, client có thể nhận lại một phần sự kiện đã nhận, nên phía sau phải chịu được bản
-trùng. Ngoài sự kiện thật, Wikimedia còn phát định kỳ \textbf{sự kiện canary} để tự kiểm tra hệ thống của họ; các sự
-kiện này phải bị loại khỏi số liệu.
-Collector dùng ACK liên tiếp của Kafka để chọn SSE ID khi reconnect trong cùng tiến trình. Cursor chỉ ở bộ nhớ; restart hoặc nguồn không còn giữ vị trí có thể dẫn tới thiếu, trong khi retry có thể tạo bản trùng. Không cam kết exactly-once.
+Ngoài dữ liệu thay đổi thực tế, Wikimedia còn phát các sự kiện 
+kiểm tra (canary events) nhằm giám sát hoạt động của luồng dữ liệu. 
+Các sự kiện này cần được loại khỏi quá trình thống kê và phân tích.
 
-\section{Apache Kafka: bộ đệm sự kiện bền vững}
-Kafka~\cite{kreps2011} lưu sự kiện thành một \textbf{nhật ký chỉ ghi thêm} (append-only log). Các khái niệm chính
-(Hình~\ref{fig:kafka}):
+Khi kết nối bị gián đoạn, EventStreams hỗ trợ tiếp tục nhận dữ liệu 
+từ vị trí đã lưu. Tuy nhiên, quá trình kết nối lại có thể phát sinh 
+dữ liệu trùng lặp, do đó hệ thống cần có cơ chế nhận diện và loại bỏ 
+các sự kiện trùng lặp.
+
+\section{Apache Kafka}
+
+Apache Kafka là một nền tảng truyền tải và lưu trữ dữ liệu sự kiện 
+phân tán, được sử dụng phổ biến trong các hệ thống xử lý dữ liệu 
+luồng~\cite{kreps2011}.
+
+Các khái niệm cơ bản của Kafka bao gồm:
+
 \begin{itemize}
-  \item \textbf{Topic}: một kênh sự kiện, ví dụ kênh chứa các thay đổi thô của Wikipedia.
-  \item \textbf{Partition}: topic được chia thành nhiều nhật ký song song để chia tải. Mỗi sự kiện trong một partition có
-        số thứ tự tăng dần gọi là \textbf{offset}.
-  \item \textbf{Key}: producer gắn key cho mỗi sự kiện; với partitioner và số partition không đổi, cùng key được định tuyến vào cùng partition. Thứ tự được hiểu trong partition, không phải bảo đảm thứ tự toàn hệ thống. WikiPulse dùng key theo wiki và trang.
-  \item \textbf{Consumer} tự nhớ mình đã đọc đến offset nào, nên có thể dừng rồi đọc tiếp, hoặc đọc lại từ đầu.
+    \item \textbf{Producer}: thành phần gửi dữ liệu vào Kafka.
+
+    \item \textbf{Topic}: kênh lưu trữ các bản ghi có cùng chủ đề.
+
+    \item \textbf{Partition}: một phần của topic, cho phép dữ liệu 
+    được lưu trữ và xử lý song song.
+
+    \item \textbf{Offset}: vị trí của một bản ghi trong partition, 
+    được sử dụng để xác định vị trí đọc dữ liệu.
+
+    \item \textbf{Consumer}: thành phần đọc dữ liệu từ Kafka.
 \end{itemize}
 
+Các bản ghi mới được ghi vào cuối mỗi partition. Kafka bảo đảm 
+thứ tự bản ghi trong từng partition, nhưng không bảo đảm thứ tự 
+trên toàn bộ topic. Producer có thể sử dụng key để phân phối 
+các bản ghi vào các partition phù hợp.
+
 \begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{so-do/theory-02-kafka.pdf}
-\caption{Topic Kafka gồm ba partition. Mỗi ô là một sự kiện, số trong ô là offset. Producer ghi vào cuối nhật ký;
-consumer (Spark) đọc theo offset và lưu trạng thái theo checkpoint.}\label{fig:kafka}
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-02-kafka.pdf}
+    \caption{Mô hình truyền tải dữ liệu trong Apache Kafka}
+    \label{fig:kafka}
 \end{figure}
 
-Trong WikiPulse, Kafka đứng giữa nguồn sự kiện và Spark. Khi Spark dừng, Kafka có thể giữ dữ liệu trong phạm vi retention và trạng thái broker; Spark có thể phục hồi từ checkpoint hợp lệ nếu dữ liệu còn tồn tại. REPLAY ghi fixture vào cùng topic để kiểm thử phần xử lý phía sau; kết quả còn phụ thuộc cấu hình và trạng thái của lần chạy.
+Khác với hàng đợi truyền thống, dữ liệu trong Kafka không bị xóa 
+ngay sau khi được đọc mà được lưu lại theo chính sách lưu trữ 
+(retention). Nhờ đó, consumer có thể đọc lại dữ liệu nếu các bản 
+ghi vẫn còn được lưu trong Kafka.
+
+Trong WikiPulse, Kafka đóng vai trò trung gian giữa thành phần 
+thu thập dữ liệu và Spark Structured Streaming, giúp quá trình 
+thu thập và xử lý dữ liệu hoạt động độc lập.
 
 \section{Spark Structured Streaming}
+
+Spark Structured Streaming là công cụ xử lý dữ liệu luồng được 
+xây dựng trên Spark SQL, cho phép thực hiện các phép truy vấn, 
+lọc và tổng hợp dữ liệu liên tục~\cite{armbrust2018}.
+
 \subsection{Mô hình micro-batch}
-Spark Structured Streaming~\cite{armbrust2018} cho phép viết truy vấn trên luồng giống như truy vấn trên một bảng bình
-thường. Stream được coi là một \textbf{bảng không giới hạn}, mỗi event mới là một dòng thêm vào. Spark dùng trigger
-có khoảng mặc định 10 giây trong WikiPulse để lấy dữ liệu mới thành một \textbf{micro-batch}, tính từ state lần trước rồi
-ghi kết quả ra đích (Hình~\ref{fig:microbatch}). Nếu batch xử lý lâu, nhịp thực tế có thể chậm hơn cấu hình.
+
+Spark Structured Streaming xem dữ liệu luồng như một bảng dữ liệu 
+được bổ sung liên tục, trong đó mỗi sự kiện mới tương ứng với một 
+dòng dữ liệu.
+
+Thay vì xử lý riêng lẻ từng sự kiện, Spark có thể chia dữ liệu 
+đầu vào thành các nhóm nhỏ gọi là micro-batch. Mỗi micro-batch 
+được xử lý để cập nhật kết quả dựa trên dữ liệu mới và trạng thái 
+xử lý trước đó, nếu truy vấn cần duy trì trạng thái.
+
+Thời điểm bắt đầu xử lý các micro-batch được điều khiển bởi 
+trigger. Trong WikiPulse, khoảng thời gian này được cấu hình 
+là 10 giây. Nếu thời gian xử lý một micro-batch vượt quá khoảng 
+thời gian đã cấu hình, micro-batch tiếp theo sẽ phải chờ đến 
+khi quá trình xử lý hiện tại hoàn thành.
 
 \begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{so-do/theory-03-microbatch.pdf}
-\caption{Mô hình micro-batch với trigger mặc định 10 giây; thời điểm thực tế phụ thuộc thời gian xử lý. Query kết hợp batch với state trong checkpoint.}\label{fig:microbatch}
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-03-microbatch.pdf}
+    \caption{Mô hình xử lý micro-batch trong Spark Structured Streaming}
+    \label{fig:microbatch}
 \end{figure}
 
-\textbf{Checkpoint} lưu hai thứ: đã đọc Kafka tới offset nào, và trạng thái đang tính dở (ví dụ số đếm của các cửa sổ chưa
-chốt). Spark có thể phục hồi từ checkpoint hợp lệ nếu nguồn còn dữ liệu và state/schema tương thích. Checkpoint gắn chặt với cấu trúc
-truy vấn: đổi cách tính có trạng thái thì phải dùng checkpoint mới.
+Spark sử dụng checkpoint để lưu thông tin về tiến độ và trạng 
+thái xử lý, bao gồm các offset đã đọc từ Kafka và kết quả tính 
+toán trung gian của các phép tổng hợp. Khi quá trình xử lý bị 
+gián đoạn, checkpoint cho phép Spark khôi phục trạng thái và 
+tiếp tục xử lý nếu dữ liệu cần thiết vẫn còn tồn tại.
 
 \subsection{Window và watermark}
-Để đếm \enquote{mỗi phút có bao nhiêu chỉnh sửa}, sự kiện được xếp vào các \textbf{cửa sổ} 1 phút theo event time. Câu hỏi
-khó là: \emph{khi nào thì một cửa sổ được coi là đủ?} Sự kiện của phút 00:00 có thể vẫn đang trên đường tới. Spark trả
-lời bằng \textbf{watermark}~\cite{akidau2015}:
+
+Trong xử lý dữ liệu luồng, window (cửa sổ thời gian) được sử dụng 
+để nhóm các sự kiện theo từng khoảng thời gian nhằm thực hiện 
+các phép tổng hợp. Ví dụ, để thống kê số lượt chỉnh sửa trong 
+từng phút, WikiPulse sử dụng các cửa sổ có độ dài một phút 
+dựa trên event time.
+
+Do các sự kiện có thể đến không đúng thứ tự, một cửa sổ vẫn có 
+thể nhận thêm dữ liệu sau khi khoảng thời gian tương ứng đã 
+kết thúc. Spark Structured Streaming sử dụng watermark để xác 
+định thời điểm có thể hoàn tất kết quả tổng hợp và giải phóng 
+trạng thái xử lý của các cửa sổ cũ~\cite{akidau2015}.
+
+Về nguyên tắc, watermark được xác định như sau:
+
 \[
-  \text{watermark} = \text{event time lớn nhất đã thấy} - \text{độ trễ cho phép (10 phút)}.
+    W = t_{\max} - \Delta t
 \]
-Khi watermark tiến qua cuối window, query có thể xuất kết quả finalized theo output mode. Sự kiện đến quá muộn có thể bị loại khỏi phép tính có state, trong khi Bronze raw vẫn giữ bản ghi Kafka. Watermark dựa trên event time quan sát được và tiến độ query, không phải timer theo đồng hồ; khi stream im lặng không thể giả định Gold lập tức được chốt.
-Hình~\ref{fig:watermark} minh họa bằng chính dữ liệu mẫu của dự án.
+
+Trong đó:
+
+\begin{itemize}
+    \item $W$: mốc thời gian watermark.
+    \item $t_{\max}$: event time lớn nhất đã quan sát được.
+    \item $\Delta t$: ngưỡng trễ được cấu hình.
+\end{itemize}
+
+Ví dụ, với ngưỡng trễ 10 phút và event time lớn nhất là 00:12:10, 
+mốc watermark tương ứng là 00:02:10. Khi watermark tiến tới mốc 
+này, cửa sổ từ 00:00 đến 00:01 đủ điều kiện hoàn tất kết quả 
+tổng hợp, như minh họa trong Hình~\ref{fig:watermark}.
 
 \begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{so-do/theory-04-watermark.pdf}
-\caption{Watermark trên dữ liệu mẫu. Sự kiện lúc 00:12:10 đẩy watermark tới 00:02:10, nên cửa sổ 00:00 (5 chỉnh sửa
-enwiki) được chốt. Các window có cuối sau watermark này chưa đủ điều kiện finalized chỉ dựa trên mốc đó.}\label{fig:watermark}
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-04-watermark.pdf}
+    \caption{Minh họa cơ chế watermark với ngưỡng trễ 10 phút}
+    \label{fig:watermark}
 \end{figure}
 
-Độ trễ cho phép là một sự đánh đổi: dài thì đếm được nhiều sự kiện muộn hơn nhưng phải giữ nhiều trạng thái và chờ lâu
-mới có số chốt; ngắn thì ngược lại. Dự án chọn 10 phút.
+Watermark được cập nhật dựa trên event time của dữ liệu trong 
+quá trình xử lý, không phụ thuộc trực tiếp vào thời gian thực. 
+Các sự kiện đến quá muộn có thể bị loại khỏi phép tổng hợp.
 
-\subsection{Số tạm tính và số đã chốt}
-Người xem dashboard muốn thấy số ngay, không muốn chờ 10 phút. Spark có hai \textbf{chế độ xuất} kết quả, và WikiPulse
-dùng cả hai cho cùng một phép đếm (Bảng~\ref{tab:chedo}).
+Ngưỡng trễ càng lớn, hệ thống càng có khả năng tiếp nhận các 
+sự kiện đến muộn, nhưng cần duy trì trạng thái xử lý lâu hơn. 
+Trong WikiPulse, ngưỡng trễ được cấu hình là 10 phút.
+
+\subsection{Chế độ xuất kết quả}
+
+Spark Structured Streaming cung cấp ba chế độ xuất kết quả 
+(output mode): Append, Update và Complete. Các chế độ này 
+quy định cách kết quả của truy vấn được xuất sau mỗi 
+micro-batch~\cite{sparkguide}.
+
+Trong WikiPulse, hai chế độ Append và Update được sử dụng 
+để đáp ứng các mục đích khác nhau, bao gồm cập nhật số liệu 
+theo thời gian thực và lưu trữ kết quả tổng hợp cuối cùng.
 
 \begin{table}[H]
-\centering\small
-\caption{Hai chế độ xuất kết quả}\label{tab:chedo}
-\begin{tabularx}{\linewidth}{@{}lXXX@{}}
-\toprule
-\textbf{Chế độ} & \textbf{Khi nào ghi} & \textbf{Tính chất} & \textbf{Đích trong WikiPulse} \\ \midrule
-Update & Mỗi batch, mọi cửa sổ vừa thay đổi & Nhanh; số còn có thể tăng (tạm tính) & Activity: Cassandra; trends: Parquet hoặc Cassandra theo cấu hình \\
-Append & Khi window đủ điều kiện theo watermark & Kết quả finalized; thời điểm xuất phụ thuộc tiến độ event time & Tầng Gold, cho phân tích \\
-\bottomrule
-\end{tabularx}
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{So sánh hai chế độ xuất kết quả được sử dụng trong WikiPulse}
+    \label{tab:chedo}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Chế độ} & \textbf{Cách xuất kết quả} 
+        & \textbf{Mục đích trong WikiPulse} \\
+        \midrule
+
+        Update & Xuất các dòng kết quả mới hoặc đã thay đổi 
+        sau mỗi micro-batch. 
+        & Cập nhật số liệu trên dashboard. \\
+
+        Append & Xuất các dòng kết quả mới. Đối với phép tổng hợp 
+        theo cửa sổ có sử dụng watermark, kết quả được xuất khi 
+        cửa sổ đủ điều kiện hoàn tất. 
+        & Lưu trữ kết quả tổng hợp cuối cùng. \\
+
+        \bottomrule
+    \end{tabularx}
 \end{table}
 
-Spark có một giới hạn quan trọng: một truy vấn ở chế độ Update không được chứa hai bước cần nhớ trạng thái liên tiếp, ví
-dụ \enquote{loại trùng rồi đếm}~\cite{sparkguide}. Vì vậy WikiPulse tách thành nhiều truy vấn: một truy vấn loại trùng và
-ghi ra đĩa, các truy vấn khác đọc lại kết quả đó để đếm (Mục~\ref{sec:spark}).
+Spark 3.5 không hỗ trợ thực hiện liên tiếp nhiều phép toán 
+cần duy trì trạng thái trong cùng một truy vấn ở chế độ Update 
+và Complete~\cite{sparkguide}. Đây là một trong những cơ sở 
+để WikiPulse tổ chức quá trình xử lý thành các truy vấn riêng 
+biệt, được trình bày tại Mục~\ref{sec:spark}.
 
-\subsection{Loại bản trùng}
-Mỗi sự kiện có một định danh duy nhất. Spark nhớ các định danh đã thấy và bỏ sự kiện nào trùng. Không thể nhớ mãi, nên
-Spark dùng event ID và state có watermark để deduplication trong phạm vi cấu hình. Bản trùng đến muộn có thể bị bỏ vì quá muộn hoặc không còn được nhận diện là trùng; không khẳng định chính xác kết quả mọi trường hợp hay exactly-once.
+\subsection{Loại bỏ dữ liệu trùng lặp}
 
-\section{Kiến trúc dữ liệu ba tầng}
-Thay vì chỉ lưu kết quả cuối, dữ liệu được lưu theo ba tầng~\cite{medallion}, mỗi tầng sạch hơn tầng trước
-(Hình~\ref{fig:medallion}). Lưu tầng thô giúp kiểm tra lại khi nghi có lỗi và tính lại khi đổi công thức mà không cần nguồn
-gửi lại dữ liệu.
+Trong quá trình thu thập dữ liệu luồng, một sự kiện có thể được 
+nhận nhiều lần do gián đoạn kết nối hoặc gửi lại dữ liệu. Nếu 
+không được xử lý, các sự kiện trùng lặp có thể làm sai lệch kết 
+quả thống kê.
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{so-do/theory-05-medallion.pdf}
-\caption{Ba tầng dữ liệu. Đi từ trái sang phải, dữ liệu sạch dần và ít thông tin nhạy cảm hơn.}\label{fig:medallion}
-\end{figure}
+WikiPulse loại bỏ dữ liệu trùng lặp (deduplication) dựa trên 
+định danh sự kiện. Spark Structured Streaming duy trì thông tin 
+về các định danh đã xử lý để nhận diện những sự kiện trùng lặp 
+trong các micro-batch tiếp theo.
 
-Ba tầng được lưu dạng \textbf{Parquet}, định dạng theo cột, nén tốt, đọc nhanh khi chỉ cần vài cột. File được chia thư
-mục theo ngày và giờ, nên truy vấn một khoảng thời gian chỉ phải đọc đúng các thư mục đó.
+Để giới hạn lượng trạng thái cần lưu trữ, quá trình loại bỏ 
+dữ liệu trùng lặp được kết hợp với watermark~\cite{sparkguide}. 
+Cơ chế này không bảo đảm nhận diện được mọi sự kiện trùng lặp 
+nằm ngoài phạm vi xử lý đã cấu hình.
 
-\section{Apache Cassandra: phục vụ kết quả}
-Dashboard cần đọc số liệu nhanh, liên tục. Parquet hợp cho phân tích theo lô nhưng không hợp để trả lời hàng nghìn câu
-hỏi nhỏ mỗi phút. Kết quả tạm tính vì vậy được ghi vào Cassandra~\cite{lakshman2010}.
+\section{Kiến trúc Medallion}
 
-Khác CSDL quan hệ, trong Cassandra \textbf{bảng được thiết kế theo câu truy vấn}, không theo thực thể~\cite{cassandracql}.
-Khóa chính có hai phần (Hình~\ref{fig:cassandra}):
+Kiến trúc Medallion là mô hình tổ chức dữ liệu thành ba tầng 
+Bronze, Silver và Gold nhằm cải thiện chất lượng dữ liệu qua 
+các giai đoạn xử lý~\cite{medallion}.
+
 \begin{itemize}
-  \item \textbf{Partition key} quyết định dữ liệu nằm cùng nhau ở đâu. WikiPulse dùng wiki: mọi cửa sổ của enwiki nằm
-        chung một partition.
-  \item \textbf{Clustering key} quyết định thứ tự trong partition. WikiPulse dùng thời điểm bắt đầu cửa sổ, sắp giảm dần,
-        nên các phút mới nhất luôn nằm đầu.
+    \item \textbf{Bronze}: lưu trữ dữ liệu thô từ nguồn, phục vụ 
+    việc kiểm tra và xử lý lại khi cần thiết.
+
+    \item \textbf{Silver}: lưu trữ dữ liệu đã được kiểm tra, 
+    chuẩn hóa và loại bỏ các bản ghi trùng lặp.
+
+    \item \textbf{Gold}: lưu trữ kết quả tổng hợp phục vụ các 
+    mục đích thống kê và phân tích.
 \end{itemize}
 
 \begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{so-do/theory-06-cassandra.pdf}
-\caption{Dữ liệu hoạt động trong Cassandra. Mỗi wiki là một partition; trong partition, các cửa sổ xếp mới trước.}\label{fig:cassandra}
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-05-medallion.pdf}
+    \caption{Các tầng dữ liệu trong kiến trúc Medallion}
+    \label{fig:medallion}
 \end{figure}
 
-Hai tính chất của Cassandra quyết định cách ghi:
+Việc phân chia dữ liệu thành nhiều tầng giúp tách biệt dữ liệu 
+nguồn, dữ liệu đã xử lý và kết quả phân tích. Đồng thời, dữ liệu 
+thô được lưu giữ để hỗ trợ kiểm tra và xử lý lại mà không cần 
+thu thập lại từ nguồn.
+
+Trong WikiPulse, dữ liệu tại ba tầng được lưu trữ dưới định dạng 
+Parquet. Đây là định dạng tệp lưu trữ theo cột, hỗ trợ nén dữ liệu 
+và giảm lượng dữ liệu cần đọc khi thực hiện các truy vấn chỉ sử 
+dụng một số cột nhất định.
+
+\section{Apache Cassandra}
+
+Apache Cassandra là hệ quản trị cơ sở dữ liệu NoSQL phân tán, 
+được thiết kế để hỗ trợ lưu trữ và truy vấn dữ liệu trên quy 
+mô lớn~\cite{lakshman2010}. Trong WikiPulse, Cassandra được 
+sử dụng để lưu trữ các kết quả phân tích phục vụ truy vấn 
+thông qua API và dashboard.
+
+Cấu trúc bảng trong Cassandra được thiết kế dựa trên nhu cầu 
+truy vấn của ứng dụng~\cite{cassandracql}. Khóa chính 
+(primary key) bao gồm partition key và có thể có thêm 
+clustering key:
+
 \begin{itemize}
-  \item Ghi một dòng có khóa đã tồn tại thì \textbf{ghi đè} (upsert), không sinh dòng mới. WikiPulse ghi \emph{tổng số}
-        của cửa sổ chứ không ghi \enquote{cộng thêm 1}, nên khi Spark ghi lại một batch sau sự cố, kết quả vẫn đúng, không
-        bị đếm đôi.
-  \item Truy vấn không chỉ rõ partition buộc Cassandra quét mọi node. Dự án tránh quét toàn bảng; các truy vấn được thiết kế theo khóa phù hợp.
+    \item \textbf{Partition key}: xác định cách phân chia 
+    dữ liệu thành các partition. Các bản ghi có cùng 
+    partition key được lưu trong cùng một partition.
+
+    \item \textbf{Clustering key}: xác định thứ tự sắp xếp 
+    các bản ghi trong mỗi partition.
 \end{itemize}
+
+Trong bảng thống kê hoạt động của WikiPulse, mã wiki được 
+sử dụng làm partition key, còn thời điểm bắt đầu cửa sổ 
+được sử dụng làm clustering key với thứ tự giảm dần. Cách 
+tổ chức này hỗ trợ truy vấn các kết quả thống kê gần nhất 
+của từng phiên bản Wikipedia.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-06-cassandra.pdf}
+    \caption{Cách tổ chức dữ liệu thống kê hoạt động trong Cassandra}
+    \label{fig:cassandra}
+\end{figure}
+
+Cassandra hỗ trợ cơ chế upsert, cho phép thêm bản ghi mới 
+hoặc cập nhật bản ghi đã tồn tại dựa trên khóa chính. 
+WikiPulse sử dụng cơ chế này để lưu kết quả tổng hợp của 
+từng cửa sổ thời gian. Khi cùng một kết quả được ghi lại 
+với cùng khóa chính, hệ thống không tạo thêm bản ghi hoặc 
+cộng dồn giá trị thống kê.
 
 \section{FastAPI và Streamlit}
-\textbf{FastAPI} là framework Python để viết API web; kiểu dữ liệu khai báo một lần được dùng để kiểm tra đầu vào, định
-dạng đầu ra và sinh tài liệu API tự động (OpenAPI). \textbf{Streamlit} dựng giao diện dashboard bằng Python thuần, hợp với
-nhóm không có người chuyên frontend.
 
-\section{Công nghệ sử dụng}
-\begin{table}[H]
-\centering\small
-\caption{Công nghệ sử dụng và vai trò}\label{tab:congnghe}
-\begin{tabularx}{\linewidth}{@{}llX@{}}
-\toprule
-\textbf{Thành phần} & \textbf{Lựa chọn} & \textbf{Vai trò} \\ \midrule
-Hàng đợi & Apache Kafka 3.9 & Giữ sự kiện, tách nguồn khỏi xử lý, cho phép đọc lại \\
-Xử lý luồng & Spark 3.5 (PySpark) & Kiểm tra, chuẩn hóa, loại trùng, đếm theo cửa sổ \\
-Lưu trữ phân tích & Parquet (local hoặc HDFS) & Ba tầng Bronze, Silver, Gold \\
-Lưu trữ phục vụ & Apache Cassandra 4.1 & Số tạm tính cho API \\
-API & FastAPI & Cung cấp số liệu cho dashboard \\
-Giao diện & Streamlit & Dashboard bốn trang \\
-Chạy & Docker Compose & Dựng toàn bộ hệ thống bằng một lệnh, chạy trên ARM64 và x86\_64 \\
-Kiểm thử & Công cụ kiểm thử tự động & Kiểm tra hành vi của hệ thống \\
-\bottomrule
-\end{tabularx}
-\end{table}
-Profile full bổ sung HDFS cho data và Spark checkpoint; cấu hình mặc định vẫn dùng local storage.
+FastAPI là framework Python hỗ trợ phát triển API, cung cấp 
+các tính năng kiểm tra dữ liệu đầu vào và tự động tạo tài liệu 
+API theo chuẩn OpenAPI. Trong WikiPulse, FastAPI đóng vai trò 
+trung gian giữa cơ sở dữ liệu Cassandra và dashboard, cung cấp 
+các API truy vấn kết quả phân tích.
 
-% ============================================================================
-% CHƯƠNG 3: LIÊN QUAN
-% ============================================================================
+Streamlit là framework Python hỗ trợ xây dựng các ứng dụng 
+trực quan hóa dữ liệu tương tác. WikiPulse sử dụng Streamlit 
+để phát triển dashboard, hiển thị các chỉ số thống kê, biểu đồ 
+xu hướng và danh sách các chỉnh sửa đáng ngờ trên Wikipedia.

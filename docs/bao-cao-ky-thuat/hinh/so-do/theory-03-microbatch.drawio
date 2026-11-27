@@ -1,2 +1,94 @@
-<?xml version='1.0' encoding='utf-8'?>
-<mxfile host="app.diagrams.net" modified="2026-11-25T00:00:00.000Z" agent="WikiPulse" version="24.7.17" type="device"><diagram id="page-1" name="Micro-batch"><mxGraphModel dx="1050" dy="370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1050" pageHeight="370" math="0" shadow="0"><root><mxCell id="0" /><mxCell id="1" parent="0" /><mxCell id="2" value="Batch 1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1"><mxGeometry x="65" y="35" width="150" height="55" as="geometry" /></mxCell><mxCell id="3" value="Batch 2" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1"><mxGeometry x="265" y="35" width="150" height="55" as="geometry" /></mxCell><mxCell id="4" value="Batch 3" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1"><mxGeometry x="465" y="35" width="150" height="55" as="geometry" /></mxCell><mxCell id="5" value="0 s" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=24;" vertex="1" parent="1"><mxGeometry x="70" y="100" width="100" height="25" as="geometry" /></mxCell><mxCell id="6" value="10 s" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=24;" vertex="1" parent="1"><mxGeometry x="270" y="100" width="100" height="25" as="geometry" /></mxCell><mxCell id="7" value="20 s" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=24;" vertex="1" parent="1"><mxGeometry x="470" y="100" width="100" height="25" as="geometry" /></mxCell><mxCell id="8" value="Spark query&#10;validation · aggregation" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=20;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1"><mxGeometry x="315" y="190" width="250" height="75" as="geometry" /></mxCell><mxCell id="9" value="Spark checkpoint&#10;offset + state" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#FFF1D6;strokeColor=#B77913;" vertex="1" parent="1"><mxGeometry x="30" y="190" width="230" height="75" as="geometry" /></mxCell><mxCell id="10" value="Sink&#10;Parquet / Cassandra" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#E4F4E9;strokeColor=#2B8554;" vertex="1" parent="1"><mxGeometry x="630" y="190" width="240" height="75" as="geometry" /></mxCell><mxCell id="11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=15;strokeColor=#536579;endArrow=block;endFill=1;" edge="1" parent="1" source="3" target="8"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=15;strokeColor=#536579;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="9" target="8"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=15;strokeColor=#536579;endArrow=block;endFill=1;" edge="1" parent="1" source="8" target="10"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="14" value="Checkpoint lưu offset và state để phục hồi query." style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=24;" vertex="1" parent="1"><mxGeometry x="65" y="275" width="800" height="30" as="geometry" /></mxCell><mxCell id="15" value="Ví dụ trigger 10 giây; thời gian thực tế phụ thuộc xử lý." style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=24;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=24;" vertex="1" parent="1"><mxGeometry x="170" y="320" width="670" height="35" as="geometry" /></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="microbatch-model" name="Spark Micro-batch">
+    <mxGraphModel dx="838" dy="1022" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="860" pageHeight="450" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="incoming" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#43566C;fontStyle=1;resizable=0;" value="Incoming data stream" vertex="1">
+          <mxGeometry height="32" width="800" x="30" y="8" as="geometry" />
+        </mxCell>
+        <mxCell id="batch1" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E7EFFB;strokeColor=#93B4DB;strokeWidth=2.2;container=1;recursiveResize=0;" value="" vertex="1">
+          <mxGeometry height="95" width="200" x="50" y="48" as="geometry" />
+        </mxCell>
+        <mxCell id="batch1-title" parent="batch1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=20;fontColor=#1E3A5F;fontStyle=1;resizable=0;" value="Micro-batch 1" vertex="1">
+          <mxGeometry height="30" width="200" y="8" as="geometry" />
+        </mxCell>
+        <mxCell id="batch1-event1" parent="batch1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="33" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch1-event2" parent="batch1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="68" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch1-event3" parent="batch1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="103" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch1-event4" parent="batch1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="138" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch2" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E7EFFB;strokeColor=#93B4DB;strokeWidth=2.2;container=1;recursiveResize=0;" value="" vertex="1">
+          <mxGeometry height="95" width="200" x="330" y="48" as="geometry" />
+        </mxCell>
+        <mxCell id="batch2-title" parent="batch2" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=20;fontColor=#1E3A5F;fontStyle=1;resizable=0;" value="Micro-batch 2" vertex="1">
+          <mxGeometry height="30" width="200" y="8" as="geometry" />
+        </mxCell>
+        <mxCell id="batch2-event1" parent="batch2" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="33" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch2-event2" parent="batch2" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="68" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch2-event3" parent="batch2" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="103" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch2-event4" parent="batch2" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="138" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch3" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E7EFFB;strokeColor=#93B4DB;strokeWidth=2.2;container=1;recursiveResize=0;" value="" vertex="1">
+          <mxGeometry height="95" width="200" x="610" y="48" as="geometry" />
+        </mxCell>
+        <mxCell id="batch3-title" parent="batch3" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=20;fontColor=#1E3A5F;fontStyle=1;resizable=0;" value="Micro-batch 3" vertex="1">
+          <mxGeometry height="30" width="200" y="8" as="geometry" />
+        </mxCell>
+        <mxCell id="batch3-event1" parent="batch3" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="33" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch3-event2" parent="batch3" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="68" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch3-event3" parent="batch3" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="103" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="batch3-event4" parent="batch3" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#81A8D7;strokeColor=#81A8D7;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="24" width="29" x="138" y="51" as="geometry" />
+        </mxCell>
+        <mxCell id="trigger" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=18;fontColor=#43566C;fontStyle=0;resizable=0;" value="Trigger interval: 10 s" vertex="1">
+          <mxGeometry height="32" width="360" x="250" y="153" as="geometry" />
+        </mxCell>
+        <mxCell id="separator" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;shape=rectangle;fillColor=#D6E1EC;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="1" width="800" x="30" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="kafka" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E7EFFB;strokeColor=#81A8D7;strokeWidth=2.2;fontColor=#1E3A5F;fontSize=22;fontStyle=1;align=center;verticalAlign=middle;" value="Kafka" vertex="1">
+          <mxGeometry height="76" width="186" x="50" y="246" as="geometry" />
+        </mxCell>
+        <mxCell id="spark" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E7EFFB;strokeColor=#81A8D7;strokeWidth=2.2;fontColor=#1E3A5F;fontSize=22;fontStyle=1;align=center;verticalAlign=middle;" value="Spark Structured&lt;br&gt;Streaming" vertex="1">
+          <mxGeometry height="108" width="248" x="306" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="output" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E5F3E9;strokeColor=#83B69A;strokeWidth=2.2;fontColor=#23503B;fontSize=22;fontStyle=1;align=center;verticalAlign=middle;" value="Output" vertex="1">
+          <mxGeometry height="76" width="186" x="624" y="246" as="geometry" />
+        </mxCell>
+        <mxCell id="checkpoint" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#FEF3D4;strokeColor=#D3AE56;strokeWidth=2.2;align=center;verticalAlign=middle;" value="&lt;div style=&quot;font-size:21px;font-weight:bold;color:#78581A;&quot;&gt;Checkpoint&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#78581A;margin-top:4px;&quot;&gt;Progress and state&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="248" x="306" y="377" as="geometry" />
+        </mxCell>
+        <mxCell id="kafka-spark" edge="1" parent="1" source="kafka" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="spark" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-output" edge="1" parent="1" source="spark" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="output" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="checkpoint-link" edge="1" parent="1" source="spark" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.5;endArrow=block;endFill=1;startArrow=block;startFill=1;dashed=1;dashPattern=5 4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="checkpoint" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
