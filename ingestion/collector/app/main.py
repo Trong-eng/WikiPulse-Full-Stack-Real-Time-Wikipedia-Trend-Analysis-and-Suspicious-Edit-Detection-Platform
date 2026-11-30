@@ -14,26 +14,48 @@ from kafka.errors import KafkaError
 from wikipulse_core.config import Settings
 from wikipulse_core.logging import configure_logging
 
+from ingestion.collector.app.checkpoint import Checkpoint, CheckpointError
 from ingestion.collector.app.collector import (
     Collector,
     PermanentStreamError,
     PublishFailure,
     run_collector,
 )
+from ingestion.collector.app.history_live_observations import LiveObservations
 from ingestion.collector.app.recording import Recorder, RecordingError
 
 logger = logging.getLogger(__name__)
 DEFAULT_URL = "https://stream.wikimedia.org/v2/stream/recentchange"
+CHECKPOINT_FAILURE_REASONS = {
+    'source observation failed': 'source_observation_failed',
+    'acknowledgement telemetry unavailable': 'ack_telemetry_unavailable',
+    'invalid acknowledgement telemetry': 'invalid_ack_telemetry',
+    'nonmonotonic acknowledgement': 'nonmonotonic_ack',
+    'acknowledgement metadata unavailable': 'ack_metadata_unavailable',
+    'acknowledgement telemetry marker unavailable': 'ack_marker_unavailable',
+    'Checkpoint write failed': 'checkpoint_write_failed',
+    'Checkpoint failed': 'checkpoint_already_failed',
+    'stale epoch': 'stale_epoch',
+    'observations closed': 'observations_closed',
+    'epoch write failed': 'epoch_write_failed',
+    'observations write failed': 'observations_write_failed',
+}
 
 
 def main(argv=()):
     configure_logging("collector")
     parser = argparse.ArgumentParser(description="Collect LIVE recent changes")
     parser.add_argument("--record", type=Path)
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--live-observations", type=Path)
+    parser.add_argument("--ack-prefix-telemetry", action="store_true")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return int(exc.code)
+    if args.ack_prefix_telemetry and args.live_observations is None:
+        logger.error('telemetry_requires_observations')
+        return 2
     root = Path(__file__).resolve().parents[3]
     record_root = root / "artifacts" / "recordings"
     if args.record is not None:
@@ -59,18 +81,50 @@ def main(argv=()):
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda _signum, _frame: stop.set())
     try:
+        checkpoint = Checkpoint(args.checkpoint, source=url,
+                                broker=settings.kafka_bootstrap_servers,
+                                topic=settings.kafka_raw_topic, run_id=settings.run_id
+                                ) if args.checkpoint is not None else None
+    except CheckpointError:
+        logger.error('checkpoint_unavailable')
+        return 2
+    try:
+        observations = (LiveObservations(args.live_observations, source=url,
+                                         broker=settings.kafka_bootstrap_servers,
+                                         topic=settings.kafka_raw_topic, run_id=settings.run_id,
+                                         ack_telemetry=args.ack_prefix_telemetry)
+                        if args.live_observations is not None else None)
+    except CheckpointError:
+        if checkpoint is not None:
+            checkpoint.close()
+        logger.error('observations_unavailable')
+        return 2
+    try:
         producer = KafkaProducer(bootstrap_servers=settings.kafka_bootstrap_servers,
                                  acks="all", retries=5, max_block_ms=1000)
     except KafkaError:
         logger.error("kafka_unavailable")
+        if checkpoint is not None:
+            checkpoint.close()
+        if observations is not None:
+            observations.close()
         return 3
     try:
         recorder = Recorder(args.record, record_root) if args.record is not None else None
     except RecordingError:
         logger.error("recording_create_failed")
-        producer.close(timeout=5)
+        try:
+            producer.close(timeout=5)
+        except Exception:
+            logger.error('kafka_close_failed')
+        finally:
+            if checkpoint is not None:
+                checkpoint.close()
+            if observations is not None:
+                observations.close()
         return 2
-    collector = Collector(producer, settings.kafka_raw_topic, recorder=recorder)
+    collector = Collector(producer, settings.kafka_raw_topic, recorder=recorder,
+                          checkpoint=checkpoint, observations=observations)
     result = 0
     try:
         with requests.Session() as session:
@@ -84,10 +138,14 @@ def main(argv=()):
     except RecordingError:
         logger.error("recording_failed")
         result = 1
+    except CheckpointError as exc:
+        logger.error('checkpoint_failed reason=%s', CHECKPOINT_FAILURE_REASONS.get(str(exc), 'other'))
+        result = 1
     finally:
         try:
             producer.flush(timeout=30)
             collector.poll()
+            collector.save_checkpoint(force=True)
             if collector.acks.pending:
                 result = 1
         except KafkaError:
@@ -109,6 +167,17 @@ def main(argv=()):
                     result = 1
                     logger.error("recording_close_failed")
             collector.log_counters()
+            if checkpoint is not None:
+                try:
+                    if not checkpoint.failed:
+                        checkpoint.observe('stopped' if result == 0 else 'stopped_unconfirmed')
+                except CheckpointError:
+                    result = 1
+                    logger.error('checkpoint_failed')
+                finally:
+                    checkpoint.close()
+            if observations is not None:
+                observations.close()
     return result
 
 

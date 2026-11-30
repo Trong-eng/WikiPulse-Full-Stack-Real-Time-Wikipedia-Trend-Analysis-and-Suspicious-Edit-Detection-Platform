@@ -9,9 +9,11 @@ import time
 from collections import deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from uuid import uuid4
 
 import requests
 
+from ingestion.collector.app.checkpoint import CheckpointError
 from ingestion.collector.app.recording import RecordingError
 from ingestion.collector.app.sse import parse_sse
 from ingestion.envelope import encode_event
@@ -43,9 +45,9 @@ class AckTracker:
         if self.failed:
             raise PublishFailure("Kafka publish failed")
         completed = 0
-        while self.pending and self.pending[0][1].is_done:
+        while self.pending and (self.pending[0][1] is None or self.pending[0][1].is_done):
             event_id, future, on_ack = self.pending[0]
-            if future.exception is not None:
+            if future is not None and future.exception is not None:
                 self.failed = True
                 raise PublishFailure("Kafka publish failed")
             if on_ack is not None:
@@ -57,8 +59,9 @@ class AckTracker:
             self.pending.popleft()
             if event_id is not None:
                 self.cursor = event_id
-            self.published += 1
-            completed += 1
+            if future is not None:
+                self.published += 1
+                completed += 1
         return completed
 
 
@@ -83,14 +86,43 @@ class Counters:
 
 
 class Collector:
-    def __init__(self, producer, topic, recorder=None):
+    def __init__(self, producer, topic, recorder=None, checkpoint=None, observations=None):
         self.producer = producer
         self.topic = topic
         self.acks = AckTracker()
         self.counters = Counters()
         self.recorder = recorder
+        self.checkpoint = checkpoint
+        self.observations = observations
+        self._connection_epoch = None
+        self._saved_published = 0
+        self._checkpoint_at = time.monotonic() if checkpoint is not None else 0
+        if checkpoint is not None:
+            self.acks.cursor = checkpoint.cursor
 
-    def publish(self, event):
+    def publish(self, event, *, marker=None):
+        telemetry = self.observations if getattr(self.observations, 'ack_telemetry', False) else None
+        epoch = self._connection_epoch
+        if telemetry is not None and (marker is None or epoch is None):
+            raise CheckpointError('acknowledgement telemetry marker unavailable')
+        def on_ack(future, record):
+            if self.recorder is not None:
+                self.recorder.write(record)
+            if telemetry is not None:
+                metadata = getattr(future, 'value', None) if future is not None else None
+                if future is not None and metadata is None:
+                    raise CheckpointError('acknowledgement metadata unavailable')
+                if len(marker) == 5:
+                    with marker[2]:
+                        if marker[4].is_set():
+                            raise CheckpointError('source observation failed')
+                        if not marker[3].is_set():
+                            telemetry.record_ack_prefix(epoch, marker[0], marker[1], event.id, metadata)
+                else:
+                    telemetry.record_ack_prefix(epoch, marker[0], marker[1], event.id, metadata)
+        if event.data is None:
+            self.acks.add(event.id, None, (lambda: on_ack(None, None)) if telemetry is not None else None)
+            return
         self.counters.received += 1
         key, payload, malformed = prepare_event(event.data)
         self.counters.parse_errors += int(malformed)
@@ -111,9 +143,11 @@ class Collector:
             self.counters.publish_failed += 1
             raise PublishFailure("Kafka send failed") from exc
         self.acks.add(event.id, future,
-                      (lambda: self.recorder.write(record)) if self.recorder is not None else None)
+                      (lambda: on_ack(future, record)) if self.recorder is not None or telemetry is not None else None)
 
     def poll(self):
+        if self.checkpoint is not None:
+            self.checkpoint.check()
         try:
             self.acks.poll()
         except PublishFailure:
@@ -121,6 +155,19 @@ class Collector:
             raise
         finally:
             self.counters.published = self.acks.published
+        self.save_checkpoint()
+
+    def save_checkpoint(self, *, force=False):
+        if self.checkpoint is None:
+            return
+        self.checkpoint.check()
+        acked = self.acks.published != self._saved_published
+        dirty = acked or self.acks.cursor != self.checkpoint.cursor
+        now = time.monotonic()
+        if dirty and (force or now - self._checkpoint_at >= 1):
+            self.checkpoint.save(self.acks.cursor, acked=acked)
+            self._checkpoint_at = now
+            self._saved_published = self.acks.published
 
     def log_counters(self):
         logger.info("counters %s", json.dumps(asdict(self.counters), sort_keys=True))
@@ -131,6 +178,12 @@ def consume_connection(response, collector, stop):
     events = queue.Queue(maxsize=100)
     reader_stop = threading.Event()
     ended = object()
+    observation_failed = threading.Event()
+    observation_done = threading.Event()
+    observation_done.set()
+    reader_lifecycle = threading.Lock()
+    epoch_closed = threading.Event()
+    connection_epoch = collector._connection_epoch
 
     def put(item):
         while not reader_stop.is_set():
@@ -138,19 +191,57 @@ def consume_connection(response, collector, stop):
                 events.put(item, timeout=0.2)
                 return
             except queue.Full:
+                if getattr(collector.observations, 'ack_telemetry', False):
+                    logger.error('collector_observation_failed reason=queue_backpressure')
+                    observation_failed.set()
+                    with reader_lifecycle:
+                        if connection_epoch is not None:
+                            collector.observations.close_epoch_if_current(connection_epoch)
+                    raise CheckpointError('telemetry queue backpressure')
                 continue
 
     def read():
+        end_reason = 'sse_eof'
         try:
             for event in parse_sse(response.iter_lines(decode_unicode=True),
-                                   initial_id=collector.acks.cursor):
+                                   initial_id=collector.acks.cursor,
+                                   include_id_changes=collector.checkpoint is not None or
+                                   getattr(collector.observations, 'ack_telemetry', False)):
                 if reader_stop.is_set():
                     break
-                put(event)
+                if getattr(collector.observations, 'ack_telemetry', False):
+                    put((event, (uuid4().hex, datetime.now(timezone.utc).isoformat(),
+                                 reader_lifecycle, epoch_closed, observation_failed)))
+                else:
+                    put(event)
+        except (requests.exceptions.RequestException, OSError):
+            end_reason = 'sse_transport_error'  # Không ghi raw exception.
         except Exception:
-            pass  # Lỗi transport không được đưa raw exception vào log.
+            end_reason = 'sse_reader_error'  # Parser hoặc lỗi chưa xác định, không suy SSE mất.
         finally:
-            put(ended)
+            with reader_lifecycle:
+                should_observe = (collector.observations is not None and not reader_stop.is_set()
+                                  and not stop.is_set())
+                if should_observe:
+                    observation_done.clear()
+            if should_observe:
+                try:
+                    with reader_lifecycle:
+                        try:
+                            if (connection_epoch is not None
+                                    and collector.observations.close_epoch_if_current(connection_epoch)):
+                                epoch_closed.set()
+                                collector.observations.observe(end_reason)
+                            elif getattr(collector.observations, 'ack_telemetry', False):
+                                raise CheckpointError('stale observation epoch')
+                        except BaseException:
+                            observation_failed.set()
+                finally:
+                    observation_done.set()
+            try:
+                put(ended)
+            except CheckpointError:
+                observation_failed.set()
 
     thread = threading.Thread(target=read, daemon=True, name="sse-reader")
     thread.start()
@@ -159,6 +250,8 @@ def consume_connection(response, collector, stop):
     previous_head = None
     try:
         while True:
+            if observation_failed.is_set():
+                raise CheckpointError('source observation failed')
             collector.poll()
             now = time.monotonic()
             if collector.acks.pending:
@@ -184,34 +277,59 @@ def consume_connection(response, collector, stop):
             if event is ended:
                 finished = True
             else:
-                collector.publish(event)
+                if getattr(collector.observations, 'ack_telemetry', False):
+                    collector.publish(event[0], marker=event[1])
+                else:
+                    collector.publish(event)
     finally:
-        reader_stop.set()
+        with reader_lifecycle:
+            reader_stop.set()
+        observation_done.wait()
+        thread.join(timeout=0.2)
+        if observation_failed.is_set():
+            raise CheckpointError('source observation failed')
 
 
-def report_counters(collector, stopped):
+def report_counters(collector, stopped, stop=None):
     while not stopped.wait(30):
-        collector.log_counters()
+        try:
+            collector.log_counters()
+            if collector.checkpoint is not None:
+                collector.checkpoint.heartbeat()
+        except CheckpointError:
+            if stop is not None:
+                stop.set()
+            return
 
 
 def run_collector(collector, session, url, stop, *, wait=None):
     """Kết nối lại trong cùng tiến trình, resume từ prefix ACK an toàn."""
     reporter_stop = threading.Event()
-    reporter = threading.Thread(target=report_counters, args=(collector, reporter_stop),
+    reporter = threading.Thread(target=report_counters, args=(collector, reporter_stop, stop),
                                 daemon=True, name="collector-counters")
     reporter.start()
     try:
         _run_collector(collector, session, url, stop, wait=wait)
     finally:
         reporter_stop.set()
-        reporter.join(timeout=1)
+        reporter.join()
+        try:
+            if collector.checkpoint is not None:
+                collector.checkpoint.check()
+        finally:
+            if collector.observations is not None:
+                collector.observations.observe('collector_stopped')
 
 
 def _run_collector(collector, session, url, stop, *, wait=None):
     wait = wait or stop.wait
     delay = 1
     while not stop.is_set():
+        if collector.checkpoint is not None:
+            collector.checkpoint.observe('connecting')
         response = None
+        connected = False
+        connection_epoch = None
         published_before = collector.counters.published
         headers = {
             "Accept": "text/event-stream",
@@ -223,29 +341,63 @@ def _run_collector(collector, session, url, stop, *, wait=None):
         try:
             response = session.get(url, headers=headers, stream=True, timeout=(10, 60))
             if 400 <= response.status_code < 500 and response.status_code not in (408, 429):
+                if collector.checkpoint is not None:
+                    collector.checkpoint.observe('source_rejected')
+                if collector.observations is not None:
+                    collector.observations.observe('sse_connect_error')
                 raise PermanentStreamError(f"SSE HTTP {response.status_code}")
             if response.status_code != 200:
                 raise ConnectionError("SSE unavailable")
             response.encoding = "utf-8"
+            if collector.checkpoint is not None:
+                collector.checkpoint.observe('connected')
+            if collector.observations is not None:
+                connection_epoch = collector.observations.begin_epoch()
+                collector._connection_epoch = connection_epoch
+                collector.observations.observe('sse_connected')
+            connected = True
             consume_connection(response, collector, stop)
+        except CheckpointError:
+            raise
         except PermanentStreamError:
             raise
         except RecordingError:
             raise
+        except (requests.exceptions.InvalidHeader, UnicodeEncodeError):
+            raise PermanentStreamError('Invalid resume header') from None
         except (requests.exceptions.InvalidURL, requests.exceptions.InvalidSchema,
                 requests.exceptions.MissingSchema):
             raise PermanentStreamError("Invalid stream URL") from None
         except Exception as exc:
             if isinstance(exc, PublishFailure):
+                if collector.observations is not None:
+                    if connection_epoch is not None:
+                        collector.observations.close_epoch_if_current(connection_epoch)
+                    collector.observations.observe('kafka_publish_failed')
                 if stop.is_set():
                     raise
                 collector.acks.pending.clear()
                 collector.acks.failed = False
+            elif not connected and collector.observations is not None:
+                collector.observations.observe('sse_connect_error')
+            elif collector.observations is not None:
+                if connection_epoch is not None:
+                    collector.observations.close_epoch_if_current(connection_epoch)
+                collector.observations.observe('collector_error')
             logger.warning("collector_connection_failed type=%s", type(exc).__name__)
         finally:
-            if response is not None:
-                # requests.close() can wait for a reader blocked in iter_lines().
-                threading.Thread(target=response.close, daemon=True).start()
+            try:
+                if collector.observations is not None and connection_epoch is not None:
+                    collector.observations.close_epoch_if_current(connection_epoch)
+            finally:
+                collector._connection_epoch = None
+                try:
+                    if response is not None:
+                        # requests.close() can wait for a reader blocked in iter_lines().
+                        threading.Thread(target=response.close, daemon=True).start()
+                finally:
+                    if collector.checkpoint is not None:
+                        collector.checkpoint.observe('disconnected')
         if stop.is_set():
             break
         collector.counters.reconnects += 1
