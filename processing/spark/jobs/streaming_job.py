@@ -38,8 +38,28 @@ def ensure_directory(spark, path):
         raise OSError(f"Silver path is not a directory: {path}")
 
 
+def kafka_source(spark, settings):
+    offsets = os.environ.get("SPARK_KAFKA_STARTING_OFFSETS", "earliest")
+    if offsets not in {"earliest", "latest"}:
+        raise ValueError("SPARK_KAFKA_STARTING_OFFSETS must be earliest or latest")
+    return (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", settings.kafka_bootstrap_servers)
+        .option("subscribe", settings.kafka_raw_topic)
+        .option("startingOffsets", offsets)
+        .option("failOnDataLoss", "true")
+        .option("maxOffsetsPerTrigger", settings.max_offsets_per_trigger)
+        .load()
+    )
+
+
 def start_pipeline_queries(spark, settings, store, queries):
-    from processing.spark.wikipulse.analytics_queries import start_analytics_queries, validate_sink
+    from processing.spark.wikipulse.analytics_queries import (
+        parse_trending_v2_enabled,
+        start_analytics_queries,
+        validate_sink,
+        validate_v2_sink,
+    )
     from processing.spark.wikipulse.scoring import DEFAULT_PATH, load_scoring
     from processing.spark.wikipulse.transformations import (
         SILVER_SCHEMA,
@@ -53,18 +73,12 @@ def start_pipeline_queries(spark, settings, store, queries):
     )
 
     mode = os.environ.get("SPARK_ANALYTICS_SINK", "parquet")
+    enable_trending_v2 = parse_trending_v2_enabled(os.environ.get("SPARK_TRENDING_V2_ENABLED"))
     validate_sink(mode, store)
+    validate_v2_sink(mode, store, enable_trending_v2)
     scoring = load_scoring(os.environ.get("SPARK_SCORING_PATH", str(DEFAULT_PATH)))
     paths = PipelinePaths.from_settings(settings)
-    source = (
-        spark.readStream.format("kafka")
-        .option("kafka.bootstrap.servers", settings.kafka_bootstrap_servers)
-        .option("subscribe", settings.kafka_raw_topic)
-        .option("startingOffsets", "earliest")
-        .option("failOnDataLoss", "true")
-        .option("maxOffsetsPerTrigger", settings.max_offsets_per_trigger)
-        .load()
-    )
+    source = kafka_source(spark, settings)
     parsed = parse_events(source)
 
     def start_parquet(frame, name, path, partitions):
@@ -101,7 +115,10 @@ def start_pipeline_queries(spark, settings, store, queries):
         gold_rows(activity), "activity_gold", paths.gold_activity,
         ("metric_date", "metric_hour", "wiki"),
     )
-    start_analytics_queries(silver_source, settings, queries, config=scoring, mode=mode, store=store)
+    start_analytics_queries(
+        silver_source, settings, queries, config=scoring, mode=mode, store=store,
+        enable_trending_v2=enable_trending_v2,
+    )
 
 
 def run_pipeline(

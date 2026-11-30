@@ -1,7 +1,35 @@
-\chapter{Các hướng tiếp cận liên quan}\label{chap:lienquan}
-\section{Theo dõi thay đổi Wikipedia}
-Dịch vụ Wikimedia EventStreams công bố luồng thay đổi để các ứng dụng khác tiếp nhận~\cite{eventstreams}. Dữ liệu nguồn cho biết sự kiện đã xảy ra; để quan sát xu hướng theo thời gian, ứng dụng tiếp nhận cần tự lựa chọn cách lọc, tổng hợp và trình bày.
-\section{Đánh giá và ưu tiên chỉnh sửa}
-Một hướng hỗ trợ người tuần tra là dùng dấu hiệu của chỉnh sửa để sắp xếp thứ tự cần xem. WikiPulse dùng các quy tắc mô tả được, dựa trên mức xóa nội dung, dấu hiệu hoàn tác và tình trạng ẩn danh. Quy tắc đơn giản giúp giải thích kết quả nhưng không thay thế việc xem xét ngữ cảnh của con người.
-\section{Phân tích dữ liệu luồng}
-Kafka cung cấp lớp lưu và truyền sự kiện~\cite{kreps2011}, còn Spark Structured Streaming hỗ trợ xử lý theo cửa sổ và trạng thái~\cite{armbrust2018}. WikiPulse kết hợp các thành phần này với lưu trữ phân tích và lưu trữ phục vụ truy vấn để đưa kết quả lên giao diện. Xu hướng trong báo cáo phản ánh hoạt động chỉnh sửa, không phải số lượt xem trang.
+\chapter{Các công cụ và phương pháp liên quan}
+\label{chap:lienquan}
+
+\section{Các công cụ theo dõi và phân tích chỉnh sửa}
+
+Wikipedia cung cấp trang Recent Changes để người dùng theo dõi 
+các thay đổi gần đây, bao gồm thông tin về thời điểm chỉnh sửa, 
+tên trang, người chỉnh sửa và mức độ thay đổi nội dung. Các bộ lọc 
+cho phép người dùng lựa chọn những loại chỉnh sửa cần quan 
+tâm~\cite{mediawiki_recentchanges}.
+
+Bên cạnh đó, XTools cung cấp các công cụ thống kê và phân tích 
+lịch sử chỉnh sửa trên các dự án Wikimedia. Công cụ Article Info 
+cho phép phân tích số lượt chỉnh sửa, số người đóng góp và hoạt 
+động chỉnh sửa của từng trang theo thời gian~\cite{xtools_articleinfo}.
+
+WikiPulse tập trung vào việc phân tích luồng sự kiện theo thời 
+gian thực, thống kê hoạt động chỉnh sửa và xếp hạng các trang 
+trong từng khoảng thời gian. Xu hướng trong WikiPulse được xác 
+định dựa trên hoạt động chỉnh sửa thay vì số lượt xem trang.
+
+\section{Phương pháp đánh giá chỉnh sửa}
+
+Wikimedia đã phát triển các mô hình học máy nhằm hỗ trợ người 
+dùng xác định những chỉnh sửa cần kiểm tra. Trong đó, mô hình 
+Multilingual Revert Risk sử dụng thông tin về nội dung chỉnh sửa 
+và các đặc trưng liên quan để dự đoán khả năng một chỉnh sửa 
+bị hoàn tác~\cite{wikimedia_revertrisk}.
+
+Thay vì sử dụng mô hình học máy, WikiPulse lựa chọn phương pháp 
+đánh giá dựa trên các quy tắc định sẵn, sử dụng những thông tin 
+có sẵn trong luồng sự kiện Wikipedia. Phương pháp này có ưu điểm 
+là dễ triển khai và dễ giải thích kết quả đánh giá. Tuy nhiên, 
+kết quả chỉ có ý nghĩa hỗ trợ người dùng xác định các chỉnh sửa 
+cần kiểm tra, không thay thế việc đánh giá nội dung thực tế.

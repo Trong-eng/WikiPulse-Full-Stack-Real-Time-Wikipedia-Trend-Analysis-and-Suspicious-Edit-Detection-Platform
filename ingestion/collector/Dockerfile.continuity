@@ -1,0 +1,2 @@
+FROM wikipulse-replay:0.1.0
+COPY app /workspace/ingestion/collector/app

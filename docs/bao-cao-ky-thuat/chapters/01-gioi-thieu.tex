@@ -1,23 +1,71 @@
 \chapter{Giới thiệu}\label{chap:gioithieu}
+
 \section{Đặt vấn đề}
-Wikipedia thay đổi liên tục khi người dùng sửa bài, tạo trang và thực hiện các thao tác khác. Khi lượng sự kiện lớn, người xem khó nhận ra trang nào đang thu hút hoạt động và chỉnh sửa nào nên được kiểm tra trước. Luồng thay đổi công khai của Wikimedia cung cấp dữ liệu để trả lời hai câu hỏi đó.
 
-Xử lý theo thời gian thực gặp các khó khăn: sự kiện có thể đến muộn, lặp lại khi kết nối gián đoạn hoặc chứa dữ liệu không hợp lệ. Hệ thống cần tiếp tục phục vụ kết quả khi có thay đổi, đồng thời bảo vệ thông tin cá nhân và giải thích rõ ý nghĩa của số liệu.
+Wikipedia là nền tảng bách khoa toàn thư mở với nội dung được cập nhật 
+liên tục thông qua các hoạt động chỉnh sửa và tạo trang. Với số lượng 
+thay đổi lớn, việc theo dõi từng chỉnh sửa riêng lẻ khiến người dùng 
+khó nắm bắt xu hướng chỉnh sửa cũng như phát hiện những chỉnh sửa 
+có dấu hiệu đáng ngờ.
+
+Wikimedia cung cấp dữ liệu công khai về các thay đổi trên Wikipedia 
+thông qua dịch vụ EventStreams. Nguồn dữ liệu này cho phép xây dựng 
+các hệ thống theo dõi và phân tích hoạt động chỉnh sửa theo thời gian 
+thực. Tuy nhiên, quá trình xử lý dữ liệu luồng cần giải quyết các vấn 
+đề như sự kiện đến muộn, dữ liệu trùng lặp và dữ liệu không hợp lệ.
+
+Xuất phát từ bài toán trên, nhóm xây dựng WikiPulse nhằm thu thập, 
+xử lý và trực quan hóa dữ liệu chỉnh sửa trên Wikipedia theo thời gian 
+thực, hỗ trợ người dùng theo dõi xu hướng và nhận biết các chỉnh sửa 
+đáng ngờ.
+
 \section{Mục tiêu và phạm vi}
-WikiPulse tiếp nhận dữ liệu từ Wikimedia hoặc phát lại dữ liệu mẫu, tổng hợp hoạt động theo thời gian, xếp hạng xu hướng và phát hiện các dấu hiệu cần ưu tiên xem xét. Dashboard cung cấp thông tin cho người tuần tra và người quan tâm tới Wikipedia.
 
-Phiên bản được nghiên cứu chạy trên một node, hỗ trợ hai phiên bản Wikipedia tiếng Anh và tiếng Việt theo cấu hình, lưu dữ liệu cục bộ hoặc trên HDFS. Việc xác thực, phân quyền, high availability, mô hình học máy và triển khai cloud cho production nằm ngoài phạm vi; nhóm có thực hiện một phép thử tạm trên cloud. Điểm ưu tiên không phải kết luận về hành vi phá hoại.
-\section{Tổ chức thực hiện}
+Đồ án hướng tới xây dựng một hệ thống xử lý dữ liệu luồng với các 
+chức năng chính:
+
+\begin{itemize}
+    \item Thu thập và xử lý dữ liệu thay đổi trên Wikipedia theo 
+    thời gian thực.
+
+    \item Thống kê hoạt động chỉnh sửa theo thời gian và theo từng 
+    phiên bản ngôn ngữ của Wikipedia.
+
+    \item Xếp hạng các bài viết dựa trên mức độ hoạt động chỉnh sửa 
+    trong từng khoảng thời gian.
+
+    \item Phát hiện các chỉnh sửa có dấu hiệu đáng ngờ dựa trên 
+    các quy tắc định sẵn.
+
+    \item Cung cấp dashboard để theo dõi và trực quan hóa kết quả 
+    phân tích.
+\end{itemize}
+
+Trong phạm vi đồ án, hệ thống tập trung xử lý dữ liệu từ Wikipedia 
+tiếng Anh và tiếng Việt, được triển khai và kiểm thử trên môi trường 
+một máy. Các chỉnh sửa đáng ngờ được xác định dựa trên tập quy tắc 
+định sẵn nhằm hỗ trợ người dùng kiểm tra, thay vì đưa ra kết luận 
+về hành vi phá hoại.
+
+Hệ thống chưa tích hợp mô hình học máy, cơ chế xác thực, phân quyền 
+và tính sẵn sàng cao.
+
+\section{Phân công công việc}
+
 \begin{table}[H]
-\centering\small
-\caption{Phân công công việc}\label{tab:phancong}
-\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
-\textbf{Thành viên} & \textbf{Phụ trách} \\ \midrule
-Trần Quang Trọng & Tích hợp hệ thống, môi trường triển khai và kiểm thử chung \\
-Lê Nguyễn Phước Thành & Thu thập sự kiện, phát lại và kết nối nguồn dữ liệu \\
-Nguyễn Ngọc Linh & Xử lý luồng, chuẩn hóa, tổng hợp và tính điểm \\
-Hoàng Văn Nhân & Lưu trữ phục vụ truy vấn và API \\
-Nguyễn Đức Mạnh & Dashboard và kiểm thử chấp nhận \\
-\bottomrule\end{tabularx}\end{table}
-\section{Cấu trúc báo cáo}
-Các chương tiếp theo trình bày nền tảng công nghệ, các hướng tiếp cận liên quan, thiết kế hệ thống, kết quả kiểm thử và những hướng phát triển tiếp theo.
+    \centering
+    \small
+    \caption{Phân công công việc}
+    \label{tab:phancong}
+    \begin{tabularx}{\linewidth}{@{}llX@{}}
+        \toprule
+        \textbf{Thành viên} & \textbf{MSSV} & \textbf{Nhiệm vụ} \\
+        \midrule
+        Trần Quang Trọng & 20235565 & Xây dựng hạ tầng hoàn chỉnh \\
+        Lê Nguyễn Phước Thành & 20235561 & Thu thập dữ liệu realtime, cải tiến Dashboard, kiểm thử và triển khai lên AWS  \\
+        Nguyễn Ngọc Linh & 20235520 & Chuẩn hóa, xử lý dữ liệu luồng và tính điểm \\
+        Hoàng Văn Nhân & 20235542 & Lưu trữ dữ liệu và xây dựng API \\
+        Nguyễn Đức Mạnh & 20235525 & Phát triển dashboard \\
+        \bottomrule
+    \end{tabularx}
+\end{table}

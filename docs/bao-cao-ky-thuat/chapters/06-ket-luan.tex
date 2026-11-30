@@ -1,15 +1,97 @@
 \chapter{Kết luận và hướng phát triển}\label{chap:ketluan}
-\setstretch{1.2}
+
 \section{Kết quả đạt được}
-WikiPulse kết hợp thu thập thay đổi Wikipedia, xử lý sự kiện theo thời gian, lưu trữ và dashboard để cung cấp thông tin về hoạt động, xu hướng và các chỉnh sửa cần ưu tiên xem xét. Nhóm đã kiểm thử bằng dữ liệu mẫu và nguồn thật trên các môi trường khác nhau; kết quả chi tiết cùng giới hạn của từng phép thử được trình bày trong chương đánh giá.
-\section{Hạn chế}
+
+Trong phạm vi đề tài, nhóm đã xây dựng WikiPulse,
+hệ thống xử lý dữ liệu luồng phục vụ việc theo dõi
+hoạt động chỉnh sửa trên Wikipedia.
+
+Các kết quả chính đạt được bao gồm:
+
 \begin{itemize}
-\setlength{\itemsep}{0pt}
-\item Cấu hình thử nghiệm dùng một node và chưa có xác thực, phân quyền hay high availability.
-\item Cursor chỉ nằm trong bộ nhớ; hệ thống không cam kết không mất hoặc lặp sự kiện hay exactly-once trên toàn bộ luồng.
-\item Bronze có thể chứa thông tin cá nhân; thay thế định danh trong Silver không bảo đảm ẩn danh tuyệt đối vì tiêu đề trang vẫn có thể chứa danh tính.
-\item Các phép đo và kiểm tra phục hồi chỉ đại diện cho điều kiện đã thử, không phải mọi mức tải hoặc môi trường vận hành.
+    \item Xây dựng luồng thu thập dữ liệu trực tiếp từ
+    Wikimedia EventStreams và cơ chế phát lại dữ liệu
+    mẫu phục vụ kiểm thử.
+
+    \item Xây dựng hệ thống xử lý dữ liệu bằng Kafka
+    và Spark Structured Streaming, hỗ trợ chuẩn hóa,
+    loại trùng và tổng hợp dữ liệu theo thời gian.
+
+    \item Tổ chức lưu trữ dữ liệu theo kiến trúc Medallion
+    bằng Parquet và sử dụng Cassandra để phục vụ các
+    truy vấn của dashboard.
+
+    \item Xây dựng các chức năng thống kê hoạt động,
+    xếp hạng xu hướng và tính điểm ưu tiên cho chỉnh sửa.
+
+    \item Phát triển API bằng FastAPI và dashboard bằng
+    Streamlit, cung cấp giao diện theo dõi hoạt động
+    của Wikipedia.
+
+    \item Thực hiện kiểm thử với dữ liệu mẫu, nguồn
+    dữ liệu thực tế và các kịch bản phục hồi trên
+    nhiều môi trường triển khai.
 \end{itemize}
+
+Các kết quả kiểm thử cho thấy hệ thống đáp ứng được
+những chức năng chính trong phạm vi đề tài, đồng thời
+cho thấy khả năng triển khai trên môi trường cục bộ
+và Amazon EC2.
+
+\section{Hạn chế}
+
+Bên cạnh những kết quả đạt được, hệ thống vẫn còn
+một số hạn chế:
+
+\begin{itemize}
+    \item Hệ thống được triển khai và kiểm thử trên
+    một node, chưa có cơ chế bảo đảm tính sẵn sàng cao
+    khi xảy ra sự cố máy chủ.
+
+    \item Vị trí tiếp tục đọc của collector chỉ được
+    lưu trong bộ nhớ. Hệ thống chưa bảo đảm không mất
+    hoặc trùng lặp sự kiện trên toàn bộ luồng xử lý.
+
+    \item Cơ chế tính điểm ưu tiên dựa trên các quy
+    tắc đơn giản, chưa đánh giá đầy đủ ngữ cảnh của
+    chỉnh sửa. Quy tắc nhận diện hoàn tác chủ yếu dựa
+    trên tiếng Anh.
+
+    \item Dữ liệu tại tầng Bronze vẫn có thể chứa
+    thông tin cá nhân. Hệ thống chưa triển khai cơ chế
+    xác thực và phân quyền truy cập.
+
+    \item Các phép kiểm thử hiệu năng và phục hồi
+    được thực hiện trong phạm vi giới hạn, chưa đánh
+    giá khả năng đáp ứng của hệ thống ở quy mô lớn.
+\end{itemize}
+
 \section{Hướng phát triển}
-Các hướng tiếp theo gồm lưu cursor bền vững, mở rộng khả năng phục hồi và bảo mật, đánh giá tải trên dữ liệu đại diện hơn, cải thiện các dấu hiệu ưu tiên và nghiên cứu khả năng triển khai có high availability. Các cải tiến cần được kiểm chứng riêng trước khi áp dụng vào vận hành.
-\setstretch{1.5}
+
+Trong tương lai, WikiPulse có thể được phát triển
+theo các hướng sau:
+
+\begin{itemize}
+    \item \textbf{Nâng cao khả năng phục hồi}:
+    lưu vị trí tiếp tục đọc của collector một cách
+    bền vững và cải thiện cơ chế xử lý khi xảy ra
+    gián đoạn.
+
+    \item \textbf{Mở rộng khả năng triển khai}:
+    nghiên cứu triển khai trên nhiều node nhằm nâng cao
+    khả năng mở rộng và tính sẵn sàng của hệ thống.
+
+    \item \textbf{Cải thiện khả năng đánh giá chỉnh sửa}:
+    bổ sung các quy tắc nhận diện phù hợp với nhiều
+    ngôn ngữ và nghiên cứu ứng dụng học máy để hỗ trợ
+    việc đánh giá chỉnh sửa.
+
+    \item \textbf{Tăng cường bảo mật}:
+    triển khai cơ chế xác thực, phân quyền và kiểm soát
+    truy cập dữ liệu gốc.
+
+    \item \textbf{Mở rộng phạm vi đánh giá}:
+    thực hiện kiểm thử với khối lượng dữ liệu lớn hơn,
+    thời gian hoạt động dài hơn và đo độ trễ trên toàn
+    bộ luồng xử lý.
+\end{itemize}

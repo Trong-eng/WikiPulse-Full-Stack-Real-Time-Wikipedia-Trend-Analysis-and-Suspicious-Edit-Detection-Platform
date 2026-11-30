@@ -15,6 +15,7 @@ Cách chạy, flags và ý nghĩa từng exit code: xem `replay/README.md`.
 """
 
 import argparse
+import calendar
 import json
 import logging
 import math
@@ -111,6 +112,40 @@ def source_time(line: str) -> float | None:
     return None
 
 
+def replay_source_span(
+    lines: Iterable[str], start: int = 0, end: int | None = None,
+) -> tuple[datetime, datetime]:
+    """Return the UTC source-time bounds among records selected by `[start, end)`."""
+    first = last = None
+    for index, line in enumerate(lines):
+        if index < start:
+            continue
+        if end is not None and index >= end:
+            break
+        timestamp = source_time(line)
+        if timestamp is not None:
+            parsed = datetime.fromtimestamp(timestamp, timezone.utc)
+            first = parsed if first is None else min(first, parsed)
+            last = parsed if last is None else max(last, parsed)
+    if first is None or last is None:
+        raise ValueError("selected replay range must contain valid source timestamps")
+    return first, last
+
+
+def validate_replay_source_span(
+    lines: Iterable[str], start: int = 0, end: int | None = None,
+) -> None:
+    """Require selected source timestamps to span at least six calendar months."""
+    first, last = replay_source_span(lines, start, end)
+    month_index = first.year * 12 + first.month - 1 + 6
+    target_year, target_month_zero_based = divmod(month_index, 12)
+    target_month = target_month_zero_based + 1
+    target_day = min(first.day, calendar.monthrange(target_year, target_month)[1])
+    threshold = first.replace(year=target_year, month=target_month, day=target_day)
+    if last < threshold:
+        raise ValueError("selected replay range must span at least six calendar months")
+
+
 def run_replay(
     lines: Iterable[str],
     send: Callable[[bytes | None, bytes], None],
@@ -198,6 +233,11 @@ def main() -> None:
         parser.error("--start/--end must select a non-empty forward range")
     if not args.file.is_file():
         parser.error(f"--file {args.file} does not exist")
+    try:
+        with args.file.open(encoding="utf-8-sig") as source:
+            validate_replay_source_span(source, start=args.start, end=args.end)
+    except (OSError, UnicodeError, ValueError) as exc:
+        parser.error(str(exc))
     configure_logging("replay")
     from kafka import KafkaProducer
     from kafka.errors import KafkaError, NoBrokersAvailable

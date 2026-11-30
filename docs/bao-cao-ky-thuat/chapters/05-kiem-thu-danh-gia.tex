@@ -1,63 +1,515 @@
 \chapter{Kiểm thử và đánh giá}\label{chap:danhgia}
-\section{Phương pháp kiểm thử}
-Nhóm kiểm tra từng thành phần, kiểm thử tích hợp với Cassandra, chạy lại dữ liệu mẫu có kết quả kỳ vọng, thử hệ thống với nguồn thật và khảo sát một số tình huống gián đoạn. Các lượt được thực hiện ở các thời điểm và cấu hình khác nhau; kết quả không được cộng thành một phép thử chung.
-\section{Kết quả với dữ liệu mẫu}
-Một bộ dữ liệu cố định gồm 11 bản ghi được chuẩn bị để đối chiếu với kết quả tính độc lập. Bảng~\ref{tab:mau} cho thấy kết quả quan sát ở từng tầng. Các giá trị trong bảng thuộc cùng bộ dữ liệu; những nhánh lưu khác có thể chồng lấp, không nên cộng tùy ý.
-\begin{table}[H]\centering\small
-\caption{Kết quả xử lý dữ liệu mẫu}\label{tab:mau}
-\begin{tabularx}{\linewidth}{@{}Xr@{}}\toprule
-\textbf{Chỉ tiêu} & \textbf{Kết quả} \\ \midrule
-Bản ghi nguồn / bản ghi Bronze thô & 11 / 11 \\
-Bản ghi không hợp lệ & 2 \\
-Sự kiện Silver sau lọc và loại trùng & 7 \\
-Hoạt động Wikipedia tiếng Anh: sự kiện / chỉnh sửa / trang mới / ẩn danh / bot & 5 / 5 / 0 / 1 / 1 \\
-Hoạt động Wikipedia tiếng Việt: sự kiện / chỉnh sửa / trang mới / ẩn danh / bot & 1 / 0 / 1 / 0 / 0 \\
-\bottomrule\end{tabularx}\end{table}
-Ở một phép kiểm riêng với cùng bộ mẫu, cả chín truy vấn xử lý đều chạy và kết quả xu hướng, chỉnh sửa cần xem xét cùng chi tiết sự kiện được đọc qua API. Bảy chi tiết sự kiện tương ứng với bảy sự kiện Silver. Số người sửa là giá trị ước lượng; kết quả không khẳng định độ chính xác tuyệt đối với mọi tập dữ liệu.
 
-Một bộ mẫu khác đã loại thông tin nhận dạng được dùng để kiểm tra việc chuẩn hóa dữ liệu nguồn thật. Vì hai bộ mẫu khác nhau, số bản ghi của chúng không được so sánh như kết quả của cùng một đầu vào.
-\subsection{Nghiệm thu trên máy thứ hai}
-Ngày 26/11/2026, nhóm clone trực tiếp mã nguồn từ kho Git vào một EC2 Amazon Linux 2023 độc lập và checkout commit \code{fb7ce454}. Trước khi tạo môi trường, commit được đối chiếu và working tree không có thay đổi. Smoke REPLAY hoàn thành với mã thoát 0 và tám nhóm kiểm tra đạt; kết quả gồm 11 bản ghi Bronze, 2 bản ghi không hợp lệ và 7 sự kiện Silver, với 2 dòng hoạt động đã chốt tại cửa sổ kiểm thử. Các kiểm tra bao gồm trạng thái Spark, API, dashboard, hoạt động của hai wiki và đầu ra phân tích.
+\section{Môi trường và phương pháp kiểm thử}
 
-Trong một lượt EC2 riêng, Terraform đưa script tự cài từ working tree vào user data và checkout cùng commit nguồn nói trên. Bootstrap đạt trạng thái sẵn sàng; gọi verify trong lúc bootstrap còn chạy trả lỗi, còn khi sẵn sàng thì smoke REPLAY đạt tám nhóm kiểm tra với mã thoát 0. Hai phép thử có phạm vi REPLAY và lưu trữ cục bộ; không suy từ đó rằng LIVE hoặc HDFS đã được kiểm tra trên cùng EC2. Các instance và tài nguyên tạm của hai lượt đã được thu hồi sau khi lưu evidence.
+\subsection{Môi trường kiểm thử}
 
-Bảng~\ref{tab:ec2-tests} đối chiếu thiết kế và kết quả của từng lượt; Hình~\ref{fig:ec2-acceptance} mô tả quy trình verify của lượt bootstrap tự động và xử lý trường hợp không đạt. Smoke chỉ kiểm tra một số trường envelope của trends và suspicious; với event detail, bài thử chấp nhận 404 hoặc đối chiếu event ID nếu nhận 200. Các bước này không chứng minh dữ liệu analytics đã được phục vụ từ Cassandra. Hồ sơ lệnh và bằng chứng chi tiết nằm trong hai plan nghiệm thu của repository.\footnote{\path{docs/plans/final-checker-nghiem-thu.md} và \path{docs/plans/thanh-ec2-bootstrap.md}.}
-\begin{table}[H]\centering\small
-\caption{Thiết kế và kết quả hai lượt REPLAY trên EC2}\label{tab:ec2-tests}
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule
-\textbf{Tiêu chí} & \textbf{Clean clone} & \textbf{Bootstrap tự động} \\ \midrule
-Môi trường & AL2023 x86-64, 2 vCPU, 8 GiB RAM, gp3 30 GB & Cùng loại máy và cấu hình lưu trữ \\
-Mã nguồn & GitHub, commit \code{fb7ce454}, checkout sạch & Cùng commit; script tự cài lấy từ working tree \\
-Chuẩn bị & Cài môi trường qua SSM & User data cài đặt; trạng thái READY \\
-Kiểm thử & REPLAY, lưu trữ cục bộ & REPLAY, lưu trữ cục bộ; gọi sớm trả lỗi \\
-Kết quả & Exit 0; 8 nhóm kiểm tra đạt & Exit 0; 8 nhóm kiểm tra đạt \\
-\bottomrule\end{tabularx}\end{table}
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{so-do/flow-ec2-acceptance.pdf}
-\caption{Verify sau bootstrap tự động và xử lý khi phép thử không đạt.}\label{fig:ec2-acceptance}
+WikiPulse được kiểm thử trên môi trường cục bộ và
+Amazon EC2 với các cấu hình lưu trữ khác nhau.
+Ngoài ra, collector được kiểm thử riêng trên máy
+đám mây với nguồn dữ liệu thực tế.
+
+Bảng~\ref{tab:test-environment} trình bày cấu hình
+và phạm vi kiểm thử của từng môi trường.
+
+% TODO: Đối chiếu cấu hình thực tế của từng máy kiểm thử.
+% Nếu sử dụng nhiều máy cục bộ khác nhau, tách thành
+% các dòng riêng trong bảng.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các môi trường kiểm thử}
+    \label{tab:test-environment}
+    \begin{tabularx}{\linewidth}{@{}XXXX@{}}
+        \toprule
+        \textbf{Môi trường} &
+        \textbf{Hệ điều hành và kiến trúc} &
+        \textbf{CPU và RAM} &
+        \textbf{Phạm vi kiểm thử} \\
+        \midrule
+
+        Máy cục bộ &
+        Windows, \textit{[Kiến trúc CPU]} &
+        \textit{[TODO]} &
+        Lưu trữ cục bộ và HDFS \\
+
+        Amazon EC2 &
+        Amazon Linux 2023, x86-64 &
+        2 vCPU, 8 GiB RAM &
+        REPLAY, lưu trữ cục bộ \\
+
+        Máy đám mây &
+        \textit{[TODO]} &
+        \textit{[TODO]} &
+        Thu thập dữ liệu LIVE \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+% TODO: Nếu nhóm đã kiểm thử trên ARM64, bổ sung môi
+% trường tương ứng vào bảng và mô tả phạm vi kiểm thử.
+
+\textit{[Bổ sung kết quả kiểm thử trên kiến trúc ARM64
+nếu có bằng chứng. Nếu chưa thực hiện, xóa đoạn này.]}
+
+Điều kiện và cấu hình cụ thể của từng phép thử được
+trình bày trong các mục tiếp theo.
+
+\subsection{Phương pháp kiểm thử}
+
+Nhóm sử dụng các phương pháp kiểm thử sau:
+
+\begin{itemize}
+    \item \textbf{Kiểm thử thành phần}: kiểm tra các chức
+    năng xử lý dữ liệu và các quy tắc tính toán.
+
+    \item \textbf{Kiểm thử tích hợp}: kiểm tra sự phối hợp
+    giữa các thành phần xử lý, lưu trữ, API và dashboard.
+
+    \item \textbf{Kiểm thử với dữ liệu mẫu}: sử dụng chế độ
+    REPLAY để đối chiếu kết quả xử lý với kết quả kỳ vọng.
+
+    \item \textbf{Kiểm thử khả năng phục hồi}: kiểm tra
+    hoạt động của hệ thống khi xảy ra gián đoạn hoặc khi
+    các thành phần được khởi động lại.
+
+    \item \textbf{Kiểm thử với nguồn dữ liệu thực tế}:
+    sử dụng chế độ LIVE để quan sát hoạt động của hệ thống
+    với luồng sự kiện từ Wikimedia.
+\end{itemize}
+
+\section{Kiểm thử với dữ liệu mẫu}
+
+\subsection{Kiểm thử thu thập và xử lý dữ liệu}
+
+Nhóm sử dụng một bộ dữ liệu mẫu gồm 11 bản ghi để kiểm tra
+quá trình tiếp nhận, kiểm tra tính hợp lệ, lọc và loại bỏ
+sự kiện trùng lặp.
+
+Kết quả xử lý tại các tầng dữ liệu được trình bày trong
+Bảng~\ref{tab:mau}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả xử lý dữ liệu mẫu}
+    \label{tab:mau}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Chỉ tiêu} & \textbf{Số bản ghi} \\
+        \midrule
+        Dữ liệu đầu vào & 11 \\
+        Bronze Raw & 11 \\
+        Bronze Invalid & 2 \\
+        Silver & 7 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Kết quả cho thấy toàn bộ dữ liệu đầu vào được lưu tại
+Bronze Raw. Trong đó, hai bản ghi không hợp lệ được ghi
+riêng tại Bronze Invalid. Sau quá trình lọc, chuẩn hóa
+và loại bỏ sự kiện trùng lặp, tầng Silver còn bảy sự kiện.
+
+Bảng~\ref{tab:mau-activity} trình bày kết quả thống kê
+hoạt động của hai phiên bản Wikipedia trong các cửa sổ
+thời gian được kiểm tra.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả thống kê hoạt động theo wiki}
+    \label{tab:mau-activity}
+    \begin{tabularx}{\linewidth}{@{}Xrrrrr@{}}
+        \toprule
+        \textbf{Wiki} &
+        \textbf{Sự kiện} &
+        \textbf{Chỉnh sửa} &
+        \textbf{Trang mới} &
+        \textbf{Ẩn danh} &
+        \textbf{Bot} \\
+        \midrule
+        enwiki & 5 & 5 & 0 & 1 & 1 \\
+        viwiki & 1 & 0 & 1 & 0 & 0 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Trong một lượt kiểm thử khác với cùng bộ dữ liệu mẫu,
+nhóm cấu hình các kết quả phân tích được lưu vào Cassandra.
+Cả chín truy vấn Spark được khởi chạy và API có thể truy
+xuất kết quả xu hướng, danh sách chỉnh sửa cần ưu tiên
+cùng thông tin chi tiết của bảy sự kiện Silver.
+
+Ngoài ra, nhóm sử dụng một bộ dữ liệu thu thập từ nguồn
+thực tế đã được loại bỏ thông tin định danh để kiểm tra
+quá trình chuẩn hóa dữ liệu đầu vào.
+
+\subsection{Kiểm thử trên Amazon EC2}
+
+Nhằm đánh giá khả năng triển khai WikiPulse trên một
+máy độc lập, nhóm thực hiện hai lượt kiểm thử trên
+Amazon EC2 với cấu hình Amazon Linux 2023, kiến trúc
+x86-64, 2 vCPU, 8 GiB RAM và ổ lưu trữ 30 GB.
+
+Môi trường được truy cập thông qua AWS Systems Manager.
+Trong cả hai lượt kiểm thử, mã nguồn được sử dụng tại
+commit \texttt{fb7ce454}.
+
+\begin{itemize}
+    \item \textbf{Lượt kiểm thử thứ nhất}: tải trực tiếp
+    mã nguồn từ kho GitHub và chuẩn bị môi trường thông
+    qua AWS Systems Manager.
+
+    \item \textbf{Lượt kiểm thử thứ hai}: sử dụng Terraform
+    để tạo máy EC2 và tự động chuẩn bị môi trường thông
+    qua script khởi tạo máy.
+\end{itemize}
+
+Hai lượt kiểm thử đều sử dụng chế độ REPLAY với lưu trữ
+cục bộ. Thống kê hoạt động được ghi vào Cassandra, còn
+các kết quả phân tích khác được lưu dưới dạng Parquet.
+
+Hình~\ref{fig:ec2-environment} minh họa quy trình tự động
+chuẩn bị môi trường và thực hiện kiểm thử REPLAY trên
+Amazon EC2 trong lượt kiểm thử thứ hai.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/design-ec2-verification.pdf}
+    \caption{Quy trình chuẩn bị và kiểm thử WikiPulse
+    trên Amazon EC2.}
+    \label{fig:ec2-environment}
 \end{figure}
-\section{Kiểm tra quy tắc và phục hồi}
-Với dữ liệu tổng hợp, bốn trường hợp chỉnh sửa thông thường, chỉnh sửa bởi bot, tạo trang và nhật ký lần lượt cho điểm ưu tiên 60, 50, 0 và 0 theo quy tắc mặc định. Hai cửa sổ xu hướng của một bộ mẫu riêng cho điểm 0,0335 và 0,023. Đây là các kết quả kiểm thử quy tắc, không phải thống kê từ luồng thật.
 
-Một lượt kiểm tra HDFS đưa lần lượt sự kiện trùng, đến muộn và quá muộn vào hệ thống. Bảy giai đoạn kiểm tra đạt; chín truy vấn giữ định danh sau khi tiến trình xử lý được tạo lại nhờ checkpoint. Kết quả gồm 13 bản ghi Bronze thô, 2 bản ghi không hợp lệ, 6 sự kiện Silver, 2 chỉnh sửa cần ưu tiên, 2 dòng hoạt động và 10 dòng xu hướng đã chốt. Bronze thô và bản ghi không hợp lệ có thể chồng lấp. Kết quả này không chứng minh exactly-once giữa các đích lưu.
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả kiểm thử trên Amazon EC2}
+    \label{tab:ec2-tests}
+    \begin{tabularx}{\linewidth}
+        {@{}l>{\raggedright\arraybackslash}X
+        >{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Tiêu chí} &
+        \textbf{Lượt thứ nhất} &
+        \textbf{Lượt thứ hai} \\
+        \midrule
+        Chuẩn bị môi trường &
+        Cài đặt qua SSM &
+        Tự động bằng Terraform và user data \\
+        Mã nguồn &
+        Commit \texttt{fb7ce454}, checkout sạch &
+        Cùng commit, script khởi tạo lấy từ working tree \\
+        Kiểm thử &
+        REPLAY &
+        REPLAY \\
+        Số nhóm kiểm tra đạt &
+        8 &
+        8 \\
+        Mã thoát &
+        0 &
+        0 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
-Trong một kịch bản khác, Spark được dừng trước khi các thành phần lưu trữ được khởi động lại; API đọc dữ liệu hoạt động trong khi Spark vẫn dừng, rồi Spark được khôi phục. Bài thử cho thấy dữ liệu trong phạm vi kiểm tra vẫn đọc được sau khi các thành phần lưu trữ khởi động lại; không bao phủ mọi dạng sự cố.
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{so-do/seq-recovery.pdf}
-\caption{Kiểm tra phục hồi: đọc dữ liệu trước khi khởi động lại Spark.}\label{fig:recovery-sequence}
+Trong lượt kiểm thử thứ nhất, hệ thống ghi nhận 11 bản ghi
+Bronze Raw, 2 bản ghi không hợp lệ, 7 sự kiện Silver và
+2 dòng thống kê hoạt động đã chốt trong các cửa sổ được
+kiểm tra.
+
+Trong lượt kiểm thử thứ hai, lệnh
+\texttt{wikipulse-verify} trả về lỗi khi môi trường chưa
+sẵn sàng và thực hiện kiểm thử thành công sau khi quá
+trình khởi tạo hoàn tất.
+
+Cả hai lượt đều hoàn thành tám nhóm kiểm tra. Tuy nhiên,
+các kiểm tra đối với xu hướng, chỉnh sửa cần ưu tiên
+và chi tiết sự kiện chỉ xác nhận một số đặc điểm của
+phản hồi API, chưa chứng minh rằng toàn bộ kết quả phân
+tích được cung cấp từ Cassandra.
+
+Kết quả cho thấy WikiPulse có thể được triển khai và
+kiểm thử ở chế độ REPLAY trên môi trường EC2 đã chọn.
+Chế độ LIVE và cấu hình HDFS không nằm trong phạm vi
+của hai lượt kiểm thử này.
+
+Báo cáo và log kiểm thử được lưu lại trước khi thu hồi
+các tài nguyên AWS.
+\footnote{
+    Tài liệu kiểm thử:
+    \path{docs/plans/final-checker-nghiem-thu.md}
+    và \path{docs/plans/thanh-ec2-bootstrap.md}.
+}
+
+\subsection{Kiểm thử tính điểm xu hướng và điểm ưu tiên}
+
+Nhóm sử dụng dữ liệu mẫu để kiểm tra các quy tắc tính
+điểm ưu tiên đã trình bày ở Chương~\ref{chap:thietke}.
+Kết quả của bốn trường hợp kiểm thử được trình bày trong
+Bảng~\ref{tab:priority-test}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả kiểm thử tính điểm ưu tiên}
+    \label{tab:priority-test}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Trường hợp kiểm thử} &
+        \textbf{Điểm thu được} \\
+        \midrule
+        Chỉnh sửa không phải do bot thực hiện & 60 \\
+        Chỉnh sửa bởi bot & 50 \\
+        Sự kiện tạo trang mới & 0 \\
+        Sự kiện ghi nhật ký & 0 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Đối với phép kiểm thử tính điểm xu hướng, hai cửa sổ
+thời gian của một bộ dữ liệu mẫu riêng cho kết quả
+lần lượt là 0,0335 và 0,023.
+
+\section{Kiểm thử khả năng phục hồi}
+
+\subsection{Kiểm thử xử lý sự kiện trùng lặp và đến muộn}
+
+Nhóm thực hiện kiểm thử với cấu hình lưu trữ HDFS,
+lần lượt đưa vào hệ thống các sự kiện trùng lặp,
+sự kiện đến muộn và sự kiện đến quá muộn để kiểm tra
+cơ chế loại trùng và watermark.
+
+Cả bảy giai đoạn kiểm tra đều đạt. Sau khi tiến trình
+Spark được tạo lại và phục hồi từ checkpoint, chín
+truy vấn vẫn giữ nguyên định danh truy vấn (query ID).
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả kiểm thử với cấu hình HDFS}
+    \label{tab:hdfs-test}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Chỉ tiêu} & \textbf{Kết quả} \\
+        \midrule
+        Bản ghi Bronze Raw & 13 \\
+        Bản ghi Bronze Invalid & 2 \\
+        Sự kiện Silver & 6 \\
+        Chỉnh sửa cần ưu tiên & 2 \\
+        Kết quả thống kê hoạt động đã chốt & 2 \\
+        Kết quả xu hướng đã chốt & 10 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Kết quả cho thấy hệ thống xử lý thành công các trường
+hợp được kiểm tra và có thể khôi phục các truy vấn
+từ checkpoint. Tuy nhiên, phép thử không chứng minh
+khả năng bảo đảm exactly-once giữa các đích lưu trữ.
+
+\subsection{Phục hồi dữ liệu sau gián đoạn}
+
+Để kiểm tra khả năng duy trì dữ liệu khi các thành
+phần lưu trữ được khởi động lại, nhóm thực hiện
+kịch bản sau:
+
+\begin{enumerate}
+    \item Dừng Spark sau khi hoàn thành lượt REPLAY.
+    \item Tạo lại các container lưu trữ, đồng thời
+    giữ nguyên các volume dữ liệu.
+    \item Kiểm tra offset trong Kafka và truy vấn
+    dữ liệu hoạt động thông qua API khi Spark vẫn
+    đang dừng.
+    \item Khởi động lại Spark từ checkpoint và
+    kiểm tra trạng thái các truy vấn cùng dữ liệu
+    trên HDFS.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/seq-recovery.pdf}
+    \caption{Kịch bản kiểm thử phục hồi dữ liệu sau gián đoạn.}
+    \label{fig:recovery-sequence}
 \end{figure}
-\section{Kiểm tra dashboard và nguồn thật}
-Trong lượt chạy lại trên Windows, 43 kiểm thử dashboard đạt; bộ kiểm thử unit và contract được chọn có 233 đạt, 5 bỏ qua và 67 không thuộc phạm vi lựa chọn. Hai lượt smoke local và HDFS đều đạt, lần lượt gồm 8 và 9 bước kiểm tra. Không suy từ các kết quả này rằng mọi bài thử của project đã chạy.
 
-Với dữ liệu mẫu, API trả hoạt động, xu hướng, chỉnh sửa cần xem xét và chi tiết sự kiện; bốn trang dashboard được kiểm tra không báo lỗi. Khi API bị dừng, cả bốn trang báo lỗi và không phát sinh exception; sau khi API chạy lại, các lượt kiểm tra trang mới không báo lỗi. Phép thử không kiểm tra việc tự phục hồi của cùng một phiên trình duyệt.
+API vẫn truy xuất được dữ liệu hoạt động từ Cassandra
+trước khi Spark được khởi động lại. Điều này cho thấy
+dữ liệu trong phạm vi kiểm thử được duy trì sau khi
+các thành phần lưu trữ được tạo lại, thay vì được
+Spark tính toán và ghi lại từ đầu.
 
-Một phiên LIVE ngày 25/11/2026 có mốc collector bắt đầu đến thời điểm kiểm tra cuối cách nhau khoảng 15 phút 25 giây. Snapshot bộ đếm gần nhất ghi nhận 35.243 sự kiện nhận, 35.242 sự kiện đã gửi thành công, không ghi nhận lỗi phân tích, lỗi gửi hoặc kết nối lại trong bộ đếm. Bộ đếm áp dụng cho toàn luồng collector; chênh lệch tại một thời điểm không đủ kết luận mất dữ liệu. Các mẫu không loại trừ việc collector khởi động lại giữa các lần kiểm tra; bốn trang cũng không được giám sát liên tục trong suốt phiên.
+\section{Kiểm thử API và dashboard}
 
-Với một sự kiện cần ưu tiên, chênh lệch giữa thời điểm sự kiện và thời điểm cập nhật do Spark gán là 5,188 giây; từ thời điểm cập nhật đến lúc API tạo phản hồi là 20,540 giây. Đây là một mẫu timestamp, không phải phép đo tới dashboard hay thời điểm Cassandra xác nhận ghi xong. Đồng hồ của máy chưa được xác nhận đồng bộ; ba mẫu so với nguồn thời gian cho thấy độ lệch khoảng 1,440--1,444 giây. Không dùng một mẫu để kết luận phân phối độ trễ của hệ thống.
+Các bài kiểm thử tự động được thực hiện trên môi trường
+Windows. Bảng~\ref{tab:automated-tests} tổng hợp kết quả
+của các nhóm kiểm thử đã thực hiện.
 
-Các phản hồi API được lấy trong lượt dữ liệu mẫu và mẫu LIVE không chứa các trường định danh hoặc bình luận trong danh sách được kiểm tra. Phép quét chỉ áp dụng cho phản hồi đã lấy, không chứng minh mọi giá trị đều không chứa thông tin cá nhân.
-\section{Khả năng thu thập và lưu trữ}
-Một lượt thu thập trên Windows kéo dài khoảng 20 phút 45 giây ghi nhận 40.112 xác nhận liên tiếp, sáu lần kết nối lại và không có lỗi phân tích hay lỗi gửi trong bộ đếm. Một lượt riêng trên máy đám mây kéo dài 30 phút 44 giây ghi nhận 70.252 sự kiện nhận và gửi, năm lần kết nối lại và không ghi nhận lỗi gửi. Các số này mô tả bộ đếm của collector; không đối chiếu định danh từng sự kiện nên không chứng minh không mất hay trùng dữ liệu từ đầu đến cuối.
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả kiểm thử tự động}
+    \label{tab:automated-tests}
+    \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
+        \toprule
+        \textbf{Nhóm kiểm thử} &
+        \textbf{Đạt} &
+        \textbf{Bỏ qua} &
+        \textbf{Không được chọn} \\
+        \midrule
+        Unit test và contract test & 233 & 5 & 67 \\
+        Dashboard & 43 & -- & -- \\
+        Smoke test (lưu trữ cục bộ) & 8 bước & -- & -- \\
+        Smoke test (HDFS) & 9 bước & -- & -- \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
-Trên một node Cassandra với dữ liệu tổng hợp, 20.000 dòng chi tiết sự kiện chiếm khoảng 2.890.920 byte, tương đương 144,5 byte mỗi dòng; tốc độ ghi quan sát khoảng 78 dòng mỗi giây. Một phép thử 5.000 dòng xu hướng ghi nhận thời gian đọc 20 kết quả đầu khoảng 156 mili giây. Dữ liệu tổng hợp có thể nén tốt hơn dữ liệu thật; các kết quả không đại diện cho tải toàn cầu hay mọi cấu hình triển khai.
+Nhóm thực hiện kiểm thử tích hợp API và dashboard với
+các tình huống sau:
+
+\begin{itemize}
+    \item \textbf{Hệ thống hoạt động bình thường}:
+    API cung cấp đầy đủ các nhóm dữ liệu được kiểm tra
+    với bộ dữ liệu mẫu. Cả bốn trang dashboard hiển thị
+    mà không xảy ra lỗi.
+
+    \item \textbf{API bị gián đoạn}: cả bốn trang
+    dashboard hiển thị thông báo lỗi mà không phát sinh
+    ngoại lệ chưa được xử lý.
+
+    \item \textbf{API hoạt động trở lại}: các lượt kiểm
+    tra dashboard mới hoàn thành mà không xảy ra lỗi.
+\end{itemize}
+
+Kết quả cho thấy dashboard có khả năng xử lý tình huống
+API không sẵn sàng. Tuy nhiên, phép thử chưa đánh giá
+khả năng tự phục hồi của một phiên trình duyệt đang mở.
+
+Nhóm cũng kiểm tra các phản hồi API thu được từ chế độ
+REPLAY và LIVE. Các phản hồi được kiểm tra không chứa
+những trường định danh người dùng hoặc nội dung tóm tắt
+chỉnh sửa gốc. Kết quả này chỉ áp dụng cho phạm vi các
+phản hồi đã kiểm tra.
+
+\section{Kiểm thử với nguồn dữ liệu thực tế}
+
+Nhóm thực hiện các lượt thu thập dữ liệu từ Wikimedia
+EventStreams để đánh giá hoạt động của collector trong
+điều kiện thực tế.
+
+Bảng~\ref{tab:live-tests} tổng hợp số liệu quan sát được
+từ ba lượt kiểm thử độc lập.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả thu thập dữ liệu từ nguồn thực tế}
+    \label{tab:live-tests}
+    \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
+        \toprule
+        \textbf{Chỉ tiêu} &
+        \textbf{LIVE 25/11} &
+        \textbf{Windows} &
+        \textbf{Cloud} \\
+        \midrule
+        Thời gian quan sát &
+        15m 25s & 20m 45s & 30m 44s \\
+        Số sự kiện nhận &
+        35.243 & -- & 70.252 \\
+        Số sự kiện gửi thành công &
+        35.242 & -- & 70.252 \\
+        Số ACK liên tiếp &
+        -- & 40.112 & -- \\
+        Số lần kết nối lại &
+        0 & 6 & 5 \\
+        Số lỗi phân tích dữ liệu &
+        0 & 0 & -- \\
+        Số lỗi gửi dữ liệu &
+        0 & 0 & 0 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Dấu ``--'' biểu thị chỉ tiêu không có số liệu được
+cung cấp trong lượt kiểm thử tương ứng.
+
+Trong lượt LIVE ngày 25/11/2026, hệ thống tiếp nhận
+35.243 sự kiện và gửi thành công 35.242 sự kiện theo
+bộ đếm tại thời điểm kiểm tra. Sự chênh lệch giữa hai
+giá trị chưa đủ để kết luận có sự kiện bị mất.
+
+Hai lượt thu thập còn lại ghi nhận collector thực hiện
+kết nối lại mà không ghi nhận lỗi gửi dữ liệu. Kết quả
+cho thấy cơ chế kết nối lại đã được thực hiện trong
+điều kiện nguồn dữ liệu thực tế.
+
+Các số liệu trên được lấy từ bộ đếm của collector,
+không phải kết quả đối chiếu từng sự kiện từ nguồn
+đến đầu ra cuối cùng của hệ thống.
+
+\paragraph{Quan sát độ trễ.}
+Đối với một sự kiện cần ưu tiên xem xét trong lượt
+LIVE, chênh lệch giữa thời điểm xảy ra sự kiện và
+thời điểm cập nhật do Spark ghi nhận là 5,188 giây.
+Khoảng thời gian từ thời điểm cập nhật đến khi API
+tạo phản hồi là 20,540 giây.
+
+Các giá trị này chỉ phản ánh một trường hợp quan sát,
+không phải độ trễ từ nguồn đến dashboard. Ngoài ra,
+đồng hồ của máy kiểm thử chưa được xác nhận đồng bộ.
+Do đó, kết quả chưa đủ để đánh giá độ trễ chung của
+hệ thống.
+
+\section{Đánh giá khả năng lưu trữ và truy vấn}
+
+Nhóm sử dụng dữ liệu tổng hợp để khảo sát dung lượng
+lưu trữ và khả năng đọc, ghi dữ liệu trên một node
+Cassandra.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả đánh giá Cassandra}
+    \label{tab:cassandra-performance}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Chỉ tiêu} & \textbf{Kết quả} \\
+        \midrule
+        Số dòng chi tiết sự kiện & 20.000 \\
+        Dung lượng lưu trữ ghi nhận & 2.890.920 byte \\
+        Dung lượng trung bình mỗi dòng & 144,5 byte \\
+        Tốc độ ghi quan sát được & 78 dòng/giây \\
+        \midrule
+        Số dòng dữ liệu xu hướng & 5.000 \\
+        Số kết quả được truy vấn & 20 \\
+        Thời gian truy vấn & 156 ms \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Trong môi trường thử nghiệm, Cassandra lưu trữ
+20.000 dòng chi tiết sự kiện với dung lượng khoảng
+2,89 MB. Phép thử truy vấn xu hướng trả về 20 kết
+quả đầu tiên từ tập dữ liệu 5.000 dòng trong khoảng
+156 mili giây.
+
+Các kết quả trên phụ thuộc vào cấu hình máy,
+khối lượng và đặc điểm của dữ liệu thử nghiệm.
+Do dữ liệu tổng hợp có thể đạt tỷ lệ nén khác với
+dữ liệu thực tế, các số liệu này chỉ mang tính tham
+khảo trong phạm vi môi trường đã kiểm thử.

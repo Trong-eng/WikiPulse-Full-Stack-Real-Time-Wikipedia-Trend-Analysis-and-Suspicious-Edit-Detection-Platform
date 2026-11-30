@@ -1,0 +1,15 @@
+services:
+  collector:
+    image: wikipulse-collector-continuity:local
+    command: [python, -m, ingestion.collector.app.main, --checkpoint, /var/lib/wikipulse/checkpoint.sqlite, --live-observations, /var/lib/wikipulse/observations.sqlite, --ack-prefix-telemetry]
+    environment:
+      PIPELINE_MODE: LIVE
+      RUN_ID: history-live
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_RAW_TOPIC: wikipedia.recentchange.raw
+      WIKIMEDIA_STREAM_URL: https://stream.wikimedia.org/v2/stream/recentchange
+    volumes:
+      - collector-continuity-state:/var/lib/wikipulse
+volumes:
+  collector-continuity-state:
+    name: wikipulse-local-collector-continuity-state

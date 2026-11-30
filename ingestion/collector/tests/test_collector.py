@@ -80,6 +80,37 @@ def test_collector_sends_live_envelope_and_counts_only_after_ack():
     assert collector.acks.cursor == "id1"
 
 
+def test_telemetry_waits_for_fifo_ack_and_cursor_only_does_not_advance_offset():
+    from types import SimpleNamespace
+
+    class Telemetry:
+        ack_telemetry = True
+        def __init__(self):
+            self.records = []
+        def record_ack_prefix(self, epoch, marker, marker_at, cursor, metadata):
+            self.records.append((marker, cursor, metadata.offset if metadata else None))
+    first, second = Future(), Future(done=True)
+    first.value = SimpleNamespace(topic='raw', partition=0, offset=5)
+    second.value = SimpleNamespace(topic='raw', partition=0, offset=6)
+    class Producer:
+        def __init__(self):
+            self.futures = iter((first, second))
+        def send(self, topic, *, key, value):
+            return next(self.futures)
+    telemetry = Telemetry()
+    collector = Collector(Producer(), 'raw', observations=telemetry)
+    collector._connection_epoch = 'e' * 32
+    collector.publish(SSEEvent('{}', 'a'), marker=('a' * 32, '2026-01-01T00:00:00+00:00'))
+    collector.publish(SSEEvent('{}', 'b'), marker=('b' * 32, '2026-01-01T00:00:00+00:00'))
+    collector.poll()
+    assert telemetry.records == []
+    first.is_done = True
+    collector.poll()
+    collector.publish(SSEEvent(None, 'c'), marker=('c' * 32, '2026-01-01T00:00:00+00:00'))
+    collector.poll()
+    assert telemetry.records == [('a' * 32, 'a', 5), ('b' * 32, 'b', 6), ('c' * 32, 'c', None)]
+
+
 def test_collector_counts_invalid_json_without_logging_payload():
     class Producer:
         def send(self, topic, *, key, value):

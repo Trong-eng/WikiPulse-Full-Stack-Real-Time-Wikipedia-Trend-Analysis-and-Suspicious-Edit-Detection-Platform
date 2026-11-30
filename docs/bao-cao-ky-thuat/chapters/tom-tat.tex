@@ -1,5 +1,22 @@
 \chapter*{Tóm tắt}
 \addcontentsline{toc}{chapter}{Tóm tắt}
-WikiPulse phân tích luồng thay đổi Wikipedia để giúp người xem theo dõi hoạt động, nhận biết trang đang thu hút chỉnh sửa và ưu tiên kiểm tra những chỉnh sửa có dấu hiệu đáng chú ý. Hệ thống tiếp nhận sự kiện thật hoặc phát lại dữ liệu mẫu, xử lý theo thời gian sự kiện, lưu kết quả và cung cấp bốn trang dashboard.
 
-Thiết kế kết hợp Kafka, Spark, Parquet, Cassandra và API. Các phép thử sử dụng dữ liệu mẫu và nguồn thật đã kiểm tra từng phần của luồng xử lý, giao diện, phục hồi và một số điều kiện gián đoạn. Kết quả và giới hạn từng phép thử được trình bày riêng ở chương đánh giá. Điểm ưu tiên chỉ hỗ trợ con người xem xét, không kết luận một chỉnh sửa là phá hoại.
+Wikipedia ghi nhận một lượng lớn sự kiện chỉnh sửa và tạo trang mỗi ngày. 
+Việc theo dõi và phân tích các sự kiện này theo thời gian thực giúp nhận 
+biết những bài viết đang có nhiều hoạt động chỉnh sửa, đồng thời hỗ trợ 
+phát hiện các chỉnh sửa có dấu hiệu đáng ngờ.
+
+Trong đồ án này, nhóm xây dựng WikiPulse, một hệ thống thu thập và phân 
+tích dữ liệu luồng từ Wikipedia. Dữ liệu được thu thập thông qua Wikimedia 
+EventStreams, truyền qua Apache Kafka và xử lý bằng Apache Spark Structured 
+Streaming. Hệ thống sử dụng Parquet để lưu trữ dữ liệu phân tích và Apache 
+Cassandra để hỗ trợ truy vấn kết quả. Các kết quả được hiển thị trên 
+dashboard, cho phép người dùng theo dõi hoạt động chỉnh sửa, xếp hạng 
+bài viết theo xu hướng chỉnh sửa và tra cứu các chỉnh sửa đáng ngờ dựa 
+trên các quy tắc định sẵn.
+
+Hệ thống được kiểm thử bằng cả dữ liệu mẫu và dữ liệu trực tiếp từ 
+Wikipedia, tập trung vào tính đúng đắn của quá trình xử lý, khả năng 
+phục hồi sau gián đoạn và tính ổn định của các thành phần. Kết quả kiểm 
+thử cho thấy hệ thống đáp ứng được các chức năng chính trong phạm vi 
+đồ án.

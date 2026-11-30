@@ -4,8 +4,17 @@
 **/__pycache__
 **/*.pyc
 .pytest_cache
+.pytest-*
+.test-tmp*
+.t
 .ruff_cache
 .superpowers
+.aws
+.codex
+.agents
+**/.terraform
+**/*.tfplan
+**/*.tfstate*
 artifacts
 data
 checkpoints

@@ -1,2 +1,109 @@
-<?xml version='1.0' encoding='utf-8'?>
-<mxfile host="app.diagrams.net" agent="WikiPulse" version="24.7.17" type="device"><diagram id="seq-ack" name="Page-1"><mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1120" pageHeight="780" background="#ffffff"><root><mxCell id="0" /><mxCell id="1" parent="0" /><mxCell id="title" value="ACK và reconnect trong cùng process" style="text;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=24;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="70" y="18" width="980" height="45" as="geometry" /></mxCell><mxCell id="a0" value="Wikimedia SSE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6f0ff;strokeColor=#1e40af;fontColor=#0f172a;fontFamily=Arial;fontSize=24;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="100" y="78" width="220" height="58" as="geometry" /></mxCell><mxCell id="life0" value="" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=16;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="210" y="136" as="sourcePoint" /><mxPoint x="210" y="625" as="targetPoint" /></mxGeometry></mxCell><mxCell id="a1" value="Collector" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6f0ff;strokeColor=#1e40af;fontColor=#0f172a;fontFamily=Arial;fontSize=24;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="450" y="78" width="220" height="58" as="geometry" /></mxCell><mxCell id="life1" value="" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=16;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="560" y="136" as="sourcePoint" /><mxPoint x="560" y="625" as="targetPoint" /></mxGeometry></mxCell><mxCell id="a2" value="Kafka" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6f0ff;strokeColor=#1e40af;fontColor=#0f172a;fontFamily=Arial;fontSize=24;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="800" y="78" width="220" height="58" as="geometry" /></mxCell><mxCell id="life2" value="" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=16;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="910" y="136" as="sourcePoint" /><mxPoint x="910" y="625" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e0" value="Event A + SSE ID A" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="210" y="175" as="sourcePoint" /><mxPoint x="560" y="175" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e1" value="Event B + SSE ID B" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="210" y="225" as="sourcePoint" /><mxPoint x="560" y="225" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e2" value="Gửi A và B" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="560" y="275" as="sourcePoint" /><mxPoint x="910" y="275" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e3" value="ACK B đến trước" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="910" y="330" as="sourcePoint" /><mxPoint x="560" y="330" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e4" value="" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=16;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="560" y="375" as="sourcePoint" /><mxPoint x="560" y="375" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e5" value="ACK A" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="910" y="425" as="sourcePoint" /><mxPoint x="560" y="425" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e6" value="Kết nối gián đoạn" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="210" y="500" as="sourcePoint" /><mxPoint x="560" y="500" as="targetPoint" /></mxGeometry></mxCell><mxCell id="e7" value="Kết nối lại từ vị trí B" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#334155;strokeWidth=2;fontFamily=Arial;fontSize=24;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="560" y="565" as="sourcePoint" /><mxPoint x="210" y="565" as="targetPoint" /></mxGeometry></mxCell><mxCell id="note" value="ACK B chưa giúp cursor vượt A; chỉ sau ACK A mới tiến tới B.&#10;Cursor chỉ ở RAM; không bảo đảm exactly-once hoặc đầy đủ sau restart." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#94a3b8;fontColor=#0f172a;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=24;" vertex="1" parent="1"><mxGeometry x="80" y="645" width="960" height="80" as="geometry" /></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="seq-ack-reconnect" name="ACK and Reconnect">
+    <mxGraphModel dx="1044" dy="1274" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="1040" pageHeight="810" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="wikimedia-lifeline" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#9EACBC;strokeWidth=2;startArrow=none;endArrow=none;endFill=0;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="168" y="78" as="sourcePoint" />
+            <mxPoint x="168" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="collector-lifeline" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#9EACBC;strokeWidth=2;startArrow=none;endArrow=none;endFill=0;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="520" y="78" as="sourcePoint" />
+            <mxPoint x="520" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="kafka-lifeline" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#9EACBC;strokeWidth=2;startArrow=none;endArrow=none;endFill=0;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="872" y="78" as="sourcePoint" />
+            <mxPoint x="872" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wikimedia" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;align=center;verticalAlign=middle;fontColor=#1E3A5F;fontSize=23;fontStyle=1;spacing=6;" value="Wikimedia EventStreams" vertex="1">
+          <mxGeometry height="64" width="300" x="18" y="14" as="geometry" />
+        </mxCell>
+        <mxCell id="collector" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;align=center;verticalAlign=middle;fontColor=#1E3A5F;fontSize=23;fontStyle=1;spacing=6;" value="Collector" vertex="1">
+          <mxGeometry height="64" width="288" x="376" y="14" as="geometry" />
+        </mxCell>
+        <mxCell id="kafka" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;align=center;verticalAlign=middle;fontColor=#1E3A5F;fontSize=23;fontStyle=1;spacing=6;" value="Apache Kafka" vertex="1">
+          <mxGeometry height="64" width="300" x="722" y="14" as="geometry" />
+        </mxCell>
+        <mxCell id="event-a" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="168" y="130" as="sourcePoint" />
+            <mxPoint x="520" y="130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="event-a-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#364B60;fontSize=22;fontStyle=0;spacing=0;" value="Event A (SSE ID: A)" vertex="1">
+          <mxGeometry height="30" width="328" x="180" y="96" as="geometry" />
+        </mxCell>
+        <mxCell id="publish-a" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="520" y="188" as="sourcePoint" />
+            <mxPoint x="872" y="188" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="publish-a-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#364B60;fontSize=22;fontStyle=0;spacing=0;" value="Publish A" vertex="1">
+          <mxGeometry height="30" width="328" x="532" y="154" as="geometry" />
+        </mxCell>
+        <mxCell id="event-b" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="168" y="246" as="sourcePoint" />
+            <mxPoint x="520" y="246" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="event-b-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#364B60;fontSize=22;fontStyle=0;spacing=0;" value="Event B (SSE ID: B)" vertex="1">
+          <mxGeometry height="30" width="328" x="180" y="212" as="geometry" />
+        </mxCell>
+        <mxCell id="publish-b" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="520" y="304" as="sourcePoint" />
+            <mxPoint x="872" y="304" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="publish-b-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#364B60;fontSize=22;fontStyle=0;spacing=0;" value="Publish B" vertex="1">
+          <mxGeometry height="30" width="328" x="532" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="ack-b" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#51966D;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="872" y="366" as="sourcePoint" />
+            <mxPoint x="520" y="366" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ack-b-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#23503B;fontSize=22;fontStyle=0;spacing=0;" value="ACK B" vertex="1">
+          <mxGeometry height="30" width="328" x="532" y="332" as="geometry" />
+        </mxCell>
+        <mxCell id="resume-unchanged" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#FEF3D4;strokeColor=#D3AE56;strokeWidth=2.2;align=center;verticalAlign=middle;fontColor=#78581A;fontSize=22;fontStyle=1;spacing=6;" value="Resume position unchanged" vertex="1">
+          <mxGeometry height="54" width="344" x="348" y="394" as="geometry" />
+        </mxCell>
+        <mxCell id="ack-a" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#51966D;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="872" y="494" as="sourcePoint" />
+            <mxPoint x="520" y="494" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ack-a-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#23503B;fontSize=22;fontStyle=0;spacing=0;" value="ACK A" vertex="1">
+          <mxGeometry height="30" width="328" x="532" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="resume-b" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#E5F3E9;strokeColor=#83B69A;strokeWidth=2.2;align=center;verticalAlign=middle;fontColor=#23503B;fontSize=22;fontStyle=1;spacing=6;" value="Resume position = B" vertex="1">
+          <mxGeometry height="54" width="344" x="348" y="522" as="geometry" />
+        </mxCell>
+        <mxCell id="interruption" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#FEE2E2;strokeColor=#DC8585;strokeWidth=2.2;align=center;verticalAlign=middle;fontColor=#A92A2A;fontSize=22;fontStyle=1;spacing=6;" value="Connection interrupted" vertex="1">
+          <mxGeometry height="52" width="304" x="192" y="608" as="geometry" />
+        </mxCell>
+        <mxCell id="reconnect" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="520" y="746" as="sourcePoint" />
+            <mxPoint x="168" y="746" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="reconnect-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontColor=#364B60;fontSize=23;fontStyle=0;spacing=0;" value="Reconnect&lt;br&gt;Last-Event-ID: B" vertex="1">
+          <mxGeometry height="62" width="328" x="180" y="676" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

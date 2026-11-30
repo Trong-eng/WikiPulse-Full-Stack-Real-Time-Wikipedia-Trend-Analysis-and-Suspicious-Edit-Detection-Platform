@@ -1,2 +1,85 @@
-<?xml version='1.0' encoding='utf-8'?>
-<mxfile host="app.diagrams.net" modified="2026-11-25T00:00:00.000Z" agent="WikiPulse" version="24.7.17" type="device"><diagram id="page-1" name="Watermark"><mxGraphModel dx="1080" dy="380" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1080" pageHeight="380" math="0" shadow="0"><root><mxCell id="0" /><mxCell id="1" parent="0" /><mxCell id="2" value="Event time" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="5" y="105" width="135" height="36" as="geometry" /></mxCell><mxCell id="3" value="Window [00:00, 00:01)&#10;5 edit trong fixture" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#E4F4E9;strokeColor=#2B8554;" vertex="1" parent="1"><mxGeometry x="150" y="100" width="265" height="75" as="geometry" /></mxCell><mxCell id="4" value="Watermark&#10;00:02:10" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#FFF1D6;strokeColor=#B77913;" vertex="1" parent="1"><mxGeometry x="465" y="100" width="190" height="75" as="geometry" /></mxCell><mxCell id="5" value="Event time lớn nhất&#10;00:12:10" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1"><mxGeometry x="735" y="100" width="230" height="75" as="geometry" /></mxCell><mxCell id="6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=15;strokeColor=#536579;endArrow=block;endFill=1;" edge="1" parent="1" source="5" target="4"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=15;strokeColor=#536579;endArrow=block;endFill=1;" edge="1" parent="1" source="4" target="3"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="8" value="Watermark = 00:12:10 − 10 phút" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="240" y="35" width="600" height="38" as="geometry" /></mxCell><mxCell id="9" value="Window đủ điều kiện finalized khi watermark tiến qua cuối window." style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=25;" vertex="1" parent="1"><mxGeometry x="165" y="210" width="770" height="55" as="geometry" /></mxCell><mxCell id="10" value="Watermark phụ thuộc event time và tiến độ query;&#10;không phải đồng hồ đếm ngược." style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=25;" vertex="1" parent="1"><mxGeometry x="120" y="280" width="860" height="66" as="geometry" /></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="watermark-model" name="Window and watermark">
+    <mxGraphModel dx="910" dy="1110" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="900" pageHeight="320" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="window" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=8;fillColor=#D1EAD8;strokeColor=#51966D;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="48" width="63.29" x="54" y="141" as="geometry" />
+        </mxCell>
+        <mxCell id="timeline" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.5;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="28" y="165" as="sourcePoint" />
+            <mxPoint x="878" y="165" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tick-0" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2;endArrow=none;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="54" y="155" as="sourcePoint" />
+            <mxPoint x="54" y="175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tick-1" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2;endArrow=none;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="117.29" y="155" as="sourcePoint" />
+            <mxPoint x="117.29" y="175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="watermark-line" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#D97706;strokeWidth=2.8;endArrow=none;endFill=1;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="191.12" y="103" as="sourcePoint" />
+            <mxPoint x="191.12" y="217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="max-time-line" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#4285C5;strokeWidth=2.8;endArrow=none;endFill=1;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="824" y="103" as="sourcePoint" />
+            <mxPoint x="824" y="217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="delay-interval" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;startArrow=block;startFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="191.12" y="62" as="sourcePoint" />
+            <mxPoint x="824" y="62" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="delay-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=22;fontColor=#43566C;fontStyle=1;resizable=0;" value="10-minute delay threshold" vertex="1">
+          <mxGeometry height="39" width="632.88" x="191.12" y="16" as="geometry" />
+        </mxCell>
+        <mxCell id="wm-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=20;fontColor=#D97706;fontStyle=1;resizable=0;" value="Watermark" vertex="1">
+          <mxGeometry height="30" width="160" x="111.12" y="72" as="geometry" />
+        </mxCell>
+        <mxCell id="max-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=20;fontColor=#4285C5;fontStyle=1;resizable=0;" value="Max event time" vertex="1">
+          <mxGeometry height="30" width="220" x="604" y="72" as="geometry" />
+        </mxCell>
+        <mxCell id="t0" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=17;fontColor=#43566C;fontStyle=0;resizable=0;" value="00:00" vertex="1">
+          <mxGeometry height="30" width="60" x="24" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="t1" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=17;fontColor=#43566C;fontStyle=0;resizable=0;" value="00:01" vertex="1">
+          <mxGeometry height="30" width="60" x="87.29" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="wm-time" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=19;fontColor=#D97706;fontStyle=1;resizable=0;" value="00:02:10" vertex="1">
+          <mxGeometry height="32" width="110" x="136.12" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="max-time" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=19;fontColor=#4285C5;fontStyle=1;resizable=0;" value="00:12:10" vertex="1">
+          <mxGeometry height="32" width="115" x="709" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="event-time-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=17;fontColor=#43566C;fontStyle=0;resizable=0;" value="Event time" vertex="1">
+          <mxGeometry height="32" width="140" x="660" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="window-callout" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#51966D;strokeWidth=2;endArrow=none;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="85.64500000000001" y="283" />
+            </Array>
+            <mxPoint x="85.64500000000001" y="189" as="sourcePoint" />
+            <mxPoint x="137" y="283" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="window-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#51966D;fontStyle=1;resizable=0;" value="Window eligible for finalization" vertex="1">
+          <mxGeometry height="35" width="466" x="145" y="265" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

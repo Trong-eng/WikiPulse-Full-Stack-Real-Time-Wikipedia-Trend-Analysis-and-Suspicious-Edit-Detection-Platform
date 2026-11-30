@@ -1,87 +1,192 @@
-from datetime import datetime
+from calendar import monthrange
+from datetime import datetime, time, timedelta, timezone
 
 import streamlit as st
 
 from dashboard.api_client import APIClient
+from dashboard.overview_aggregation import aggregate_activity, compare_summaries
+from dashboard.views.live_freshness import render_freshness
+from dashboard.views.overview_charts import render_charts
+from dashboard.views.revision_history import _continuous_chart
 
 
-def utc_label(timestamp: str) -> str:
-    return datetime.fromisoformat(timestamp.replace("Z", "+00:00")).strftime(
-        "%Y-%m-%d %H:%M:%S UTC"
-    )
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def utc_short_label(timestamp: str) -> str:
-    return datetime.fromisoformat(timestamp.replace("Z", "+00:00")).strftime(
-        "%Y-%m-%d %H:%M UTC"
-    )
+def _utc(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def _history_window(first, last, period, publication_start, publication_end):
+    """Map inclusive UTC dates to allowed day or publication boundaries."""
+    start = datetime.combine(first, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(last, time.min, tzinfo=timezone.utc)
+    if period == "month":
+        start = start.replace(day=1)
+        end = end.replace(day=1, year=end.year + (end.month == 12), month=end.month % 12 + 1)
+    else:
+        end += timedelta(days=1)
+    return max(start, publication_start), min(end, publication_end)
+
+
+def _previous_history_window(start, end, period):
+    if period == "day":
+        return start - (end - start), start
+    months = (end.year - start.year) * 12 + end.month - start.month
+    previous = start.year * 12 + start.month - 1 - months
+    year, month = previous // 12, previous % 12 + 1
+    return start.replace(year=year, month=month, day=min(start.day, monthrange(year, month)[1])), start
+
+
+def _whole_history_period(start, end, period):
+    if start >= end or any((value.hour, value.minute, value.second, value.microsecond)
+                           != (0, 0, 0, 0) for value in (start, end)):
+        return False
+    return period == 'day' or (period == 'month' and start.day == end.day == 1)
+
+
+def _same_continuity_generation(current, previous):
+    return (current['wiki'] == previous['wiki']
+            and current['generation'] == previous['generation']
+            and _utc(current['scope_start']) == _utc(previous['scope_start']))
+
+
+def _continuity_summary(payload):
+    """Keep unobserved gaps unknown and allow comparison only for Full ranges."""
+    statuses = {segment['status'] for segment in payload['segments']}
+    observed = payload['revision_count']
+    return (None if observed == 0 and 'gap' in statuses else observed,
+            statuses == {'full'})
+
+
+def _render_history(client, wiki, period):
+    result = client.get_continuous_page_scope(wiki)
+    if result.state != "ok":
+        st.error(result.message or "Chưa đọc được phạm vi dữ liệu lịch sử.")
+        return
+    scope = result.payload
+    start, end = _utc(scope["scope_start"]), _utc(scope["as_of"])
+    if start >= end:
+        st.info("Chưa có khoảng lịch sử để hiển thị.")
+        return
+    last_date = (end - timedelta(microseconds=1)).date()
+    default_first = max(start.date(), last_date - timedelta(days=29)) if period == "day" else start.date()
+    scope_key = f"{wiki}_{start.isoformat()}_{period}"
+    dates = st.date_input("Khoảng ngày (UTC)", value=(default_first, last_date),
+                          min_value=start.date(), max_value=last_date,
+                          key=f"overview_history_range_{scope_key}")
+    if not isinstance(dates, (list, tuple)) or len(dates) != 2:
+        st.info("Chọn ngày bắt đầu và ngày kết thúc.")
+        return
+    lower, upper = _history_window(dates[0], dates[1], period, start, end)
+    if lower >= upper:
+        st.warning("Khoảng thời gian không hợp lệ.")
+        return
+    result = client.get_policy2_revisions(wiki, start=lower, end=upper, period=period)
+    if result.state != "ok":
+        st.error(result.message or "Chưa đọc được dữ liệu trong khoảng đã chọn.")
+        return
+    payload = result.payload
+    total, complete = _continuity_summary(payload)
+    delta = None
+    if complete and _whole_history_period(lower, upper, period):
+        previous_start, previous_end = _previous_history_window(lower, upper, period)
+        if previous_start >= start:
+            previous = client.get_policy2_revisions(wiki, start=previous_start, end=previous_end, period=period)
+            if previous.state != 'ok' and previous.status_code != 422:
+                st.error(previous.message or 'Kho continuity chưa sẵn sàng; hãy thử lại.')
+                return
+            if previous.state == 'ok' and _same_continuity_generation(payload, previous.payload):
+                baseline, previous_complete = _continuity_summary(previous.payload)
+                if previous_complete and baseline:
+                    delta = f"{(total - baseline) * 100 / baseline:+.1f}% so với kỳ trước"
+    st.metric("Revision quan sát", "Chưa biết" if total is None else f"{total:,}", delta=delta)
+    if any(segment['status'] == 'gap' for segment in payload['segments']):
+        st.warning("Khoảng chọn có Gap; số revision quan sát có thể chưa đầy đủ.")
+    known = [row for row in payload['data'] if row['coverage'] == 'full' or row['observed_revision_count'] > 0]
+    if known:
+        st.altair_chart(_continuous_chart(known, axis_title="Thời gian (UTC)"), use_container_width=True)
+    else:
+        st.info("Chưa biết số revision trong khoảng Gap.")
 
 
 def render(client: APIClient, wiki: str):
     st.title("Overview")
-    st.write("Hoạt động theo wiki trong cửa sổ 1 phút, lấy trực tiếp từ API.")
-    result = client.get_activity(wiki, limit=5)
+    st.write("Theo dõi tổng quan hoạt động trên Wikipedia theo thời gian thực.")
+    granularity = st.selectbox("Đơn vị thời gian", ["Phút", "Ngày", "Tháng"],
+                               key="overview_granularity")
+    if granularity != "Phút":
+        _render_history(client, wiki, "day" if granularity == "Ngày" else "month")
+        return
+    minutes = st.selectbox(
+        "Khoảng thời gian", [5, 15, 30, 60], index=2,
+        format_func=lambda value: f"{value} phút", key="overview_minutes",
+        label_visibility="collapsed",
+    )
+
+    latest = client.get_activity(wiki, limit=1)
+    if latest.state not in {"ok", "empty"}:
+        st.error(latest.message)
+        return
+    mode = latest.payload["pipeline_mode"]
+    clock_now = utc_now()
+    latest_rows = latest.payload["data"]
+    latest_end = None
+    if latest_rows:
+        try:
+            latest_end = _utc(latest_rows[0]["window_end"])
+            latest_start = _utc(latest_rows[0]["window_start"])
+            if (latest_end.second or latest_end.microsecond
+                    or latest_end - latest_start != timedelta(minutes=1)):
+                raise ValueError("invalid latest window")
+        except (KeyError, TypeError, ValueError):
+            st.error("Cửa sổ hoạt động mới nhất không hợp lệ.")
+            return
+    render_freshness(mode, latest_end, clock_now, show_live=False)
+    if mode == "REPLAY":
+        if latest_end is None:
+            st.info(f"Chưa có dữ liệu hoạt động REPLAY cho {wiki}.")
+            return
+        end = latest_end
+    else:
+        end = clock_now.replace(second=0, microsecond=0)
+    start = end - timedelta(minutes=minutes)
+    previous_start = start - timedelta(minutes=minutes)
+    result = client.get_activity_range(wiki, start=previous_start, end=end)
     if result.state not in {"ok", "empty"}:
         st.error(result.message)
-        st.caption("Chưa thể đọc activity. Xem System Status để kiểm tra API và Cassandra.")
+        return
+    if result.payload["pipeline_mode"] != mode:
+        st.error("Chế độ dữ liệu vừa thay đổi. Hãy thử lại.")
         return
 
-    payload = result.payload
-    status = "tạm tính" if payload["provisional"] else "đã chốt"
-    st.caption(
-        f"Mode: {payload['pipeline_mode']} · Trạng thái: {status} · Wiki: {wiki} · "
-        f"Nguồn: {payload['source']}"
-    )
-    st.caption(f"Phản hồi API lúc: {utc_label(payload['generated_at'])}")
-    st.caption(
-        "Các chỉ số chỉ áp dụng cho wiki và cửa sổ đang chọn; không phải tổng toàn cầu."
-    )
-    rows = payload["data"]
-    if not rows:
-        st.info(
-            f"Chưa có dữ liệu hoạt động cho {wiki}. "
-            "Chạy REPLAY và đợi pipeline ghi cửa sổ vào Cassandra."
-        )
-        st.caption("Cửa sổ: chưa có dữ liệu · updated_at: chưa có dữ liệu")
+    rows = result.payload["data"]
+    try:
+        current_rows = [row for row in rows if _utc(row["window_start"]) >= start]
+        previous_rows = [row for row in rows if _utc(row["window_start"]) < start]
+        current = aggregate_activity(current_rows, start, end)
+        previous = aggregate_activity(previous_rows, previous_start, start)
+    except (KeyError, TypeError, ValueError):
+        st.error("Phản hồi activity không đúng contract; chưa thể hiển thị chỉ số.")
         return
 
-    rows = sorted(rows, key=lambda row: row["window_start"], reverse=True)
-    selected_window = st.selectbox(
-        "Cửa sổ hoạt động (UTC)",
-        [row["window_start"] for row in rows],
-        format_func=utc_label,
-        key=f"activity_window_{wiki}",
-    )
-    selected = next(row for row in rows if row["window_start"] == selected_window)
-    st.caption(
-        f"Cửa sổ: {utc_label(selected['window_start'])} → "
-        f"{utc_label(selected['window_end'])} · "
-        f"updated_at: {utc_label(selected['updated_at'])}"
-    )
+    if not current.observed_minutes:
+        st.info(f"Chưa có dữ liệu hoạt động cho {wiki} trong khoảng đã chọn.")
+        return
 
+    if mode == "LIVE" and current.observed_minutes < minutes:
+        st.caption(f"Đã ghi nhận {current.observed_minutes}/{minutes} phút; dữ liệu có thể đang tích lũy hoặc còn thiếu.")
+
+    changes = compare_summaries(current, previous)
     metrics = (
-        ("Sự kiện", "event_count"),
-        ("Chỉnh sửa", "edit_count"),
-        ("Trang mới", "new_page_count"),
-        ("Chỉnh sửa ẩn danh", "anonymous_edit_count"),
-        ("Chỉnh sửa từ bot", "bot_edit_count"),
+        ("Tổng sự kiện", "event_count", current.totals["event_count"]),
+        ("Tổng chỉnh sửa", "edit_count", current.totals["edit_count"]),
+        ("Trang mới", "new_page_count", current.totals["new_page_count"]),
+        ("Sửa/phút", "edits_per_observed_minute", current.edits_per_observed_minute),
     )
-    for column, (label, field) in zip(st.columns(len(metrics)), metrics, strict=True):
-        column.metric(label, selected[field])
-
-    st.subheader("Số sự kiện qua các cửa sổ")
-    st.caption(f"Tối đa 5 cửa sổ mới nhất có dữ liệu của {wiki}; trục thời gian UTC.")
-    chart_rows = [
-        {
-            "Cửa sổ (UTC)": utc_short_label(row["window_start"]),
-            "Số sự kiện": row["event_count"],
-        }
-        for row in reversed(rows)
-    ]
-    st.bar_chart(
-        chart_rows,
-        x="Cửa sổ (UTC)",
-        y="Số sự kiện",
-        color="#0F766E",
-        use_container_width=True,
-    )
+    for column, (label, key, value) in zip(st.columns(4), metrics, strict=True):
+        delta = changes[key]
+        formatted = f"{value:.2f}" if key == "edits_per_observed_minute" else str(value)
+        column.metric(label, formatted, delta=f"{delta:+.1f}%" if delta is not None else None, border=True)
+    render_charts(current)

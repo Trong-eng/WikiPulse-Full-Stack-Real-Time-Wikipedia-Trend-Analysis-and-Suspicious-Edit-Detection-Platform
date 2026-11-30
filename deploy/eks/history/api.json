@@ -1,0 +1,50 @@
+{
+  "apiVersion": "v1", "kind": "List", "items": [
+    {
+      "apiVersion": "apps/v1", "kind": "Deployment",
+      "metadata": {"name": "api-history", "namespace": "wikipulse"},
+      "spec": {
+        "replicas": 1, "strategy": {"type": "Recreate"},
+        "selector": {"matchLabels": {"app.kubernetes.io/name": "wikipulse-api-history"}},
+        "template": {
+          "metadata": {"labels": {"app.kubernetes.io/name": "wikipulse-api-history"}},
+          "spec": {
+            "automountServiceAccountToken": false,
+            "nodeSelector": {"wikipulse.io/history-node": "true"},
+            "initContainers": [{
+              "name": "verify-transfers", "image": "wikipulse-api:0.1.0",
+              "command": ["python", "-m", "deploy.eks.history.check_selection"],
+              "envFrom": [{"configMapRef": {"name": "wikipulse-config"}}, {"configMapRef": {"name": "history-api-selection"}}],
+              "volumeMounts": [{"name": "history", "mountPath": "/history", "readOnly": true},
+                               {"name": "trusted-enwiki", "mountPath": "/trusted/enwiki", "readOnly": true},
+                               {"name": "trusted-viwiki", "mountPath": "/trusted/viwiki", "readOnly": true}]
+            }],
+            "containers": [{
+              "name": "api", "image": "wikipulse-api:0.1.0", "imagePullPolicy": "IfNotPresent",
+              "command": ["uvicorn", "api.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"],
+              "envFrom": [{"configMapRef": {"name": "wikipulse-config"}}, {"configMapRef": {"name": "history-api-selection"}}],
+              "env": [{"name": "TMPDIR", "value": "/scratch"}],
+              "ports": [{"name": "http", "containerPort": 8000}],
+              "startupProbe": {"tcpSocket": {"port": "http"}, "periodSeconds": 10, "failureThreshold": 540},
+              "livenessProbe": {"tcpSocket": {"port": "http"}, "periodSeconds": 10},
+              "readinessProbe": {"httpGet": {"path": "/health", "port": "http"}, "timeoutSeconds": 5, "periodSeconds": 10},
+              "resources": {"requests": {"cpu": "500m", "memory": "1536Mi"}, "limits": {"cpu": "1500m", "memory": "3Gi"}},
+              "volumeMounts": [{"name": "history", "mountPath": "/history", "readOnly": true},
+                               {"name": "scratch", "mountPath": "/scratch"}]
+            }],
+            "volumes": [{"name": "history", "persistentVolumeClaim": {"claimName": "history-data", "readOnly": true}},
+                        {"name": "scratch", "persistentVolumeClaim": {"claimName": "history-scratch"}},
+                        {"name": "trusted-enwiki", "configMap": {"name": "history-transfer-enwiki"}},
+                        {"name": "trusted-viwiki", "configMap": {"name": "history-transfer-viwiki"}}]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Service",
+      "metadata": {"name": "api-history", "namespace": "wikipulse"},
+      "spec": {"type": "ClusterIP", "selector": {"app.kubernetes.io/name": "wikipulse-api-history"},
+               "ports": [{"name": "http", "port": 8000, "targetPort": "http"}]}
+    }
+  ]
+}

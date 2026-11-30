@@ -46,10 +46,23 @@ def event_details(scored):
     )
 
 
-def trend_windows(silver, watermark_delay, config):
+def page_activity_windows(silver, watermark_delay):
+    """Observed edits per wiki/page and independent event-time minute; missing is unknown."""
     edits = with_page_key(silver).filter(F.col("event_type") == "edit")
     grouped = edits.withWatermark("event_time", watermark_delay).groupBy(
-        "wiki", "page_key", F.window("event_time", "5 minutes", "1 minute")
+        "wiki", "page_key", F.window("event_time", "1 minute")
+    ).agg(F.count("*").alias("edit_count"))
+    return grouped.select(
+        "wiki", "page_key", F.col("window.start").alias("window_start"),
+        F.col("window.end").alias("window_end"), "edit_count",
+        F.current_timestamp().alias("updated_at"),
+    )
+
+
+def _trend_windows(silver, watermark_delay, config, duration_minutes, include_duration):
+    edits = with_page_key(silver).filter(F.col("event_type") == "edit")
+    grouped = edits.withWatermark("event_time", watermark_delay).groupBy(
+        "wiki", "page_key", F.window("event_time", f"{duration_minutes} minutes", "1 minute")
     ).agg(
         F.count("*").alias("edit_count"),
         F.approx_count_distinct("user_hash").alias("unique_editors"),
@@ -61,10 +74,25 @@ def trend_windows(silver, watermark_delay, config):
     score = sum(F.lit(config.trend_weights[name]) * F.least(
         F.col(name).cast("double") / F.lit(config.normalization_caps[name]), F.lit(1.0)
     ) for name in TREND_FEATURES)
-    return grouped.select(
+    columns = [
         "wiki", "page_key", F.col("_latest.page_title").alias("page_title"),
         F.col("_latest.namespace").alias("namespace"),
         F.col("window.start").alias("window_start"), F.col("window.end").alias("window_end"),
         "edit_count", "unique_editors", "abs_byte_delta", score.cast("double").alias("trend_score"),
         F.current_timestamp().alias("updated_at"),
-    )
+    ]
+    if include_duration:
+        columns.append(F.lit(duration_minutes).cast("int").alias("duration_minutes"))
+    return grouped.select(*columns)
+
+
+def trend_windows(silver, watermark_delay, config):
+    """Keep the legacy five-minute output and schema unchanged."""
+    return _trend_windows(silver, watermark_delay, config, 5, False)
+
+
+def trend_windows_v2(silver, watermark_delay, config, duration_minutes):
+    """Calculate each supported long interval directly from Silver, never from overlaps."""
+    if duration_minutes not in (15, 30, 60):
+        raise ValueError("duration_minutes must be 15, 30, or 60")
+    return _trend_windows(silver, watermark_delay, config, duration_minutes, True)

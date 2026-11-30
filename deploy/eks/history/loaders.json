@@ -1,0 +1,66 @@
+{
+  "apiVersion": "v1", "kind": "List", "items": [
+    {
+      "apiVersion": "batch/v1", "kind": "Job",
+      "metadata": {"name": "history-loader-enwiki", "namespace": "wikipulse"},
+      "spec": {
+        "backoffLimit": 0, "activeDeadlineSeconds": 14400,
+        "template": {"spec": {
+          "restartPolicy": "Never", "serviceAccountName": "history-loader",
+          "nodeSelector": {"wikipulse.io/history-node": "true"},
+          "containers": [{
+            "name": "loader", "image": "wikipulse-history-loader:0.1.0",
+            "command": ["python", "-m", "ingestion.collector.app.history_eks_s3"],
+            "args": ["download", "--destination", "/history/enwiki-$(PUBLICATION_VERSION)-$(POD_UID)",
+                     "--manifest", "/selection/manifest.json", "--receipt", "/selection/receipt.json",
+                     "--bucket", "$(HISTORY_BUCKET)", "--prefix", "$(HISTORY_PREFIX)",
+                     "--expected-sha256", "$(MANIFEST_SHA256)", "--expected-wiki", "enwiki",
+                     "--expected-version", "$(PUBLICATION_VERSION)"],
+            "env": [
+              {"name": "POD_UID", "valueFrom": {"fieldRef": {"fieldPath": "metadata.uid"}}},
+              {"name": "PUBLICATION_VERSION", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-enwiki", "key": "PUBLICATION_VERSION"}}},
+              {"name": "HISTORY_BUCKET", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-enwiki", "key": "HISTORY_BUCKET"}}},
+              {"name": "HISTORY_PREFIX", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-enwiki", "key": "HISTORY_PREFIX"}}},
+              {"name": "MANIFEST_SHA256", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-enwiki", "key": "MANIFEST_SHA256"}}}
+            ],
+            "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "500m", "memory": "512Mi"}},
+            "volumeMounts": [{"name": "history", "mountPath": "/history"}, {"name": "selection", "mountPath": "/selection", "readOnly": true}]
+          }],
+          "volumes": [{"name": "history", "persistentVolumeClaim": {"claimName": "history-data"}},
+                      {"name": "selection", "configMap": {"name": "history-transfer-enwiki"}}]
+        }}
+      }
+    },
+    {
+      "apiVersion": "batch/v1", "kind": "Job",
+      "metadata": {"name": "history-loader-viwiki", "namespace": "wikipulse"},
+      "spec": {
+        "backoffLimit": 0, "activeDeadlineSeconds": 14400,
+        "template": {"spec": {
+          "restartPolicy": "Never", "serviceAccountName": "history-loader",
+          "nodeSelector": {"wikipulse.io/history-node": "true"},
+          "containers": [{
+            "name": "loader", "image": "wikipulse-history-loader:0.1.0",
+            "command": ["python", "-m", "ingestion.collector.app.history_eks_s3"],
+            "args": ["download", "--destination", "/history/viwiki-$(PUBLICATION_VERSION)-$(POD_UID)",
+                     "--manifest", "/selection/manifest.json", "--receipt", "/selection/receipt.json",
+                     "--bucket", "$(HISTORY_BUCKET)", "--prefix", "$(HISTORY_PREFIX)",
+                     "--expected-sha256", "$(MANIFEST_SHA256)", "--expected-wiki", "viwiki",
+                     "--expected-version", "$(PUBLICATION_VERSION)"],
+            "env": [
+              {"name": "POD_UID", "valueFrom": {"fieldRef": {"fieldPath": "metadata.uid"}}},
+              {"name": "PUBLICATION_VERSION", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-viwiki", "key": "PUBLICATION_VERSION"}}},
+              {"name": "HISTORY_BUCKET", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-viwiki", "key": "HISTORY_BUCKET"}}},
+              {"name": "HISTORY_PREFIX", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-viwiki", "key": "HISTORY_PREFIX"}}},
+              {"name": "MANIFEST_SHA256", "valueFrom": {"configMapKeyRef": {"name": "history-transfer-viwiki", "key": "MANIFEST_SHA256"}}}
+            ],
+            "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "500m", "memory": "512Mi"}},
+            "volumeMounts": [{"name": "history", "mountPath": "/history"}, {"name": "selection", "mountPath": "/selection", "readOnly": true}]
+          }],
+          "volumes": [{"name": "history", "persistentVolumeClaim": {"claimName": "history-data"}},
+                      {"name": "selection", "configMap": {"name": "history-transfer-viwiki"}}]
+        }}
+      }
+    }
+  ]
+}

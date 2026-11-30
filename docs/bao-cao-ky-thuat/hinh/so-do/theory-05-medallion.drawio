@@ -1,2 +1,66 @@
-<?xml version='1.0' encoding='utf-8'?>
-<mxfile host="app.diagrams.net" modified="2026-11-25T00:00:00.000Z" agent="WikiPulse" version="24.7.17" type="device"><diagram id="page-1" name="Bronze Silver Gold"><mxGraphModel dx="1080" dy="340" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1080" pageHeight="340" math="0" shadow="0"><root><mxCell id="0" /><mxCell id="1" parent="0" /><mxCell id="2" value="Bronze raw&#10;Dữ liệu Kafka, tài khoản/IP&#10;Invalid: nhánh riêng" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#FFF1D6;strokeColor=#B77913;" vertex="1" parent="1"><mxGeometry x="20" y="65" width="310" height="145" as="geometry" /></mxCell><mxCell id="3" value="Silver&#10;Validation + normalization&#10;Deduplication; giữ page title" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#EDF2F7;strokeColor=#536579;" vertex="1" parent="1"><mxGeometry x="385" y="65" width="310" height="145" as="geometry" /></mxCell><mxCell id="4" value="Gold&#10;Finalized theo window&#10;và watermark" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;fillColor=#FFF1D6;strokeColor=#B77913;" vertex="1" parent="1"><mxGeometry x="750" y="65" width="310" height="145" as="geometry" /></mxCell><mxCell id="5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=25;strokeColor=#536579;endArrow=block;endFill=1;" edge="1" parent="1" source="2" target="3"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontFamily=Arial;fontSize=25;strokeColor=#536579;endArrow=block;endFill=1;" edge="1" parent="1" source="3" target="4"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="7" value="Sơ đồ logic: Bronze raw và Silver&#10;do các query độc lập đọc Kafka." style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=25;strokeColor=#28649E;fillColor=#E6F0FA;align=center;verticalAlign=middle;spacing=6;rounded=0;strokeColor=none;fillColor=none;fontSize=25;" vertex="1" parent="1"><mxGeometry x="130" y="250" width="820" height="65" as="geometry" /></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="medallion-model" name="Medallion Architecture">
+    <mxGraphModel dx="910" dy="1110" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="900" pageHeight="365" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="bronze" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=8;fillColor=#F4E3D5;strokeColor=#B68761;strokeWidth=2.2;container=1;recursiveResize=0;" value="" vertex="1">
+          <mxGeometry height="240" width="268" x="16" y="24" as="geometry" />
+        </mxCell>
+        <mxCell id="bronze-header" parent="bronze" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#D7AF8D;strokeColor=none;fontSize=30;fontStyle=1;fontColor=#613E24;align=center;verticalAlign=middle;" value="Bronze" vertex="1">
+          <mxGeometry height="65" width="240" x="14" y="13" as="geometry" />
+        </mxCell>
+        <mxCell id="bronze-type" parent="bronze" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=24;fontColor=#613E24;fontStyle=1;resizable=0;" value="Raw data" vertex="1">
+          <mxGeometry height="38" width="250" x="9" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="bronze-desc1" parent="bronze" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#805D44;fontStyle=0;resizable=0;" value="Source events" vertex="1">
+          <mxGeometry height="32" width="250" x="9" y="146" as="geometry" />
+        </mxCell>
+        <mxCell id="bronze-desc2" parent="bronze" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#805D44;fontStyle=0;resizable=0;" value="Original records" vertex="1">
+          <mxGeometry height="32" width="250" x="9" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="silver" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=8;fillColor=#E9EEF3;strokeColor=#91A5B8;strokeWidth=2.2;container=1;recursiveResize=0;" value="" vertex="1">
+          <mxGeometry height="240" width="268" x="316" y="24" as="geometry">
+            <mxRectangle height="40" width="50" x="316" y="24" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="silver-header" parent="silver" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#CCD8E3;strokeColor=none;fontSize=30;fontStyle=1;fontColor=#364B60;align=center;verticalAlign=middle;" value="Silver" vertex="1">
+          <mxGeometry height="65" width="240" x="14" y="13" as="geometry" />
+        </mxCell>
+        <mxCell id="silver-type" parent="silver" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=24;fontColor=#364B60;fontStyle=1;resizable=0;" value="Cleaned data" vertex="1">
+          <mxGeometry height="38" width="250" x="9" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="silver-desc1" parent="silver" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#566B80;fontStyle=0;resizable=0;" value="Validation" vertex="1">
+          <mxGeometry height="32" width="250" x="9" y="146" as="geometry" />
+        </mxCell>
+        <mxCell id="silver-desc2" parent="silver" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#566B80;fontStyle=0;resizable=0;" value="Deduplication" vertex="1">
+          <mxGeometry height="32" width="250" x="9" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="gold" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=8;fillColor=#FBF1D2;strokeColor=#C7A653;strokeWidth=2.2;container=1;recursiveResize=0;" value="" vertex="1">
+          <mxGeometry height="240" width="268" x="616" y="24" as="geometry" />
+        </mxCell>
+        <mxCell id="gold-header" parent="gold" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#EAD08A;strokeColor=none;fontSize=30;fontStyle=1;fontColor=#74551B;align=center;verticalAlign=middle;" value="Gold" vertex="1">
+          <mxGeometry height="65" width="240" x="14" y="13" as="geometry" />
+        </mxCell>
+        <mxCell id="gold-type" parent="gold" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=24;fontColor=#74551B;fontStyle=1;resizable=0;" value="Aggregated data" vertex="1">
+          <mxGeometry height="38" width="250" x="9" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="gold-desc1" parent="gold" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#82682E;fontStyle=0;resizable=0;" value="Finalized results" vertex="1">
+          <mxGeometry height="32" width="250" x="9" y="146" as="geometry" />
+        </mxCell>
+        <mxCell id="gold-desc2" parent="gold" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=21;fontColor=#82682E;fontStyle=0;resizable=0;" value="Analytics" vertex="1">
+          <mxGeometry height="32" width="250" x="9" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="refinement-arrow" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#8493A6;strokeWidth=2.5;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="55" y="299" as="sourcePoint" />
+            <mxPoint x="845" y="299" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="refinement-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=22;fontColor=#43566C;fontStyle=0;resizable=0;" value="Data refinement" vertex="1">
+          <mxGeometry height="43" width="410" x="245" y="307" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

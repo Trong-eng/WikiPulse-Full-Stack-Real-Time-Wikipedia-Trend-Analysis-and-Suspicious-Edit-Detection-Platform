@@ -105,6 +105,7 @@ services:
       MAX_OFFSETS_PER_TRIGGER: ${MAX_OFFSETS_PER_TRIGGER:-1000}
       SPARK_PROGRESS_PATH: /data/progress.json
       SPARK_ANALYTICS_SINK: ${SPARK_ANALYTICS_SINK:-parquet}
+      SPARK_TRENDING_V2_ENABLED: ${SPARK_TRENDING_V2_ENABLED:-0}
       SPARK_SCORING_PATH: ${SPARK_SCORING_PATH:-/workspace/config/scoring.yaml}
     volumes: [lake-data:/data]
     depends_on:

@@ -2,22 +2,29 @@
 
 `python -m replay.replay_producer` publishes a JSONL fixture to `KAFKA_RAW_TOPIC`
 without rewriting source IDs or event timestamps. It requires `PIPELINE_MODE=REPLAY`.
+Operational replay inputs must have valid source timestamps spanning at least six calendar months
+within the selected `[start, end)` record range. The default short fixture is for unit tests only;
+it is intentionally rejected by the CLI.
+Use real LIVE ingestion for normal operation. Run REPLAY only for a concrete source difficulty
+or a special verification need, and select REPLAY explicitly for that process.
 
 ```bash
-docker compose run --rm replay                                   # whole default fixture, 1 s apart
-docker compose run --rm replay python -m replay.replay_producer --end 10 --interval 0
-docker compose run --rm replay python -m replay.replay_producer --start 10 --interval 0
+docker compose run --rm -e PIPELINE_MODE=REPLAY replay python -m replay.replay_producer --file /data/recentchange-6months.jsonl
+docker compose run --rm -e PIPELINE_MODE=REPLAY replay python -m replay.replay_producer --file /data/recentchange-6months.jsonl --end 100 --interval 0
+docker compose run --rm -e PIPELINE_MODE=REPLAY replay python -m replay.replay_producer --file /data/recentchange-6months.jsonl --start 10 --interval 0
 ```
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--file` | `tests/fixtures/recentchange.jsonl` | JSONL source; must exist |
+| `--file` | `tests/fixtures/recentchange.jsonl` | JSONL source; must exist and span six calendar months for CLI runs |
 | `--start` / `--end` | `0` / none | zero-based record range `[start, end)`; blank lines count as records |
 | `--interval` | `1.0` | seconds slept after every send, including the last |
 | `--speed` | `REPLAY_SPEED_FACTOR` or `1` | divides the interval; only the sending cadence changes |
 | `--timing` | `fixed` | `original` waits by event-time differences divided by speed; fixed preserves existing interval behavior |
 
-Original timing prefers timezone-aware `meta.dt`, falling back to numeric epoch `timestamp`. The
+Span validation uses the earliest and latest valid source timestamps in the selected range;
+blank lines and records with invalid/missing timestamps do not extend coverage. Six months is a
+calendar interval in UTC, not a fixed 180-day approximation. Original timing prefers timezone-aware `meta.dt`, falling back to numeric epoch `timestamp`. The
 first selected event is sent immediately; missing/invalid timestamps and timestamps earlier than
 the latest observed timestamp introduce no delay. The anchor never moves backwards, and the
 original payload, ID and event time remain unchanged. Very long delays are interruptible chunks.
@@ -32,7 +39,7 @@ optional BOM.
 | --- | --- | --- |
 | 0 | every selected record acknowledged | `replay_complete events_published=N` |
 | 1 | send or flush failed mid-run | `replay_failed reason=send_error index=I sent=N` / `reason=flush_error` |
-| 2 | usage: bad flags, speed/interval, range, missing file, mode not REPLAY | argparse error |
+| 2 | usage: bad flags, speed/interval, range, missing file, mode not REPLAY, source span below six calendar months | argparse error |
 | 3 | no broker reachable at startup | `replay_failed reason=broker_unavailable` |
 
 ## Envelope

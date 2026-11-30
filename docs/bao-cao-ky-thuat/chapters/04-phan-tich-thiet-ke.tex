@@ -1,73 +1,600 @@
-\chapter{Phân tích và thiết kế hệ thống}\label{chap:thietke}
-\section{Yêu cầu và cách sử dụng}
-Người xem lựa chọn phiên bản Wikipedia để theo dõi hoạt động, xem các trang có xu hướng và tìm chỉnh sửa cần ưu tiên xem xét. Người vận hành khởi động hệ thống, chọn nguồn thật hoặc dữ liệu mẫu và kiểm tra tình trạng các thành phần. Hệ thống cung cấp thông báo khi chưa có dữ liệu hoặc khi dịch vụ không sẵn sàng, thay vì hiển thị số liệu giả.
+\chapter{Phân tích và thiết kế hệ thống}
+\label{chap:thietke}
 
-Đối với người xem, ba câu hỏi chính là: hoạt động của một wiki thay đổi ra sao, trang nào đang được chỉnh sửa nhiều, và sự kiện nào có dấu hiệu cần xem trước. Mỗi câu hỏi được trình bày trên một trang riêng; trang trạng thái giúp phân biệt dữ liệu trống với việc dịch vụ không sẵn sàng.
+\section{Phân tích yêu cầu hệ thống}
 
-Đối với người vận hành, chế độ phát lại giúp kiểm tra kết quả với dữ liệu đã biết, còn chế độ LIVE tiếp nhận sự kiện từ nguồn thật. Hai chế độ dùng chung phần xử lý phía sau; kết quả còn phụ thuộc cấu hình lưu trữ và các thành phần đang sẵn sàng.
+WikiPulse được xây dựng cho hai nhóm đối tượng chính:
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.80\linewidth,height=0.43\textheight,keepaspectratio]{so-do/design-usecase.pdf}
-\caption{Tác nhân và các tình huống sử dụng chính của hệ thống.}\label{fig:usecase}
+\begin{itemize}
+    \item \textbf{Người dùng (Viewer)}: theo dõi và phân tích 
+    hoạt động chỉnh sửa trên Wikipedia thông qua dashboard.
+
+    \item \textbf{Người vận hành (Operator)}: triển khai, vận hành 
+    và theo dõi trạng thái hoạt động của hệ thống.
+\end{itemize}
+
+\subsection{Yêu cầu chức năng}
+
+Hệ thống cần đáp ứng các yêu cầu chức năng sau:
+
+\begin{itemize}
+    \item Thu thập dữ liệu trực tiếp từ Wikimedia EventStreams 
+    hoặc phát lại dữ liệu mẫu.
+
+    \item Kiểm tra, chuẩn hóa và loại bỏ dữ liệu trùng lặp 
+    trong quá trình xử lý.
+
+    \item Thống kê hoạt động chỉnh sửa theo thời gian và theo 
+    từng phiên bản ngôn ngữ của Wikipedia.
+
+    \item Phân tích và xếp hạng các trang dựa trên mức độ 
+    hoạt động chỉnh sửa.
+
+    \item Đánh giá các chỉnh sửa đáng ngờ dựa trên các quy tắc 
+    định sẵn, đồng thời cung cấp thông tin hỗ trợ người dùng 
+    kiểm tra từng sự kiện.
+
+    \item Trực quan hóa kết quả phân tích thông qua dashboard, 
+    hỗ trợ lựa chọn phiên bản Wikipedia và lọc dữ liệu.
+
+    \item Hỗ trợ khởi động, dừng và theo dõi trạng thái hoạt 
+    động của các thành phần trong hệ thống.
+\end{itemize}
+
+Hình~\ref{fig:usecase} minh họa các chức năng chính của hệ thống 
+và mối quan hệ với hai nhóm đối tượng sử dụng.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-usecase.pdf}
+    \caption{Biểu đồ Use Case của hệ thống WikiPulse}
+    \label{fig:usecase}
 \end{figure}
+
+\subsection{Yêu cầu phi chức năng}
+
+Bên cạnh các chức năng chính, hệ thống cần đáp ứng những 
+yêu cầu sau:
+
+\begin{itemize}
+    \item \textbf{Khả năng đáp ứng}: cập nhật kết quả định kỳ 
+    trong quá trình xử lý dữ liệu luồng.
+
+    \item \textbf{Độ tin cậy}: xử lý dữ liệu đến muộn, dữ liệu 
+    trùng lặp và hỗ trợ khôi phục quá trình xử lý khi xảy ra 
+    gián đoạn.
+
+    \item \textbf{Bảo vệ thông tin cá nhân}: hạn chế cung cấp 
+    thông tin định danh trực tiếp của người chỉnh sửa thông qua 
+    API và dashboard.
+
+    \item \textbf{Khả năng sử dụng}: trình bày kết quả rõ ràng, 
+    đồng thời phân biệt trạng thái chưa có dữ liệu với trạng 
+    thái dịch vụ gặp sự cố.
+\end{itemize}
+
 \section{Kiến trúc tổng quan}
-Luồng dữ liệu đi từ Wikimedia hoặc bộ phát lại vào Kafka. Spark đọc dữ liệu để kiểm tra, chuẩn hóa và tổng hợp; kết quả được lưu bằng Parquet hoặc Cassandra theo mục đích sử dụng. API đọc kết quả phục vụ dashboard. Hình~\ref{fig:kientruc} minh họa các thành phần và mối liên hệ.
 
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth,height=0.65\textheight,keepaspectratio]{so-do/design-architecture.pdf}
-\caption{Kiến trúc tiếp nhận, xử lý, lưu trữ và hiển thị thông tin.}\label{fig:kientruc}
-\end{figure}
-Theo cấu hình mặc định, kết quả analytics được ghi Parquet; để các trang xu hướng, chỉnh sửa đáng chú ý và chi tiết sự kiện có dữ liệu qua API, cần chọn đích lưu Cassandra. Điều kiện này được áp dụng trong các lượt kiểm tra giao diện được nêu ở chương đánh giá.
-\section{Thu thập và phát lại}
-Collector nhận sự kiện qua kết nối liên tục rồi gửi Kafka. Các xác nhận có thể đến không theo thứ tự; collector chỉ cập nhật vị trí tiếp tục đọc sau một chuỗi xác nhận liên tiếp. Khi kết nối bị gián đoạn, collector thử kết nối lại và yêu cầu tiếp tục từ vị trí đã xác nhận. Vị trí này chỉ nằm trong bộ nhớ nên việc khởi động lại hoặc giới hạn lưu của nguồn có thể dẫn đến thiếu hay lặp sự kiện.
+Kiến trúc WikiPulse được tổ chức thành các thành phần thực hiện 
+quá trình thu thập, xử lý, lưu trữ và trực quan hóa dữ liệu.
 
-Bộ phát lại dùng dữ liệu mẫu, giữ nguyên định danh và thời điểm nguồn. Có thể điều chỉnh nhịp phát hoặc dựa vào khoảng thời gian giữa các sự kiện. Cách này giúp kiểm tra hệ thống với đầu vào và kết quả kỳ vọng đã biết.
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{so-do/seq-ack.pdf}
-\caption{Xác nhận gửi và kết nối lại: vị trí tiếp tục đọc chỉ tồn tại trong bộ nhớ collector.}\label{fig:ack-reconnect}
+\begin{itemize}
+    \item \textbf{Thu thập dữ liệu}: hệ thống hỗ trợ hai chế độ 
+    LIVE và REPLAY, tương ứng với việc thu thập dữ liệu trực tiếp 
+    từ Wikimedia EventStreams và phát lại dữ liệu mẫu. Dữ liệu 
+    từ cả hai chế độ được gửi vào Apache Kafka.
+
+    \item \textbf{Xử lý dữ liệu}: Spark Structured Streaming đọc 
+    dữ liệu từ Kafka để kiểm tra, chuẩn hóa, loại bỏ dữ liệu 
+    trùng lặp, tổng hợp hoạt động chỉnh sửa và đánh giá các 
+    chỉnh sửa đáng ngờ.
+
+    \item \textbf{Lưu trữ dữ liệu}: Parquet được sử dụng để 
+    lưu trữ dữ liệu theo kiến trúc Medallion, trong khi Cassandra 
+    lưu trữ kết quả phục vụ các truy vấn từ ứng dụng.
+
+    \item \textbf{Trực quan hóa dữ liệu}: FastAPI truy vấn kết 
+    quả từ Cassandra và cung cấp dữ liệu cho dashboard được 
+    xây dựng bằng Streamlit.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-architecture.pdf}
+    \caption{Kiến trúc tổng quan của hệ thống WikiPulse}
+    \label{fig:kientruc}
 \end{figure}
-\section{Kiểm tra và xử lý sự kiện}\label{sec:spark}
-Các truy vấn đọc Kafka độc lập: Bronze giữ dữ liệu thô và có nhánh ghi bản ghi không hợp lệ; hai nhánh có thể chồng lấp. Silver lọc sự kiện canary và wiki ngoài phạm vi, chuẩn hóa dữ liệu và loại bản trùng trong giới hạn trạng thái được cấu hình. Gold lưu kết quả tổng hợp đã chốt. Chín truy vấn được dùng khi bật đầy đủ analytics, mỗi truy vấn lưu checkpoint riêng để hỗ trợ phục hồi.
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth,height=0.48\textheight,keepaspectratio]{so-do/design-event-flow.pdf}
-\caption{Kiểm tra sự kiện và các tầng dữ liệu trong pipeline.}\label{fig:hoatdong}
+
+Trong WikiPulse, dữ liệu tại tầng Bronze và Silver được tạo 
+bởi các truy vấn Spark đọc trực tiếp từ Kafka. Dữ liệu tại 
+tầng Silver tiếp tục được sử dụng cho các phép phân tích 
+và tổng hợp.
+
+Kết quả thống kê hoạt động được lưu vào Cassandra. Đối với 
+kết quả phân tích xu hướng, đánh giá chỉnh sửa đáng ngờ và 
+chi tiết sự kiện, hệ thống hỗ trợ lựa chọn lưu trữ bằng 
+Parquet hoặc Cassandra. Để các kết quả này có thể được truy 
+vấn thông qua API và hiển thị trên dashboard, hệ thống cần 
+được cấu hình sử dụng Cassandra làm đích lưu trữ.
+
+\subsection{Các công nghệ sử dụng}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các công nghệ sử dụng trong WikiPulse}
+    \label{tab:congnghe}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Công nghệ} & \textbf{Vai trò} \\
+        \midrule
+        Apache Kafka 3.9 & Truyền tải và lưu trữ dữ liệu sự kiện \\
+        Apache Spark 3.5 (PySpark) & Xử lý và phân tích dữ liệu luồng \\
+        Parquet & Lưu trữ dữ liệu tại các tầng Bronze, Silver và Gold \\
+        HDFS (tùy chọn) & Hỗ trợ lưu trữ dữ liệu và checkpoint \\
+        Apache Cassandra 4.1 & Lưu trữ kết quả phục vụ truy vấn \\
+        FastAPI & Cung cấp API truy vấn kết quả phân tích \\
+        Streamlit & Xây dựng dashboard trực quan hóa dữ liệu \\
+        Docker Compose & Triển khai và quản lý các dịch vụ của hệ thống \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Thu thập và phát lại dữ liệu}
+
+WikiPulse hỗ trợ hai chế độ tiếp nhận dữ liệu: LIVE và REPLAY. 
+Cả hai chế độ đều gửi dữ liệu vào cùng một Kafka topic để sử 
+dụng chung các thành phần xử lý phía sau.
+
+Kafka key được xác định dựa trên mã wiki và tên trang, giúp 
+phân phối các sự kiện liên quan đến cùng một trang vào cùng 
+partition khi cấu hình phân vùng không thay đổi.
+
+\subsection{Thu thập dữ liệu trực tiếp (LIVE)}
+
+Trong chế độ LIVE, collector duy trì kết nối với Wikimedia 
+EventStreams thông qua giao thức SSE, tiếp nhận các sự kiện 
+và gửi chúng vào Kafka.
+
+Collector theo dõi các xác nhận gửi thành công (ACK) từ Kafka. 
+Do các xác nhận có thể được nhận không đúng thứ tự, vị trí 
+đọc tiếp chỉ được cập nhật khi tất cả các sự kiện trước đó 
+đã được xác nhận gửi thành công.
+
+Ví dụ, nếu sự kiện A được nhận trước sự kiện B nhưng ACK 
+của B đến trước ACK của A, collector chưa cập nhật vị trí 
+đọc tiếp thành B. Vị trí này chỉ được cập nhật sau khi nhận 
+được ACK của A.
+
+Khi kết nối bị gián đoạn, collector thực hiện kết nối lại 
+với EventStreams và sử dụng trường \texttt{Last-Event-ID} 
+để yêu cầu tiếp tục nhận dữ liệu từ vị trí đã xác nhận.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/seq-ack.pdf}
+    \caption{Quá trình xác nhận gửi dữ liệu và kết nối lại 
+    với Wikimedia EventStreams}
+    \label{fig:ack-reconnect}
 \end{figure}
-\subsection{Hoạt động và xu hướng}
-Hệ thống tổng hợp theo từng wiki và cửa sổ một phút: tổng sự kiện, chỉnh sửa, trang mới, chỉnh sửa ẩn danh và chỉnh sửa bởi bot. Với từng trang, cửa sổ năm phút trượt mỗi phút tính số chỉnh sửa, số người sửa ước lượng và tổng độ lớn thay đổi nội dung. Điểm xu hướng kết hợp ba đặc trưng sau khi chuẩn hóa theo cấu hình; kết quả tạm tính có thể thay đổi trước khi được chốt theo watermark.
-\subsection{Ưu tiên xem xét chỉnh sửa}
-Điểm ưu tiên áp dụng cho chỉnh sửa: mặc định cộng 30 điểm khi xóa ít nhất 500 byte, 20 điểm khi có dấu hiệu hoàn tác theo quy tắc tiếng Anh và 10 điểm cho chỉnh sửa ẩn danh không phải bot. Một chỉnh sửa có thể khớp nhiều dấu hiệu; với ba quy tắc mặc định tổng cao nhất là 60. Điểm giúp sắp xếp thứ tự xem xét, không xác định chỉnh sửa là phá hoại.
+
+Vị trí đọc tiếp hiện được lưu trong bộ nhớ của collector 
+và không được duy trì sau khi tiến trình khởi động lại. 
+Do đó, hệ thống vẫn có khả năng nhận dữ liệu trùng lặp hoặc 
+bỏ sót sự kiện khi xảy ra gián đoạn.
+
+\subsection{Phát lại dữ liệu (REPLAY)}
+
+Chế độ REPLAY cho phép hệ thống tiếp nhận dữ liệu từ các 
+tệp dữ liệu mẫu thay vì kết nối trực tiếp với Wikimedia 
+EventStreams.
+
+Trong quá trình phát lại, định danh và event time của các 
+sự kiện được giữ nguyên. Tốc độ phát có thể được điều chỉnh 
+hoặc mô phỏng dựa trên khoảng thời gian giữa các sự kiện 
+trong dữ liệu nguồn.
+
+Chế độ này hỗ trợ kiểm thử hệ thống với dữ liệu đầu vào 
+và kết quả mong đợi đã biết, đồng thời tạo điều kiện tái 
+hiện các kịch bản xử lý dữ liệu.
+
+\section{Xử lý dữ liệu luồng}\label{sec:spark}
+
+\subsection{Kiểm tra và chuẩn hóa dữ liệu}
+
+Spark Structured Streaming tiếp nhận dữ liệu từ Kafka và xử lý
+theo kiến trúc ba tầng Bronze, Silver và Gold đã trình bày ở
+Chương~\ref{chap:nen}.
+
+Dữ liệu từ Kafka được đọc bởi ba truy vấn độc lập:
+\begin{itemize}
+    \item \textbf{Bronze Raw}: lưu toàn bộ bản ghi đọc được
+    từ Kafka để phục vụ kiểm tra và xử lý lại khi cần.
+
+    \item \textbf{Bronze Invalid}: ghi riêng các bản ghi không
+    hợp lệ cùng thông tin lỗi.
+
+    \item \textbf{Silver}: loại bỏ các bản ghi không hợp lệ,
+    sự kiện canary và sự kiện thuộc các wiki ngoài phạm vi
+    theo dõi; chuẩn hóa dữ liệu và loại bỏ sự kiện trùng lặp
+    dựa trên định danh sự kiện trong phạm vi watermark
+    được cấu hình.
+\end{itemize}
+
+Các bản ghi không hợp lệ vẫn được lưu tại Bronze Raw.
+Riêng sự kiện canary không bị xem là bản ghi không hợp lệ
+chỉ vì thiếu mã wiki hoặc tiêu đề trang.
+
+Spark Structured Streaming 3.5 không hỗ trợ thực hiện nhiều
+phép xử lý có trạng thái liên tiếp trong cùng một truy vấn
+sử dụng chế độ Update~\cite{sparkguide}. Vì vậy, WikiPulse
+tách quá trình loại trùng và tổng hợp thành các truy vấn
+độc lập.
+
+Dữ liệu Silver được lưu dưới dạng Parquet và sử dụng làm
+đầu vào cho các truy vấn thống kê hoạt động, xác định xu
+hướng và tính điểm ưu tiên. Các kết quả tổng hợp đã chốt
+được lưu tại tầng Gold.
+
+Khi bật đầy đủ các chức năng phân tích, hệ thống sử dụng
+chín truy vấn streaming, mỗi truy vấn có checkpoint riêng.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/design-event-flow.pdf}
+    \caption{Luồng xử lý dữ liệu trong Spark Structured Streaming.}
+    \label{fig:hoatdong}
+\end{figure}
+
+\subsection{Thống kê hoạt động và xu hướng}
+
+\textbf{Thống kê hoạt động.}
+Hệ thống sử dụng cửa sổ thời gian một phút để tổng hợp hoạt động
+của từng phiên bản Wikipedia. Các chỉ số được tính gồm:
+\begin{itemize}
+    \item Tổng số sự kiện.
+    \item Số lượt chỉnh sửa.
+    \item Số sự kiện tạo trang mới.
+    \item Số lượt chỉnh sửa ẩn danh.
+    \item Số lượt chỉnh sửa bởi bot.
+\end{itemize}
+
+\textbf{Xác định xu hướng.}
+Để theo dõi những trang đang thu hút nhiều hoạt động chỉnh sửa,
+hệ thống sử dụng cửa sổ trượt có độ dài năm phút và bước trượt
+một phút. Đối với mỗi trang, hệ thống tính ba chỉ số:
+\begin{itemize}
+    \item Số lượt chỉnh sửa.
+    \item Số người chỉnh sửa khác nhau (ước lượng).
+    \item Tổng độ lớn thay đổi kích thước nội dung, tính bằng byte.
+\end{itemize}
+
+Điểm xu hướng được tính bằng cách kết hợp ba chỉ số sau khi
+chuẩn hóa. Điểm càng cao, trang càng có mức độ hoạt động chỉnh
+sửa nổi bật trong khoảng thời gian đang xét.
+
+Các kết quả tổng hợp được cập nhật sau mỗi micro-batch khi có
+thay đổi. Kết quả đã chốt được lưu tại tầng Gold theo cơ chế
+watermark.
+
+\subsection{Tính điểm ưu tiên cho chỉnh sửa}
+
+Để hỗ trợ người tuần tra lựa chọn những chỉnh sửa cần xem xét
+trước, WikiPulse tính điểm ưu tiên dựa trên các quy tắc được
+trình bày trong Bảng~\ref{tab:risk-score}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các quy tắc tính điểm ưu tiên mặc định}
+    \label{tab:risk-score}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Điều kiện} & \textbf{Điểm cộng} \\
+        \midrule
+        Xóa ít nhất 500 byte nội dung & 30 \\
+        Có dấu hiệu hoàn tác (quy tắc nhận diện tiếng Anh) & 20 \\
+        Chỉnh sửa ẩn danh và không phải do bot thực hiện & 10 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Điểm ưu tiên là tổng điểm của các điều kiện mà một chỉnh sửa
+thỏa mãn, nằm trong khoảng từ 0 đến 60 với cấu hình mặc định.
+Các chỉnh sửa có điểm cao được ưu tiên hiển thị để người tuần
+tra xem xét.
+
+Điểm số chỉ phản ánh các dấu hiệu cần chú ý, không phải kết
+luận về hành vi phá hoại Wikipedia.
+
 \section{Lưu trữ và phục hồi}
-Parquet lưu các tầng phân tích trên ổ cục bộ hoặc HDFS. Cassandra phục vụ các truy vấn hoạt động, xu hướng, danh sách ưu tiên và chi tiết sự kiện. Dữ liệu được tổ chức theo khóa và có chỉ mục cho những cửa sổ hoặc phút đã tồn tại; một yêu cầu có thể cần đọc nhiều partition. Nếu cần đọc quá 5.000 dòng để trả lời một số truy vấn, API báo vượt giới hạn thay vì trả danh sách không đầy đủ. Chi tiết sự kiện có thời hạn lưu bảy ngày.
 
-Các kết quả có thể được ghi lại theo khóa ổn định khi xử lý lại. Hai đích lưu không tham gia một giao dịch chung, vì vậy không thể suy ra exactly-once giữa chúng. Một kịch bản kiểm tra phục hồi được trình bày ở chương đánh giá.
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth,height=0.48\textheight,keepaspectratio]{so-do/design-deployment.pdf}
-\caption{Các thành phần khi triển khai với lưu trữ cục bộ hoặc HDFS.}\label{fig:trienkhai}
+\subsection{Tổ chức lưu trữ dữ liệu}
+
+WikiPulse sử dụng Parquet và Cassandra cho hai mục
+đích lưu trữ khác nhau:
+
+\begin{itemize}
+    \item \textbf{Parquet}: lưu dữ liệu tại các tầng Bronze,
+    Silver và Gold, phục vụ phân tích, kiểm tra và xử lý lại
+    dữ liệu. Các tệp được lưu trên hệ thống tệp cục bộ hoặc
+    HDFS, tùy theo cấu hình triển khai.
+
+    \item \textbf{Cassandra}: lưu thống kê hoạt động để
+    phục vụ truy vấn của API. Tùy theo cấu hình, Cassandra
+    còn lưu kết quả xu hướng, điểm ưu tiên và chi tiết
+    sự kiện.
+\end{itemize}
+
+Dữ liệu Parquet được tổ chức theo các thư mục ngày và giờ
+để giảm lượng dữ liệu cần đọc khi truy vấn theo thời gian.
+
+Các bảng trong Cassandra được thiết kế dựa trên nhu cầu
+truy vấn của dashboard. Cấu trúc khóa của các bảng được
+trình bày trong Bảng~\ref{tab:cassandra-schema}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \caption{Cấu trúc khóa của các bảng Cassandra}
+    \label{tab:cassandra-schema}
+    \begin{tabularx}{\linewidth}{
+        @{}>{\raggedright\arraybackslash}p{0.40\linewidth}
+        >{\raggedright\arraybackslash}X
+        >{\raggedright\arraybackslash}X@{}
+    }
+        \toprule
+        \textbf{Tên bảng} &
+        \textbf{Partition key} &
+        \textbf{Clustering key} \\
+        \midrule
+
+        \path{wiki_activity_by_window} &
+        \path{wiki} &
+        \path{window_start} ($\downarrow$) \\
+
+        \path{page_trends_by_window} &
+        (\path{wiki}, \path{window_start}) &
+        \path{page_key} \\
+
+        \path{trend_windows_by_wiki} &
+        \path{wiki} &
+        \path{window_start} ($\downarrow$) \\
+
+        \path{suspicious_edits_by_bucket} &
+        (\path{wiki}, \path{bucket_start}) &
+        \path{event_id} \\
+
+        \path{suspicious_buckets_by_wiki} &
+        \path{wiki} &
+        \path{bucket_start} ($\downarrow$) \\
+
+        \path{events_by_id} &
+        \path{event_id} &
+        Không có \\
+
+        \bottomrule
+    \end{tabularx}
+
+    \vspace{0.2cm}
+    {\footnotesize
+    Ký hiệu $\downarrow$ biểu thị thứ tự sắp xếp giảm dần.}
+\end{table}
+
+Bảng \path{wiki_activity_by_window} lưu kết quả thống kê
+theo wiki và cửa sổ thời gian. Các cửa sổ được sắp xếp
+theo thứ tự giảm dần để hỗ trợ truy xuất dữ liệu gần nhất.
+
+Đối với kết quả xu hướng và các chỉnh sửa cần ưu tiên,
+hệ thống sử dụng hai bảng hỗ trợ tra cứu:
+\begin{itemize}
+    \item \path{trend_windows_by_wiki}: lưu danh sách
+    các cửa sổ thời gian đã có kết quả xu hướng.
+
+    \item \path{suspicious_buckets_by_wiki}: lưu danh sách
+    các khoảng thời gian đã có chỉnh sửa cần ưu tiên
+    xem xét.
+\end{itemize}
+
+Các bảng này giúp API xác định những partition cần đọc
+khi truy vấn một khoảng thời gian.
+
+Bảng \path{events_by_id} cho phép truy xuất thông tin
+chi tiết của một sự kiện thông qua định danh sự kiện.
+Dữ liệu trong bảng được thiết lập thời hạn lưu trữ
+(TTL) là bảy ngày.
+
+\subsection{Phục hồi sau gián đoạn}
+
+Mỗi truy vấn Spark Structured Streaming sử dụng một
+checkpoint riêng để lưu tiến độ xử lý và trạng thái của
+truy vấn. Khi Spark khởi động lại, truy vấn có thể tiếp
+tục từ checkpoint nếu checkpoint còn hợp lệ và dữ liệu
+đầu vào vẫn còn tồn tại.
+
+Kết quả trong Cassandra được ghi theo khóa xác định.
+Khi một micro-batch được xử lý lại với cùng khóa và giá
+trị, thao tác upsert không tạo thêm bản ghi trùng lặp.
+
+Tuy nhiên, việc ghi dữ liệu vào Parquet và Cassandra
+được thực hiện độc lập, không có cơ chế giao dịch chung
+giữa hai hệ thống lưu trữ. Do đó, WikiPulse không bảo đảm
+exactly-once trên cả hai đích lưu trữ.
+
+\subsection{Môi trường kiểm thử trên Amazon EC2}
+
+Bên cạnh môi trường cục bộ, nhóm sử dụng Amazon EC2 để
+kiểm tra khả năng triển khai và vận hành WikiPulse trên
+một máy độc lập.
+
+Môi trường kiểm thử được khởi tạo bằng Terraform. Người
+vận hành truy cập máy thông qua AWS Systems Manager mà
+không cần mở cổng truy cập từ bên ngoài.
+
+Sau khi khởi động, máy tự động cài đặt các phần mềm cần
+thiết, tải mã nguồn tại commit được chỉ định và chuẩn bị
+môi trường chạy hệ thống.
+
+Lệnh \texttt{wikipulse-verify} kiểm tra phiên bản mã nguồn
+và thực hiện một lượt kiểm thử ở chế độ REPLAY trong môi
+trường Docker Compose riêng. Với cấu hình kiểm thử mặc
+định, thống kê hoạt động được lưu vào Cassandra, còn các
+kết quả phân tích khác được lưu dưới dạng Parquet.
+
+Sau khi hoàn thành, báo cáo và log kiểm thử được lưu lại
+trước khi thu hồi các tài nguyên AWS.
+
+\section{Thiết kế API và bảo vệ dữ liệu}
+
+\subsection{Các chức năng của API}
+
+API được xây dựng bằng FastAPI, đóng vai trò trung gian
+giữa Cassandra và dashboard. API tiếp nhận các yêu cầu
+truy vấn, đọc dữ liệu từ Cassandra và trả về kết quả dưới
+dạng JSON.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các chức năng chính của API}
+    \label{tab:api}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Chức năng} & \textbf{Dữ liệu cung cấp} \\
+        \midrule
+        Activity & Thống kê hoạt động theo thời gian \\
+        Trends & Danh sách các trang được xếp hạng theo điểm
+        xu hướng \\
+        Suspicious Edits & Danh sách chỉnh sửa cần ưu tiên
+        xem xét \\
+        Event Details & Thông tin chi tiết của một sự kiện \\
+        System Status & Trạng thái sẵn sàng của hệ thống \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+API không truy vấn trực tiếp dữ liệu Parquet. Vì vậy,
+các chức năng trên dashboard chỉ có thể hiển thị kết quả
+phân tích tương ứng khi dữ liệu đã được ghi vào Cassandra.
+
+\subsection{Xử lý truy vấn và lỗi}
+
+API kiểm tra tính hợp lệ của các tham số trước khi thực
+hiện truy vấn. Hệ thống phân biệt trường hợp truy vấn
+thành công nhưng không có dữ liệu với trường hợp dịch vụ
+không sẵn sàng hoặc xảy ra lỗi.
+
+Đối với một số truy vấn, hệ thống giới hạn số bản ghi
+cần đọc ở mức 5.000. Nếu vượt quá giới hạn này, API trả
+về thông báo lỗi thay vì trả về kết quả không đầy đủ.
+
+\subsection{Bảo vệ thông tin người dùng}
+
+Dữ liệu gốc từ Wikimedia có thể chứa tên tài khoản,
+địa chỉ IP và nội dung tóm tắt chỉnh sửa. Để hạn chế
+việc cung cấp thông tin cá nhân, hệ thống xử lý các
+dữ liệu này như sau:
+
+\begin{itemize}
+    \item Tầng Bronze lưu dữ liệu gốc để phục vụ kiểm tra
+    và xử lý lại khi cần.
+
+    \item Tầng Silver băm thông tin định danh người chỉnh
+    sửa với salt, đồng thời loại bỏ nội dung tóm tắt chỉnh
+    sửa gốc.
+
+    \item API không trả về tên tài khoản, địa chỉ IP,
+    nội dung tóm tắt chỉnh sửa hoặc giá trị băm của
+    người chỉnh sửa.
+\end{itemize}
+
+Các biện pháp trên giúp hạn chế thông tin cá nhân xuất hiện
+trên dashboard, nhưng không bảo đảm dữ liệu được ẩn danh
+hoàn toàn. Việc xác thực người dùng và phân quyền truy cập
+nằm ngoài phạm vi của phiên bản hiện tại.
+
+\section{Thiết kế dashboard}
+
+Dashboard được xây dựng bằng Streamlit, cho phép người
+dùng theo dõi hoạt động chỉnh sửa Wikipedia thông qua
+bốn trang chức năng.
+
+\paragraph{Overview.}
+Cung cấp các chỉ số tổng quan về hoạt động của phiên bản
+Wikipedia được lựa chọn, bao gồm số sự kiện, số lượt
+chỉnh sửa, số trang mới và biểu đồ hoạt động theo thời gian.
+
+% Chèn ảnh giao diện Overview tại đây.
+
+\paragraph{Trending.}
+Hiển thị danh sách các trang có hoạt động chỉnh sửa nổi bật,
+được xếp hạng theo điểm xu hướng trong khoảng thời gian
+đang xét.
+
+% Chèn ảnh giao diện Trending tại đây.
+
+\paragraph{Suspicious Edits.}
+Hiển thị danh sách các chỉnh sửa cần ưu tiên xem xét,
+điểm ưu tiên và các dấu hiệu được sử dụng để tính điểm.
+Người dùng có thể xem thông tin chi tiết của từng sự kiện.
+
+% Chèn ảnh giao diện Suspicious Edits tại đây.
+
+\paragraph{System Status.}
+Cung cấp thông tin về trạng thái sẵn sàng của hệ thống,
+giúp người dùng kiểm tra tình trạng dịch vụ khi dashboard
+chưa có dữ liệu hoặc không thể truy xuất kết quả.
+
+\section{Triển khai hệ thống}
+
+WikiPulse được triển khai bằng Docker Compose nhằm quản lý
+các thành phần của hệ thống trong một môi trường thống nhất.
+Kafka, Spark, Cassandra, FastAPI và Streamlit được chạy trong
+các container và giao tiếp thông qua mạng Docker.
+
+Tùy theo chế độ hoạt động, hệ thống khởi chạy collector để
+thu thập dữ liệu trực tiếp từ Wikimedia hoặc bộ phát lại
+để sử dụng dữ liệu mẫu.
+
+Hệ thống hỗ trợ hai cấu hình lưu trữ được trình bày trong
+Bảng~\ref{tab:deployment-config}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các cấu hình lưu trữ khi triển khai}
+    \label{tab:deployment-config}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Cấu hình} &
+        \textbf{Dữ liệu Parquet} &
+        \textbf{Checkpoint Spark} \\
+        \midrule
+        Mặc định & Hệ thống tệp cục bộ &
+        Hệ thống tệp cục bộ \\
+        Full & HDFS & HDFS \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Dữ liệu và checkpoint được lưu trữ bên ngoài vòng đời
+của container xử lý để có thể tiếp tục sử dụng khi
+container được khởi động lại.
+
+Hình~\ref{fig:trienkhai} minh họa cách tổ chức các thành phần
+và vùng lưu trữ khi triển khai WikiPulse. Người dùng truy cập
+dashboard thông qua trình duyệt web.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/design-deployment.pdf}
+    \caption{Mô hình triển khai WikiPulse bằng Docker Compose.}
+    \label{fig:trienkhai}
 \end{figure}
-\subsection{Chuẩn bị môi trường kiểm thử trên EC2}
-Để tái hiện phép thử trên một máy độc lập, cấu hình Terraform tạo máy EC2 tạm, ổ lưu trữ và quyền truy cập qua AWS Systems Manager. Máy không mở cổng truy cập từ bên ngoài; các dịch vụ của hệ thống được khởi động trong mạng Docker. Khi máy khởi động, user data kích hoạt bộ đếm thời gian dọn máy, sau đó cài Git, Docker, Compose và Python, tải mã nguồn và checkout một mã commit được chỉ định. Sau khi kiểm tra checkout sạch, quá trình tạo môi trường Python và cài các thư viện cần thiết.
-
-Quá trình chuẩn bị ghi trạng thái đang chạy, sẵn sàng hoặc thất bại cùng log để người vận hành kiểm tra. Khi môi trường sẵn sàng, lệnh \code{wikipulse-verify} xác nhận commit và trạng thái checkout, rồi chạy smoke REPLAY trên một Docker Compose project riêng (Hình~\ref{fig:ec2-environment}). Smoke mặc định ghi activity vào Cassandra và analytics vào Parquet. Báo cáo và log cần được lưu ra ngoài trước khi máy bị hủy. Timer và watchdog chỉ là dự phòng; cần kiểm tra tài nguyên đã được thu hồi.
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{so-do/design-ec2-verification.pdf}
-\caption{Môi trường EC2 tạm và luồng chuẩn bị, kiểm thử REPLAY.}\label{fig:ec2-environment}
-\end{figure}
-\section{API và bảo vệ dữ liệu}
-API cung cấp dữ liệu hoạt động, xu hướng, chỉnh sửa cần ưu tiên và chi tiết sự kiện, đồng thời trả thông tin sẵn sàng của dịch vụ. Danh sách rỗng được phân biệt với lỗi kết nối; yêu cầu không hợp lệ và yêu cầu vượt giới hạn được thông báo rõ ràng. Những kết quả tạm tính có thể thay đổi khi có dữ liệu bổ sung.
-
-Dữ liệu nguồn ở Bronze có thể chứa định danh và bình luận. Silver thay định danh trực tiếp bằng mã băm có salt và loại bình luận gốc; các phản hồi phục vụ không trả định danh trực tiếp, địa chỉ IP, bình luận hoặc mã băm người dùng. Việc này không bảo đảm ẩn danh tuyệt đối vì tiêu đề trang và thông tin mô tả vẫn có thể chứa danh tính.
-\clearpage
-\section{Dashboard}
-Dashboard cho phép người xem chọn phiên bản Wikipedia và điều chỉnh bộ lọc phù hợp. Bốn trang tập trung vào những câu hỏi khác nhau:
-
-\begin{table}[H]\centering\small
-\caption{Các trang của dashboard}\label{tab:dashboard}
-\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
-\textbf{Trang} & \textbf{Thông tin cung cấp} \\ \midrule
-Overview & Năm chỉ số hoạt động và biểu đồ theo thời gian. \\
-Trending & Các trang đang thu hút chỉnh sửa, sắp xếp theo điểm xu hướng. \\
-Suspicious Edits & Những chỉnh sửa cần xem trước, điểm ưu tiên và lý do. \\
-System Status & Mức sẵn sàng của API và Cassandra. \\
-\bottomrule\end{tabularx}\end{table}
-
-Khi dữ liệu chưa có hoặc dịch vụ không phản hồi, trang đưa ra thông báo tương ứng. Điểm ưu tiên đi kèm lời nhắc rằng người dùng cần tự xem xét ngữ cảnh của chỉnh sửa.

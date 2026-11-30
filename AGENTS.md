@@ -77,10 +77,11 @@ Làm theo bên có ưu tiên cao hơn, đồng thời ghi item backlog cho owner
 
 ## 6. Quy tắc cứng
 
+- **Nguồn chạy demo**: ưu tiên chạy LIVE bằng dữ liệu thật. Chỉ chuyển sang REPLAY khi có khó khăn hoặc nhu cầu kiểm thử đặc thù; mỗi lần chạy REPLAY phải dùng dữ liệu phủ ít nhất 6 tháng. Fixture unit test không phải một phiên chạy REPLAY.
 - **Ownership**: chỉ sửa file thuộc module của mình và folder `docs/<owner>/` của mình (xem bảng ownership trong `README.md`/`docs/development.md`). Thấy file của người khác sai hoặc lệch: thêm item backlog vào mục của owner, không tự sửa.
 - **Contract**: thay đổi phải được producer và consumer review.
 - **DONE**: chỉ đánh DONE khi có evidence chạy lại được. Không đánh DONE thay người khác.
-- **Privacy**: không đưa username/IP thật vào API, docs, fixture hay log được commit. Dữ liệu LIVE muốn commit phải được pseudonymize và có test chặn lộ.
+- **Privacy**: ứng dụng nội bộ và bản demo công khai được phép hiển thị tên người dùng hoặc IP khi cần phân tích theo yêu cầu của người dùng. Không commit username/IP thật vào docs, fixture hay log; dữ liệu LIVE muốn commit phải được pseudonymize và có test chặn lộ. Việc cho phép hiển thị không tự thay đổi các trường dữ liệu hay contract hiện có.
 - **Git**: AI agent không commit hay push khi người dùng chưa cho phép. Branch đặt tên `<owner>/<ID>-<slug>`, ví dụ `thanh/w2-thanh-01-sse-collector`. Mỗi PR làm một việc có đầu ra kiểm thử được.
 
 ## 7. Không làm

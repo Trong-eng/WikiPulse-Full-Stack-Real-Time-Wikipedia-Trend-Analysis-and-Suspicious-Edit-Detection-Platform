@@ -107,6 +107,450 @@
         "title": "ActivityRow",
         "type": "object"
       },
+      "ContinuityErrorDetail": {
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_QUERY",
+              "HISTORY_NOT_FOUND",
+              "DEPENDENCY_UNAVAILABLE",
+              "CAPACITY_EXCEEDED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "source": {
+            "const": "history_continuity",
+            "default": "history_continuity",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ContinuityErrorDetail",
+        "type": "object"
+      },
+      "ContinuityErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ContinuityErrorDetail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ContinuityErrorResponse",
+        "type": "object"
+      },
+      "ContinuityResponse": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "conflict_count": {
+            "minimum": 0.0,
+            "title": "Conflict Count",
+            "type": "integer"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "lag_seconds": {
+            "minimum": 0.0,
+            "title": "Lag Seconds",
+            "type": "number"
+          },
+          "policy_version": {
+            "const": 1,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "revision_count": {
+            "minimum": 0.0,
+            "title": "Revision Count",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuitySegment"
+            },
+            "maxItems": 100000,
+            "title": "Segments",
+            "type": "array"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "as_of",
+          "lag_seconds",
+          "segments",
+          "policy_version",
+          "generation",
+          "revision_count",
+          "conflict_count"
+        ],
+        "title": "ContinuityResponse",
+        "type": "object"
+      },
+      "ContinuityScopeResponse": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "policy_version": {
+            "const": 1,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "as_of",
+          "generation",
+          "policy_version"
+        ],
+        "title": "ContinuityScopeResponse",
+        "type": "object"
+      },
+      "ContinuitySegment": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "full",
+              "data",
+              "gap"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "status"
+        ],
+        "title": "ContinuitySegment",
+        "type": "object"
+      },
+      "ContinuousRevisionBucket": {
+        "properties": {
+          "bucket_end": {
+            "format": "date-time",
+            "title": "Bucket End",
+            "type": "string"
+          },
+          "bucket_start": {
+            "format": "date-time",
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "full",
+              "data",
+              "gap"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "interval_end": {
+            "format": "date-time",
+            "title": "Interval End",
+            "type": "string"
+          },
+          "interval_start": {
+            "format": "date-time",
+            "title": "Interval Start",
+            "type": "string"
+          },
+          "observed_revision_count": {
+            "minimum": 0.0,
+            "title": "Observed Revision Count",
+            "type": "integer"
+          },
+          "revision_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Count"
+          }
+        },
+        "required": [
+          "bucket_start",
+          "bucket_end",
+          "interval_start",
+          "interval_end",
+          "revision_count",
+          "observed_revision_count",
+          "coverage"
+        ],
+        "title": "ContinuousRevisionBucket",
+        "type": "object"
+      },
+      "ContinuousRevisionsResponse": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "conflict_count": {
+            "minimum": 0.0,
+            "title": "Conflict Count",
+            "type": "integer"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuousRevisionBucket"
+            },
+            "maxItems": 733,
+            "title": "Data",
+            "type": "array"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "lag_seconds": {
+            "minimum": 0.0,
+            "title": "Lag Seconds",
+            "type": "number"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "policy_version": {
+            "const": 1,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "revision_count": {
+            "minimum": 0.0,
+            "title": "Revision Count",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuitySegment"
+            },
+            "maxItems": 100000,
+            "title": "Segments",
+            "type": "array"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "as_of",
+          "lag_seconds",
+          "segments",
+          "policy_version",
+          "generation",
+          "revision_count",
+          "conflict_count",
+          "period",
+          "data"
+        ],
+        "title": "ContinuousRevisionsResponse",
+        "type": "object"
+      },
+      "CoverageEvidence": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "end_utc": {
+            "format": "date-time",
+            "title": "End Utc",
+            "type": "string"
+          },
+          "evidence_sha256": {
+            "title": "Evidence Sha256",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "checkpoint_observation",
+              "source_comparison",
+              "manual_review"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "source": {
+            "enum": [
+              "registry",
+              "reconciliation",
+              "review"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start_utc": {
+            "format": "date-time",
+            "title": "Start Utc",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_utc",
+          "end_utc",
+          "status",
+          "source",
+          "snapshot",
+          "method",
+          "checked_at",
+          "evidence_sha256"
+        ],
+        "title": "CoverageEvidence",
+        "type": "object"
+      },
+      "CoverageSegment": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "status",
+          "evidence"
+        ],
+        "title": "CoverageSegment",
+        "type": "object"
+      },
       "ErrorDetail": {
         "description": "Every error: `{\"detail\": {\"code\", \"message\", ...}}`; extra fields depend on the code.",
         "properties": {
@@ -114,6 +558,7 @@
             "enum": [
               "INVALID_QUERY",
               "EVENT_NOT_FOUND",
+              "HISTORY_NOT_FOUND",
               "DEPENDENCY_UNAVAILABLE",
               "CAPACITY_EXCEEDED"
             ],
@@ -141,7 +586,11 @@
           "source": {
             "anyOf": [
               {
-                "const": "cassandra",
+                "enum": [
+                  "cassandra",
+                  "revision_batch",
+                  "recovery_registry"
+                ],
                 "type": "string"
               },
               {
@@ -388,6 +837,261 @@
         "title": "FieldError",
         "type": "object"
       },
+      "FrozenContinuityResponse": {
+        "properties": {
+          "capture_end": {
+            "format": "date-time",
+            "title": "Capture End",
+            "type": "string"
+          },
+          "capture_start": {
+            "format": "date-time",
+            "title": "Capture Start",
+            "type": "string"
+          },
+          "conflict_count": {
+            "minimum": 0.0,
+            "title": "Conflict Count",
+            "type": "integer"
+          },
+          "cutoff_semantics": {
+            "const": "event_time_upper_bound",
+            "title": "Cutoff Semantics",
+            "type": "string"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "is_live": {
+            "const": false,
+            "title": "Is Live",
+            "type": "boolean"
+          },
+          "policy_version": {
+            "const": 1,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "revision_count": {
+            "minimum": 0.0,
+            "title": "Revision Count",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuitySegment"
+            },
+            "maxItems": 100000,
+            "title": "Segments",
+            "type": "array"
+          },
+          "server_now": {
+            "format": "date-time",
+            "title": "Server Now",
+            "type": "string"
+          },
+          "snapshot_age_seconds_max": {
+            "minimum": 0.0,
+            "title": "Snapshot Age Seconds Max",
+            "type": "number"
+          },
+          "snapshot_age_seconds_min": {
+            "minimum": 0.0,
+            "title": "Snapshot Age Seconds Min",
+            "type": "number"
+          },
+          "snapshot_backfill_lag_seconds": {
+            "minimum": 0.0,
+            "title": "Snapshot Backfill Lag Seconds",
+            "type": "number"
+          },
+          "snapshot_cutoff": {
+            "format": "date-time",
+            "title": "Snapshot Cutoff",
+            "type": "string"
+          },
+          "source_mode": {
+            "const": "frozen",
+            "title": "Source Mode",
+            "type": "string"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "segments",
+          "policy_version",
+          "generation",
+          "revision_count",
+          "conflict_count",
+          "source_mode",
+          "is_live",
+          "snapshot_cutoff",
+          "cutoff_semantics",
+          "capture_start",
+          "capture_end",
+          "server_now",
+          "snapshot_backfill_lag_seconds",
+          "snapshot_age_seconds_min",
+          "snapshot_age_seconds_max"
+        ],
+        "title": "FrozenContinuityResponse",
+        "type": "object"
+      },
+      "FrozenContinuousRevisionsResponse": {
+        "properties": {
+          "capture_end": {
+            "format": "date-time",
+            "title": "Capture End",
+            "type": "string"
+          },
+          "capture_start": {
+            "format": "date-time",
+            "title": "Capture Start",
+            "type": "string"
+          },
+          "conflict_count": {
+            "minimum": 0.0,
+            "title": "Conflict Count",
+            "type": "integer"
+          },
+          "cutoff_semantics": {
+            "const": "event_time_upper_bound",
+            "title": "Cutoff Semantics",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuousRevisionBucket"
+            },
+            "maxItems": 733,
+            "title": "Data",
+            "type": "array"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "is_live": {
+            "const": false,
+            "title": "Is Live",
+            "type": "boolean"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "policy_version": {
+            "const": 1,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "revision_count": {
+            "minimum": 0.0,
+            "title": "Revision Count",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuitySegment"
+            },
+            "maxItems": 100000,
+            "title": "Segments",
+            "type": "array"
+          },
+          "server_now": {
+            "format": "date-time",
+            "title": "Server Now",
+            "type": "string"
+          },
+          "snapshot_age_seconds_max": {
+            "minimum": 0.0,
+            "title": "Snapshot Age Seconds Max",
+            "type": "number"
+          },
+          "snapshot_age_seconds_min": {
+            "minimum": 0.0,
+            "title": "Snapshot Age Seconds Min",
+            "type": "number"
+          },
+          "snapshot_backfill_lag_seconds": {
+            "minimum": 0.0,
+            "title": "Snapshot Backfill Lag Seconds",
+            "type": "number"
+          },
+          "snapshot_cutoff": {
+            "format": "date-time",
+            "title": "Snapshot Cutoff",
+            "type": "string"
+          },
+          "source_mode": {
+            "const": "frozen",
+            "title": "Source Mode",
+            "type": "string"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "segments",
+          "policy_version",
+          "generation",
+          "revision_count",
+          "conflict_count",
+          "source_mode",
+          "is_live",
+          "snapshot_cutoff",
+          "cutoff_semantics",
+          "capture_start",
+          "capture_end",
+          "server_now",
+          "snapshot_backfill_lag_seconds",
+          "snapshot_age_seconds_min",
+          "snapshot_age_seconds_max",
+          "period",
+          "data"
+        ],
+        "title": "FrozenContinuousRevisionsResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -449,6 +1153,949 @@
           "dependencies"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HistoricalPage": {
+        "properties": {
+          "page_id": {
+            "title": "Page Id",
+            "type": "integer"
+          },
+          "revision_count": {
+            "title": "Revision Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page_id",
+          "revision_count"
+        ],
+        "title": "HistoricalPage",
+        "type": "object"
+      },
+      "HistoryCoverage": {
+        "properties": {
+          "coverage": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageSegment"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "dataset_kind": {
+            "enum": [
+              "observed",
+              "replay_fixture"
+            ],
+            "title": "Dataset Kind",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "publication_end": {
+            "format": "date-time",
+            "title": "Publication End",
+            "type": "string"
+          },
+          "publication_start": {
+            "format": "date-time",
+            "title": "Publication Start",
+            "type": "string"
+          },
+          "source": {
+            "const": "revision_batch",
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "t0": {
+            "format": "date-time",
+            "title": "T0",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "start",
+          "end",
+          "dataset_version",
+          "dataset_kind",
+          "publication_start",
+          "publication_end",
+          "t0",
+          "policy_version",
+          "provenance",
+          "coverage",
+          "generated_at",
+          "source",
+          "data"
+        ],
+        "title": "HistoryCoverage",
+        "type": "object"
+      },
+      "HistoryPages": {
+        "properties": {
+          "coverage": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalPage"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "indexed_revision_count": {
+            "title": "Indexed Revision Count",
+            "type": "integer"
+          },
+          "missing_page_id_count": {
+            "title": "Missing Page Id Count",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "total_revision_count": {
+            "title": "Total Revision Count",
+            "type": "integer"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "start",
+          "end",
+          "dataset_version",
+          "coverage",
+          "total_revision_count",
+          "indexed_revision_count",
+          "missing_page_id_count",
+          "data"
+        ],
+        "title": "HistoryPages",
+        "type": "object"
+      },
+      "HistoryRecoveryJobs": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryJob"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "source": {
+            "const": "recovery_registry",
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "wiki",
+          "start",
+          "end",
+          "limit",
+          "has_more",
+          "generated_at",
+          "source"
+        ],
+        "title": "HistoryRecoveryJobs",
+        "type": "object"
+      },
+      "HistoryRevisions": {
+        "properties": {
+          "coverage": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionBucket"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "dataset_kind": {
+            "enum": [
+              "observed",
+              "replay_fixture"
+            ],
+            "title": "Dataset Kind",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "publication_end": {
+            "format": "date-time",
+            "title": "Publication End",
+            "type": "string"
+          },
+          "publication_start": {
+            "format": "date-time",
+            "title": "Publication Start",
+            "type": "string"
+          },
+          "source": {
+            "const": "revision_batch",
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "t0": {
+            "format": "date-time",
+            "title": "T0",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "start",
+          "end",
+          "dataset_version",
+          "dataset_kind",
+          "publication_start",
+          "publication_end",
+          "t0",
+          "policy_version",
+          "provenance",
+          "coverage",
+          "generated_at",
+          "source",
+          "period",
+          "data"
+        ],
+        "title": "HistoryRevisions",
+        "type": "object"
+      },
+      "HistorySource": {
+        "properties": {
+          "end_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Utc"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "snapshot",
+                  "bridge",
+                  "live"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Kind"
+          },
+          "start_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Utc"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_kind",
+          "snapshot",
+          "start_utc",
+          "end_utc"
+        ],
+        "title": "HistorySource",
+        "type": "object"
+      },
+      "PageActivityEnvelope": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PageActivityRow"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "pipeline_mode": {
+            "enum": [
+              "REPLAY",
+              "LIVE"
+            ],
+            "title": "Pipeline Mode",
+            "type": "string"
+          },
+          "provisional": {
+            "const": true,
+            "default": true,
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "source": {
+            "const": "cassandra",
+            "default": "cassandra",
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "start",
+          "end",
+          "generated_at",
+          "pipeline_mode"
+        ],
+        "title": "PageActivityEnvelope",
+        "type": "object"
+      },
+      "PageActivityRow": {
+        "additionalProperties": false,
+        "properties": {
+          "edit_count": {
+            "minimum": 1.0,
+            "title": "Edit Count",
+            "type": "integer"
+          },
+          "page_key": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Page Key",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "wiki": {
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "title": "Wiki",
+            "type": "string"
+          },
+          "window_end": {
+            "format": "date-time",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "page_key",
+          "window_start",
+          "window_end",
+          "edit_count",
+          "updated_at"
+        ],
+        "title": "PageActivityRow",
+        "type": "object"
+      },
+      "PageRow": {
+        "properties": {
+          "page_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Page Id",
+            "type": "integer"
+          },
+          "revision_count": {
+            "exclusiveMinimum": 0.0,
+            "title": "Revision Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page_id",
+          "revision_count"
+        ],
+        "title": "PageRow",
+        "type": "object"
+      },
+      "PageScope": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "generation": {
+            "minimum": 1.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "policy_version": {
+            "default": 2,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "as_of",
+          "generation"
+        ],
+        "title": "PageScope",
+        "type": "object"
+      },
+      "Pages": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PageRow"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "generation": {
+            "minimum": 1.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "indexed_revision_count": {
+            "minimum": 0.0,
+            "title": "Indexed Revision Count",
+            "type": "integer"
+          },
+          "missing_page_id_count": {
+            "minimum": 0.0,
+            "title": "Missing Page Id Count",
+            "type": "integer"
+          },
+          "observed_revision_count": {
+            "minimum": 0.0,
+            "title": "Observed Revision Count",
+            "type": "integer"
+          },
+          "policy_version": {
+            "default": 2,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "as_of",
+          "generation",
+          "start",
+          "end",
+          "observed_revision_count",
+          "indexed_revision_count",
+          "missing_page_id_count",
+          "data"
+        ],
+        "title": "Pages",
+        "type": "object"
+      },
+      "Provenance": {
+        "properties": {
+          "correction_count": {
+            "title": "Correction Count",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/HistorySource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "correction_count"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "RecoveryJob": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "collector_resume_required",
+                  "downstream_resume_required",
+                  "snapshot_required",
+                  "interrupted",
+                  "api_busy",
+                  "source_error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "candidate",
+              "heartbeat",
+              "checkpoint",
+              "offset",
+              "resume_rejected"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "next_attempt": {
+            "format": "date-time",
+            "title": "Next Attempt",
+            "type": "string"
+          },
+          "observed_revision_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Revision Rows"
+          },
+          "route": {
+            "enum": [
+              "kafka",
+              "sse",
+              "recentchanges",
+              "snapshot"
+            ],
+            "title": "Route",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "retry",
+              "waiting",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "wiki",
+          "start",
+          "end",
+          "kind",
+          "coverage",
+          "route",
+          "status",
+          "failures",
+          "next_attempt",
+          "checked_at",
+          "error_code",
+          "observed_revision_rows",
+          "snapshot_id"
+        ],
+        "title": "RecoveryJob",
+        "type": "object"
+      },
+      "RevisionBucket": {
+        "properties": {
+          "bucket_end": {
+            "format": "date-time",
+            "title": "Bucket End",
+            "type": "string"
+          },
+          "bucket_start": {
+            "format": "date-time",
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "unverified",
+              "gap"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "interval_end": {
+            "format": "date-time",
+            "title": "Interval End",
+            "type": "string"
+          },
+          "interval_start": {
+            "format": "date-time",
+            "title": "Interval Start",
+            "type": "string"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "revision_count": {
+            "title": "Revision Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bucket_start",
+          "bucket_end",
+          "interval_start",
+          "interval_end",
+          "partial",
+          "revision_count",
+          "coverage"
+        ],
+        "title": "RevisionBucket",
+        "type": "object"
+      },
+      "RevisionsV2": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "conflict_count": {
+            "minimum": 0.0,
+            "title": "Conflict Count",
+            "type": "integer"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuousRevisionBucket"
+            },
+            "maxItems": 733,
+            "title": "Data",
+            "type": "array"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "lag_seconds": {
+            "minimum": 0.0,
+            "title": "Lag Seconds",
+            "type": "number"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "policy_version": {
+            "const": 2,
+            "default": 2,
+            "title": "Policy Version",
+            "type": "integer"
+          },
+          "revision_count": {
+            "minimum": 0.0,
+            "title": "Revision Count",
+            "type": "integer"
+          },
+          "scope_start": {
+            "format": "date-time",
+            "title": "Scope Start",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuitySegment"
+            },
+            "maxItems": 100000,
+            "title": "Segments",
+            "type": "array"
+          },
+          "tx": {
+            "format": "date-time",
+            "title": "Tx",
+            "type": "string"
+          },
+          "wiki": {
+            "title": "Wiki",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "scope_start",
+          "tx",
+          "as_of",
+          "lag_seconds",
+          "segments",
+          "generation",
+          "revision_count",
+          "conflict_count",
+          "period",
+          "data"
+        ],
+        "title": "RevisionsV2",
         "type": "object"
       },
       "SuspiciousEditEnvelope": {
@@ -753,6 +2400,196 @@
         "title": "TrendItem",
         "type": "object"
       },
+      "TrendV2Envelope": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TrendV2Row"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "duration_minutes": {
+            "enum": [
+              5,
+              15,
+              30,
+              60
+            ],
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "pipeline_mode": {
+            "enum": [
+              "REPLAY",
+              "LIVE"
+            ],
+            "title": "Pipeline Mode",
+            "type": "string"
+          },
+          "provisional": {
+            "const": true,
+            "default": true,
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "source": {
+            "const": "cassandra",
+            "default": "cassandra",
+            "title": "Source",
+            "type": "string"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          }
+        },
+        "required": [
+          "data",
+          "window_start",
+          "window_end",
+          "duration_minutes",
+          "namespace",
+          "generated_at",
+          "pipeline_mode"
+        ],
+        "title": "TrendV2Envelope",
+        "type": "object"
+      },
+      "TrendV2Row": {
+        "additionalProperties": false,
+        "properties": {
+          "abs_byte_delta": {
+            "minimum": 0.0,
+            "title": "Abs Byte Delta",
+            "type": "integer"
+          },
+          "duration_minutes": {
+            "enum": [
+              5,
+              15,
+              30,
+              60
+            ],
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "edit_count": {
+            "minimum": 0.0,
+            "title": "Edit Count",
+            "type": "integer"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "page_key": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Page Key",
+            "type": "string"
+          },
+          "page_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Title"
+          },
+          "trend_score": {
+            "maximum": 1.000000001,
+            "minimum": 0.0,
+            "title": "Trend Score",
+            "type": "number"
+          },
+          "unique_editors": {
+            "minimum": 0.0,
+            "title": "Unique Editors",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "wiki": {
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "title": "Wiki",
+            "type": "string"
+          },
+          "window_end": {
+            "format": "date-time",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiki",
+          "window_start",
+          "window_end",
+          "duration_minutes",
+          "page_key",
+          "edit_count",
+          "unique_editors",
+          "abs_byte_delta",
+          "trend_score",
+          "updated_at"
+        ],
+        "title": "TrendV2Row",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -883,6 +2720,82 @@
         "summary": "Activity"
       }
     },
+    "/api/v1/activity/range": {
+      "get": {
+        "description": "Activity windows within a UTC-minute-aligned half-open range, up to 120 minutes.",
+        "operationId": "activity_range_api_v1_activity_range_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": false,
+            "schema": {
+              "default": "enwiki",
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Activity Range"
+      }
+    },
     "/api/v1/events/{event_id}": {
       "get": {
         "description": "Detail of one Silver event, kept 7 days; 404 EVENT_NOT_FOUND when absent or expired.",
@@ -943,6 +2856,588 @@
           }
         },
         "summary": "Event"
+      }
+    },
+    "/api/v1/history/continuity": {
+      "get": {
+        "description": "Read full/data/gap segments from one committed generation with a fixed server UTC as_of.",
+        "operationId": "continuity_api_v1_history_continuity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Continuity"
+      }
+    },
+    "/api/v1/history/continuous-revisions": {
+      "get": {
+        "description": "Read observed revision buckets and continuity from one generation; gap counts are unknown.",
+        "operationId": "continuous_revisions_api_v1_history_continuous_revisions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuousRevisionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Continuous Revisions"
+      }
+    },
+    "/api/v1/history/coverage": {
+      "get": {
+        "description": "Read frozen unverified/gap evidence; successful recovery never establishes completeness.",
+        "operationId": "history_coverage_api_v1_history_coverage_get",
+        "parameters": [
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryCoverage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "History Coverage"
+      }
+    },
+    "/api/v1/history/pages": {
+      "get": {
+        "description": "Rank eligible observed revisions with known page IDs in a frozen publication.",
+        "operationId": "history_pages_api_v1_history_pages_get",
+        "parameters": [
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum rows returned.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum rows returned.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "History Pages"
+      }
+    },
+    "/api/v1/history/recovery-jobs": {
+      "get": {
+        "description": "Observe overlapping recovery jobs in a bounded read-only registry transaction.",
+        "operationId": "history_recovery_jobs_api_v1_history_recovery_jobs_get",
+        "parameters": [
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum rows returned.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum rows returned.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRecoveryJobs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "History Recovery Jobs"
+      }
+    },
+    "/api/v1/history/revisions": {
+      "get": {
+        "description": "Query frozen observed eligible revision counts; UTC day boundaries or publication bounds.",
+        "operationId": "history_revisions_api_v1_history_revisions_get",
+        "parameters": [
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRevisions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "History Revisions"
       }
     },
     "/api/v1/suspicious-edits": {
@@ -1024,6 +3519,41 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Include edits flagged as bot.",
+            "in": "query",
+            "name": "include_bots",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Include edits flagged as bot.",
+              "title": "Include Bots",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter by a risk signal.",
+            "in": "query",
+            "name": "risk_reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "LARGE_DELETION",
+                    "REVERT_PATTERN",
+                    "ANONYMOUS_EDIT"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by a risk signal.",
+              "title": "Risk Reason"
             }
           }
         ],
@@ -1149,6 +3679,717 @@
           }
         },
         "summary": "Trends"
+      }
+    },
+    "/api/v2/history/continuity-scope": {
+      "get": {
+        "description": "Locate one SQLite snapshot's managed scope; never caches or asserts completeness.",
+        "operationId": "continuity_scope_api_v2_history_continuity_scope_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wiki"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityScopeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Continuity Scope"
+      }
+    },
+    "/api/v2/history/continuous-pages": {
+      "get": {
+        "description": "Rank observed revisions with known page IDs from one committed snapshot.",
+        "operationId": "pages_api_v2_history_continuous_pages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Pages"
+      }
+    },
+    "/api/v2/history/continuous-pages-scope": {
+      "get": {
+        "description": "Locate the observed canonical scope without asserting post-frontier completeness.",
+        "operationId": "pages_scope_api_v2_history_continuous_pages_scope_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wiki"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Pages Scope"
+      }
+    },
+    "/api/v2/history/continuous-revisions": {
+      "get": {
+        "description": "Return observed revision buckets, including an actively protected gap.",
+        "operationId": "revisions_api_v2_history_continuous_revisions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionsV2"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Revisions"
+      }
+    },
+    "/api/v2/history/frozen-continuity": {
+      "get": {
+        "operationId": "frozen_continuity_api_v2_history_frozen_continuity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrozenContinuityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Frozen Continuity"
+      }
+    },
+    "/api/v2/history/frozen-continuous-revisions": {
+      "get": {
+        "operationId": "frozen_continuous_revisions_api_v2_history_frozen_continuous_revisions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrozenContinuousRevisionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuityErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Frozen Continuous Revisions"
+      }
+    },
+    "/api/v2/trends": {
+      "get": {
+        "description": "Provisional full-partition ranking, filtered by namespace before Top-N.",
+        "operationId": "trends_v2_api_v2_trends_get",
+        "parameters": [
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": false,
+            "schema": {
+              "default": "enwiki",
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "duration_minutes",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "title": "Duration Minutes",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Timezone-aware ISO window start; omitted means the latest window.",
+            "in": "query",
+            "name": "window_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Timezone-aware ISO window start; omitted means the latest window.",
+              "title": "Window Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Namespace"
+            }
+          },
+          {
+            "description": "Maximum rows returned.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum rows returned.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendV2Envelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Trends V2"
+      }
+    },
+    "/api/v2/trends/page-activity": {
+      "get": {
+        "description": "Sparse observed one-minute page edits; absent minutes are unknown.",
+        "operationId": "page_activity_api_v2_trends_page_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_key",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "title": "Page Key",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+            "in": "query",
+            "name": "wiki",
+            "required": false,
+            "schema": {
+              "default": "enwiki",
+              "description": "Wiki in WIKI_ALLOWLIST, e.g. enwiki.",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Wiki",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageActivityEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Page Activity"
       }
     },
     "/health": {

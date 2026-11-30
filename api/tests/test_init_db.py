@@ -12,13 +12,16 @@ def test_schema_initialization_retries_readiness_and_creates_queryable_table(
     init_db.initialize_database(settings, max_attempts=3, retry_delay=0.1, sleep=waits.append)
     assert waits == [0.1, 0.1]
     statements = cassandra_boundary.schema_statements
-    assert len(statements) == 7
+    assert len(statements) == 10
     assert "CREATE KEYSPACE IF NOT EXISTS wikipulse" in statements[0]
     assert "PRIMARY KEY ((wiki), window_start)" in statements[1]
     assert "CLUSTERING ORDER BY (window_start DESC)" in statements[1]
     keys = {
         "page_trends_by_window": "PRIMARY KEY ((wiki, window_start), page_key)",
         "trend_windows_by_wiki": "PRIMARY KEY ((wiki), window_start)",
+        "page_trends_by_duration": "PRIMARY KEY ((wiki, duration_minutes, window_start), page_key)",
+        "trend_windows_by_duration": "PRIMARY KEY ((wiki, duration_minutes), window_start)",
+        "page_activity_by_minute": "PRIMARY KEY ((wiki, page_key, event_day), window_start)",
         "suspicious_edits_by_bucket": "PRIMARY KEY ((wiki, bucket_start), event_id)",
         "suspicious_buckets_by_wiki": "PRIMARY KEY ((wiki), bucket_start)",
         "events_by_id": "event_id text PRIMARY KEY",

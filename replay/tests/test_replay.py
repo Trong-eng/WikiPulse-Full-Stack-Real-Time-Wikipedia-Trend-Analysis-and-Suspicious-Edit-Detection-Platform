@@ -167,6 +167,48 @@ def test_original_timing_rejects_unrepresentable_delay():
                    timing="original", speed=5e-324, sleep=lambda _: None)
 
 
+def test_replay_source_span_requires_six_calendar_months():
+    from replay.replay_producer import replay_source_span
+
+    lines = [
+        '{"meta":{"dt":"2026-01-31T00:00:00Z"}}',
+        '{"meta":{"dt":"2026-07-30T23:59:59Z"}}',
+    ]
+    assert replay_source_span(lines) == (datetime(2026, 1, 31, tzinfo=timezone.utc),
+                                         datetime(2026, 7, 30, 23, 59, 59, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("last_event", [
+    '{"meta":{"dt":"2026-07-30T23:59:59Z"}}',
+    '{"meta":{"dt":"2026-07-31T00:00:00Z"}}',
+])
+def test_validate_replay_source_span_uses_calendar_month_boundary(last_event):
+    from replay.replay_producer import validate_replay_source_span
+
+    lines = ['{"meta":{"dt":"2026-01-31T00:00:00Z"}}', last_event]
+    if "23:59:59" in last_event:
+        with pytest.raises(ValueError, match="six calendar months"):
+            validate_replay_source_span(lines)
+    else:
+        validate_replay_source_span(lines)
+
+
+def test_validate_replay_source_span_ignores_bad_timestamps_and_respects_selection():
+    from replay.replay_producer import validate_replay_source_span
+
+    lines = [
+        '{"meta":{"dt":"2026-01-01T00:00:00Z"}}',
+        '{"meta":{"dt":"2026-04-01T00:00:00Z"}}',
+        '{"meta":{"dt":"2026-07-01T00:00:00Z"}}',
+        '{"meta":{"dt":"bad"}}',
+    ]
+    validate_replay_source_span(lines, start=0, end=3)
+    with pytest.raises(ValueError, match="six calendar months"):
+        validate_replay_source_span(lines, start=1, end=3)
+    with pytest.raises(ValueError, match="valid source timestamps"):
+        validate_replay_source_span(['', '{"meta":{"dt":"bad"}}'])
+
+
 def test_main_maps_unreachable_broker_to_exit_3(monkeypatch):
     """Không có broker lúc tạo producer thì thoát mã 3."""
     import kafka
@@ -180,9 +222,19 @@ def test_main_maps_unreachable_broker_to_exit_3(monkeypatch):
 
     monkeypatch.delenv("PIPELINE_MODE", raising=False)
     monkeypatch.setattr(kafka, "KafkaProducer", unreachable)
-    monkeypatch.setattr("sys.argv", ["replay", "--interval", "0"])
-    with pytest.raises(SystemExit) as exit_info:
-        replay_producer.main()
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "six-months.jsonl"
+        source.write_text(
+            '{"meta":{"dt":"2026-01-01T00:00:00Z"}}\n'
+            '{"meta":{"dt":"2026-07-01T00:00:00Z"}}\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr("sys.argv", ["replay", "--file", str(source), "--interval", "0"])
+        with pytest.raises(SystemExit) as exit_info:
+            replay_producer.main()
     assert exit_info.value.code == 3
 
 
@@ -260,7 +312,15 @@ def run_main(monkeypatch, tmp_path):
     from replay import replay_producer
 
     fixture = tmp_path / "events.jsonl"
-    fixture.write_text("\n".join(LINES[:1] + LINES[2:]) + "\n", encoding="utf-8")
+    fixture.write_text(
+        '\n'.join([
+            '{"wiki":"enwiki","page_id":1,"meta":{"dt":"2026-01-01T00:00:00Z"}}',
+            "",
+            "{bad",
+            '{"wiki":"viwiki","title":"B","meta":{"dt":"2026-07-01T00:00:00Z"}}',
+        ]) + "\n",
+        encoding="utf-8",
+    )
     FakeProducer.instances = []
     monkeypatch.delenv("PIPELINE_MODE", raising=False)
     monkeypatch.setattr(replay_producer, "configure_logging", lambda service: None)
@@ -288,8 +348,9 @@ def test_main_success_sends_all_records_and_closes(run_main):
 
 
 def test_main_original_timing_accepts_selected_range(run_main):
-    assert run_main("--timing", "original", "--start", "1", "--end", "3") == 0
-    assert len(FakeProducer.instances[0].sent) == 2
+    assert run_main("--timing", "original", "--speed", "1000000000",
+                    "--start", "0", "--end", "4") == 0
+    assert len(FakeProducer.instances[0].sent) == 3
 
 
 def test_main_send_failure_exits_1_after_stopping_and_closing(run_main):
@@ -323,9 +384,24 @@ def test_main_refuses_live_mode_with_usage_exit(run_main, monkeypatch):
     assert FakeProducer.instances == []
 
 
+def test_main_rejects_short_replay_before_connecting(run_main, tmp_path):
+    source = tmp_path / "short.jsonl"
+    source.write_text(
+        '{"meta":{"dt":"2026-01-01T00:00:00Z"}}\n'
+        '{"meta":{"dt":"2026-02-01T00:00:00Z"}}\n',
+        encoding="utf-8",
+    )
+    assert run_main("--file", str(source)) == 2
+    assert FakeProducer.instances == []
+
+
 def test_main_reads_utf8_bom_files_without_losing_the_first_record(run_main, tmp_path):
     """File có BOM UTF-8 vẫn đọc đúng dòng đầu tiên."""
     bom_file = tmp_path / "bom.jsonl"
-    bom_file.write_text('{"wiki":"enwiki","page_id":1}\n', encoding="utf-8-sig")
+    bom_file.write_text(
+        '{"wiki":"enwiki","page_id":1,"meta":{"dt":"2026-01-01T00:00:00Z"}}\n'
+        '{"meta":{"dt":"2026-07-01T00:00:00Z"}}\n',
+        encoding="utf-8-sig",
+    )
     assert run_main("--file", str(bom_file)) == 0
-    assert [key for _, key in FakeProducer.instances[0].sent] == [b"enwiki:1"]
+    assert [key for _, key in FakeProducer.instances[0].sent] == [b"enwiki:1", b"unknown:unknown"]
