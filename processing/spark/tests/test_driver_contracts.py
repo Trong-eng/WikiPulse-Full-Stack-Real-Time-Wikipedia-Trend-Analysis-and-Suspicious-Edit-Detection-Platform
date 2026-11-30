@@ -14,6 +14,42 @@ def implementation(name):
     return import_module(module)
 
 
+@pytest.mark.parametrize(("configured", "expected"), [(None, "earliest"), ("earliest", "earliest"), ("latest", "latest")])
+def test_kafka_starting_offsets_config(monkeypatch, configured, expected):
+    driver = import_module("processing.spark.jobs.streaming_job")
+    if configured is None:
+        monkeypatch.delenv("SPARK_KAFKA_STARTING_OFFSETS", raising=False)
+    else:
+        monkeypatch.setenv("SPARK_KAFKA_STARTING_OFFSETS", configured)
+
+    class Reader:
+        def __init__(self):
+            self.options = {}
+
+        def format(self, value):
+            assert value == "kafka"
+            return self
+
+        def option(self, key, value):
+            self.options[key] = value
+            return self
+
+        def load(self):
+            return self.options
+
+    settings = SimpleNamespace(kafka_bootstrap_servers="kafka:9092", kafka_raw_topic="raw", max_offsets_per_trigger=1000)
+    result = driver.kafka_source(SimpleNamespace(readStream=Reader()), settings)
+    assert result["startingOffsets"] == expected
+    assert result["failOnDataLoss"] == "true"
+
+
+def test_kafka_starting_offsets_rejects_unknown_value(monkeypatch):
+    driver = import_module("processing.spark.jobs.streaming_job")
+    monkeypatch.setenv("SPARK_KAFKA_STARTING_OFFSETS", "newest")
+    with pytest.raises(ValueError, match="SPARK_KAFKA_STARTING_OFFSETS"):
+        driver.kafka_source(None, None)
+
+
 def test_paths_isolate_each_run_and_stream_checkpoint():
     settings = SimpleNamespace(
         data_base_path="file:///data/wikipulse/",

@@ -53,6 +53,31 @@ class AnalyticsBatchWriter:
         self._write("upsert_events", batch_df)
 
 
+class TrendingV2BatchWriter:
+    """Optional new sinks, separate from the stable legacy analytics interface."""
+
+    METHODS = ("upsert_page_activity", "upsert_trends_v2")
+
+    def __init__(self, store):
+        missing = [name for name in self.METHODS if not callable(getattr(store, name, None))]
+        if missing:
+            raise ValueError("Cassandra trending v2 store missing: " + ", ".join(missing))
+        self.store = store
+
+    def _write(self, name, batch_df):
+        rows = (
+            {key: _utc_value(value) for key, value in row.asDict(recursive=True).items()}
+            for row in batch_df.toLocalIterator()
+        )
+        getattr(self.store, name)(rows)
+
+    def write_page_activity_batch(self, batch_df, batch_id):
+        self._write("upsert_page_activity", batch_df)
+
+    def write_trends_v2_batch(self, batch_df, batch_id):
+        self._write("upsert_trends_v2", batch_df)
+
+
 class TrendChangelogWriter:
     """One absolute-update snapshot per batch; retries overwrite that same batch path."""
 

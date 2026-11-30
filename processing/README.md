@@ -21,9 +21,12 @@ preserve activity/CP0; four implement the week-two analytics outputs:
 
 Every checkpoint is `<SPARK_CHECKPOINT_PATH>/<RUN_ID>/<query>`.
 Bronze and Silver are partitioned by `event_date/event_hour`; Gold uses
-`metric_date/metric_hour/wiki`. The Kafka source starts at `earliest` for a new
+`metric_date/metric_hour/wiki`. The Kafka source defaults to `earliest` for a new
 checkpoint, fails on offset loss, and limits each trigger to
 `MAX_OFFSETS_PER_TRIGGER` (default 1,000). An existing checkpoint resumes offsets.
+Set `SPARK_KAFKA_STARTING_OFFSETS=latest` for an isolated new LIVE demo that starts
+with newly arriving events; it deliberately skips retained older events. The setting
+does not override existing checkpoints or backfill missing data.
 
 `spark/wikipulse/transformations.py` owns `RAW_EVENT_SCHEMA` and the explicit
 `SILVER_SCHEMA` described in `docs/contracts.md`. Normalization uses Spark
@@ -134,12 +137,36 @@ Container environment (module-owned, independent of shared Settings):
 |---|---|---|
 | `SPARK_SCORING_PATH` | Repository `config/scoring.yaml` | Read-only scoring file, fixed for the run |
 | `SPARK_ANALYTICS_SINK` | `parquet` | `parquet` for producer handoff, `cassandra` for an implemented W2 store |
+| `SPARK_TRENDING_V2_ENABLED` | `0` | Set `1` to opt in to per-page minute counts and 15/30/60-minute trending queries; unset/`0` retains existing queries. Other values fail startup. |
+| `SPARK_KAFKA_STARTING_OFFSETS` | `earliest` | `earliest` or `latest`, applied only to a new Spark checkpoint. Invalid values fail startup. |
 
-The shared Compose environment forwards both variables from `.env` or the shell
-since W2-TRONG-01. `docker compose run -e NAME=value ...` also overrides them for
+The shared Compose environment forwards the analytics sink, scoring path and Trending v2
+flag from `.env` or the shell. Pass `SPARK_KAFKA_STARTING_OFFSETS` explicitly with
+`docker compose run -e SPARK_KAFKA_STARTING_OFFSETS=latest ...` when required.
+`docker compose run -e NAME=value ...` also overrides them for
 a one-off container. Stop the existing Spark instance before starting a replacement;
 never run two drivers with the same checkpoints. Standard Python exceptions cause
 nonzero exit; missing Cassandra W2 methods fail startup with their names.
+
+`SPARK_TRENDING_V2_ENABLED` is an opt-in, forwarded by shared Compose and defaulting
+to `0`. For an isolated run, set it to `1` in the shell or the environment file, or
+pass it explicitly with `docker compose run -e SPARK_TRENDING_V2_ENABLED=1 ...`.
+To serve the resulting rows through the API, set `SPARK_ANALYTICS_SINK=cassandra`.
+Do not enable it on
+the existing LIVE run before the additional state and lag have been benchmarked.
+It adds separate `page_activity_v2`, `trends_v2_15`, `trends_v2_30`, and
+`trends_v2_60` checkpoints. A new checkpoint against an existing Silver directory
+can reprocess Silver files already present, so its initial data is not necessarily
+bounded by deployment time. The new minute stream contains observed edits only;
+an absent row is unknown, not a proven zero. The three long windows calculate their
+distinct editors and scores independently and are provisional update snapshots.
+In Parquet mode each writes its own retry-safe `batch_id` changelog under
+`provisional/page_activity_v2` or `provisional/trends_v2/{15,30,60}m`.
+In Cassandra mode the store must additionally implement `upsert_page_activity`
+and `upsert_trends_v2`; errors fail the query and retries send absolute counts.
+The 24-hour Cassandra TTL is measured from a write/upsert, not event time;
+retry or a late update can extend the lifetime. Availability does not prove
+complete source coverage.
 
 **Schema/config changes require a fresh RUN_ID, data/checkpoint namespace and an
 isolated serving namespace.** Use `PIPELINE_VERSION=0.2.0` for a W2 run. Never reuse

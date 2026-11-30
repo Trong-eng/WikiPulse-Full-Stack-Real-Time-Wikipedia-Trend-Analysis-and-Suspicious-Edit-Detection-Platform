@@ -8,6 +8,9 @@ command uses the API image.
 | Table | Primary key | Written by |
 |---|---|---|
 | `wiki_activity_by_window` | `((wiki), window_start)` DESC | `upsert_activity` |
+| `page_trends_by_duration` | `((wiki, duration_minutes, window_start), page_key)` | `upsert_trends_v2` |
+| `trend_windows_by_duration` | `((wiki, duration_minutes), window_start)` DESC | `upsert_trends_v2` index |
+| `page_activity_by_minute` | `((wiki, page_key, event_day), window_start)`; TTL 24h after write | `upsert_page_activity` |
 | `page_trends_by_window` | `((wiki, window_start), page_key)` | `upsert_trends` |
 | `trend_windows_by_wiki` | `((wiki), window_start)` DESC | `upsert_trends`, after the rows |
 | `suspicious_edits_by_bucket` | `((wiki, bucket_start), event_id)` | `upsert_suspicious_edits` |

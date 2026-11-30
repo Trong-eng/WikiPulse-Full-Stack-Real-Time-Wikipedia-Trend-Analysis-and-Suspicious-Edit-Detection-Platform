@@ -14,6 +14,43 @@ CREATE TABLE IF NOT EXISTS __KEYSPACE__.wiki_activity_by_window (
     PRIMARY KEY ((wiki), window_start)
 ) WITH CLUSTERING ORDER BY (window_start DESC);
 
+-- New analytics are independent of the legacy 5-minute ranking tables.
+CREATE TABLE IF NOT EXISTS __KEYSPACE__.page_trends_by_duration (
+    wiki text,
+    duration_minutes int,
+    window_start timestamp,
+    page_key text,
+    window_end timestamp,
+    page_title text,
+    namespace int,
+    edit_count bigint,
+    unique_editors bigint,
+    abs_byte_delta bigint,
+    trend_score double,
+    updated_at timestamp,
+    PRIMARY KEY ((wiki, duration_minutes, window_start), page_key)
+);
+
+CREATE TABLE IF NOT EXISTS __KEYSPACE__.trend_windows_by_duration (
+    wiki text,
+    duration_minutes int,
+    window_start timestamp,
+    updated_at timestamp,
+    PRIMARY KEY ((wiki, duration_minutes), window_start)
+) WITH CLUSTERING ORDER BY (window_start DESC);
+
+-- TTL is measured from write/upsert time, not from event_time.
+CREATE TABLE IF NOT EXISTS __KEYSPACE__.page_activity_by_minute (
+    wiki text,
+    page_key text,
+    event_day date,
+    window_start timestamp,
+    window_end timestamp,
+    edit_count bigint,
+    updated_at timestamp,
+    PRIMARY KEY ((wiki, page_key, event_day), window_start)
+) WITH default_time_to_live = 86400;
+
 -- Contract v0.2 (W2-NHAN-01). One partition per wiki and 5-minute window; top-N reads it whole.
 CREATE TABLE IF NOT EXISTS __KEYSPACE__.page_trends_by_window (
     wiki text,

@@ -43,6 +43,13 @@ class PipelinePaths:
         return f"{self.data_root}/provisional/trends"
 
     @property
+    def provisional_page_activity(self):
+        return f"{self.data_root}/provisional/page_activity_v2"
+
+    def provisional_trends_v2(self, duration_minutes):
+        return f"{self.data_root}/provisional/trends_v2/{duration_minutes}m"
+
+    @property
     def suspicious(self):
         return f"{self.data_root}/serving/suspicious_edits"
 
