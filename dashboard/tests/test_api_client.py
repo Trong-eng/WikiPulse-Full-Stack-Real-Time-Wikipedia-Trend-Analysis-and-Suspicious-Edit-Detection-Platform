@@ -5,6 +5,32 @@ import pytest
 
 from dashboard.api_client import DISCLAIMER_TEXT, APIClient
 
+
+@pytest.mark.parametrize("status,code", [(404, "HISTORY_NOT_FOUND"), (503, "DEPENDENCY_UNAVAILABLE")])
+def test_continuity_errors_do_not_expose_raw_store_payload(status, code):
+    from datetime import datetime, timezone
+
+    client = APIClient("http://continuity.test", transport=httpx.MockTransport(
+        lambda request: httpx.Response(status, json={"detail": {
+            "code": code, "message": "synthetic-secret", "path": "private"}})))
+    result = client.get_history_continuity("enwiki", start=datetime(2026, 11, 1, tzinfo=timezone.utc),
+                                          end=datetime(2026, 11, 2, tzinfo=timezone.utc))
+    assert result.state == ("unavailable" if status == 503 else "error")
+    assert result.payload is None and result.error_code == code
+    assert "synthetic-secret" not in repr(result)
+
+
+def test_invalid_continuity_window_does_not_make_http_request():
+    from datetime import datetime, timezone
+
+    def unexpected(request):
+        pytest.fail("Invalid local bounds must not reach the API")
+
+    client = APIClient("http://continuity.test", transport=httpx.MockTransport(unexpected))
+    result = client.get_continuous_revisions("enwiki", start=datetime(2026, 11, 1),
+                                            end=datetime(2026, 11, 2, tzinfo=timezone.utc))
+    assert result.state == "error" and result.error_code == "INVALID_QUERY"
+
 ACTIVITY_ROW = {
     "wiki": "enwiki",
     "window_start": "2026-09-28T10:00:00Z",
@@ -250,6 +276,30 @@ def test_suspicious_edits_queries_with_filters():
     }
 
 
+def test_suspicious_response_must_respect_requested_filters():
+    row = dict(SUSPICIOUS_ROW)
+    client = client_for(lambda _: httpx.Response(200, json=suspicious_payload([row])))
+    assert client.get_suspicious_edits("enwiki", include_bots=False,
+                                       risk_reason="REVERT_PATTERN").state == "error"
+    row["is_bot"] = True
+    assert client.get_suspicious_edits("enwiki", include_bots=False).state == "error"
+    row["is_bot"] = False
+    assert client.get_suspicious_edits("enwiki", min_score=100).state == "error"
+    client = client_for(lambda _: httpx.Response(200, json=suspicious_payload([row, row])))
+    assert client.get_suspicious_edits("enwiki", limit=1).state == "error"
+
+
+def test_event_detail_rejects_different_event_id():
+    client = client_for(lambda _: httpx.Response(200, json=event_payload()))
+    assert client.get_event("not-the-returned-event").state == "error"
+
+
+def test_event_detail_accepts_unknown_minor_flag():
+    payload = event_payload({**EVENT_DETAIL_ROW, "is_minor": None})
+    client = client_for(lambda _: httpx.Response(200, json=payload))
+    assert client.get_event(EVENT_DETAIL_ROW["event_id"]).state == "ok"
+
+
 def test_event_detail_fetches_by_id_and_handles_not_found():
     ok_result = client_for(
         lambda _: httpx.Response(200, json=event_payload())
@@ -282,7 +332,7 @@ def test_capacity_exceeded_returns_clear_error_state():
     assert "5.000" in result.message
 
 
-def test_invalid_query_detail_is_parsed_into_error_message():
+def test_invalid_query_has_safe_and_helpful_error_message():
     result = client_for(
         lambda _: httpx.Response(
             422,
@@ -299,7 +349,29 @@ def test_invalid_query_detail_is_parsed_into_error_message():
     assert result.state == "error"
     assert result.status_code == 422
     assert result.error_code == "INVALID_QUERY"
-    assert "WIKI_ALLOWLIST" in result.message
+    assert "tham số" in result.message.lower()
+    assert "422" in result.message
+
+
+def test_invalid_query_never_displays_untrusted_private_error_details():
+    result = client_for(
+        lambda _: httpx.Response(
+            422,
+            json={"detail": {"code": "INVALID_QUERY", "message": "private 192.0.2.99"}},
+        )
+    ).get_activity("enwiki")
+
+    assert result.error_code == "INVALID_QUERY"
+    assert result.status_code == 422
+    assert "192.0.2.99" not in result.message
+    assert "tham số" in result.message.lower()
+
+
+def test_event_detail_rejects_unknown_risk_reasons():
+    response = event_payload({**EVENT_DETAIL_ROW, "risk_reasons": ["192.0.2.99"]})
+    result = client_for(lambda _: httpx.Response(200, json=response)).get_event("evt-123")
+    assert result.state == "error"
+    assert "192.0.2.99" not in result.message
 
 
 @pytest.mark.parametrize(
