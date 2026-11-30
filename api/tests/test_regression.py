@@ -25,6 +25,7 @@ def test_openapi_matches_the_committed_snapshot(settings):
         SNAPSHOT.write_text(
             json.dumps(schema, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
     assert json.loads(SNAPSHOT.read_text(encoding="utf-8")) == schema
 
@@ -33,7 +34,7 @@ def test_openapi_documents_every_error_code(settings):
     schema = current_openapi(settings)
     codes = schema["components"]["schemas"]["ErrorDetail"]["properties"]["code"]["enum"]
     assert set(codes) == {
-        "INVALID_QUERY", "EVENT_NOT_FOUND", "DEPENDENCY_UNAVAILABLE", "CAPACITY_EXCEEDED"
+        "INVALID_QUERY", "EVENT_NOT_FOUND", "HISTORY_NOT_FOUND", "DEPENDENCY_UNAVAILABLE", "CAPACITY_EXCEEDED"
     }
     for path, item in schema["paths"].items():
         if path.startswith("/api/v1/"):
@@ -61,6 +62,9 @@ def test_cql_columns_match_the_store_models():
     expected = {
         "wiki_activity_by_window": serving.ACTIVITY_FIELDS,
         "page_trends_by_window": serving.TREND_FIELDS,
+        "page_trends_by_duration": serving.TREND_V2_FIELDS,
+        "trend_windows_by_duration": ("wiki", "duration_minutes", "window_start", "updated_at"),
+        "page_activity_by_minute": (*serving.PAGE_ACTIVITY_FIELDS, "event_day"),
         "suspicious_edits_by_bucket": serving.SUSPICIOUS_FIELDS,
         "events_by_id": serving.EVENT_FIELDS,
         "trend_windows_by_wiki": ("wiki", "window_start", "updated_at"),

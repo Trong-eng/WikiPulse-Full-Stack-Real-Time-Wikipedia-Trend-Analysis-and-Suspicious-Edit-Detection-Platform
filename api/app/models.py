@@ -4,7 +4,13 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
-from wikipulse_core.serving import ActivityRow, EventDetailRow, SuspiciousEditRow
+from wikipulse_core.serving import (
+    ActivityRow,
+    EventDetailRow,
+    PageActivityRow,
+    SuspiciousEditRow,
+    TrendV2Row,
+)
 
 DISCLAIMER = "Điểm dùng để ưu tiên xem xét, không kết luận phá hoại."
 
@@ -36,6 +42,28 @@ class TrendEnvelope(BaseModel):
     data: list[TrendItem]
     window_start: datetime | None
     window_end: datetime | None
+    generated_at: datetime
+    source: Literal["cassandra"] = "cassandra"
+    pipeline_mode: Literal["REPLAY", "LIVE"]
+    provisional: Literal[True] = True
+
+
+class TrendV2Envelope(BaseModel):
+    data: list[TrendV2Row]
+    window_start: datetime | None
+    window_end: datetime | None
+    duration_minutes: Literal[5, 15, 30, 60]
+    namespace: int | None
+    generated_at: datetime
+    source: Literal["cassandra"] = "cassandra"
+    pipeline_mode: Literal["REPLAY", "LIVE"]
+    provisional: Literal[True] = True
+
+
+class PageActivityEnvelope(BaseModel):
+    data: list[PageActivityRow]
+    start: datetime
+    end: datetime
     generated_at: datetime
     source: Literal["cassandra"] = "cassandra"
     pipeline_mode: Literal["REPLAY", "LIVE"]
@@ -77,10 +105,10 @@ class ErrorDetail(BaseModel):
     """Every error: `{"detail": {"code", "message", ...}}`; extra fields depend on the code."""
 
     code: Literal[
-        "INVALID_QUERY", "EVENT_NOT_FOUND", "DEPENDENCY_UNAVAILABLE", "CAPACITY_EXCEEDED"
+        "INVALID_QUERY", "EVENT_NOT_FOUND", "HISTORY_NOT_FOUND", "DEPENDENCY_UNAVAILABLE", "CAPACITY_EXCEEDED"
     ]
     message: str
-    source: Literal["cassandra"] | None = None
+    source: Literal["cassandra", "revision_batch", "recovery_registry"] | None = None
     fields: list[FieldError] | None = None
 
 

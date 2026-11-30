@@ -124,6 +124,25 @@ def test_suspicious_edits_envelope_has_disclaimer_and_no_user_hash(
         assert empty["data"] == []
 
 
+def test_suspicious_filters_apply_before_ranking_and_limit(settings, cassandra_boundary, suspicious_row):
+    store_for(settings).upsert_suspicious_edits([
+        {**suspicious_row, "event_id": "bot", "is_bot": True, "risk_score": 80},
+        {**suspicious_row, "event_id": "deletion", "risk_score": 70},
+        {**suspicious_row, "event_id": "revert", "risk_score": 50,
+         "risk_reasons": ["REVERT_PATTERN"]},
+    ])
+    with client_for(settings) as client:
+        base = client.get("/api/v1/suspicious-edits", params={"limit": 1})
+        no_bots = client.get("/api/v1/suspicious-edits", params={"limit": 1, "include_bots": "false"})
+        reason = client.get("/api/v1/suspicious-edits", params={
+            "limit": 1, "include_bots": "false", "risk_reason": "REVERT_PATTERN"})
+        invalid = client.get("/api/v1/suspicious-edits", params={"risk_reason": "INVALID"})
+    assert [row["event_id"] for row in base.json()["data"]] == ["bot"]
+    assert [row["event_id"] for row in no_bots.json()["data"]] == ["deletion"]
+    assert [row["event_id"] for row in reason.json()["data"]] == ["revert"]
+    assert invalid.status_code == 422
+
+
 def test_event_detail_and_unknown_event(settings, cassandra_boundary, event_row):
     store_for(settings).upsert_events([event_row])
     with client_for(settings) as client:

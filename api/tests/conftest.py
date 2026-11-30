@@ -114,6 +114,9 @@ class FakeResult(list):
 SERVING_TABLES = {
     "page_trends_by_window": (("wiki", "window_start"), ("page_key",), False),
     "trend_windows_by_wiki": (("wiki",), ("window_start",), True),
+    "page_trends_by_duration": (("wiki", "duration_minutes", "window_start"), ("page_key",), False),
+    "trend_windows_by_duration": (("wiki", "duration_minutes"), ("window_start",), True),
+    "page_activity_by_minute": (("wiki", "page_key", "event_day"), ("window_start",), False),
     "suspicious_edits_by_bucket": (("wiki", "bucket_start"), ("event_id",), False),
     "suspicious_buckets_by_wiki": (("wiki",), ("bucket_start",), True),
     "events_by_id": (("event_id",), (), False),
@@ -200,6 +203,11 @@ class FakeSession:
         assert "where wiki = ?" in normalized
         wiki = parameters[0]
         selected = [row for row in self.boundary.rows.values() if row["wiki"] == wiki]
+        if "window_start >= ?" in normalized and "window_start < ?" in normalized:
+            selected = [
+                row for row in selected
+                if utc_value(parameters[1]) <= utc_value(row["window_start"]) < utc_value(parameters[2])
+            ]
         if "window_start = ?" in normalized:
             selected = [
                 row
@@ -269,4 +277,7 @@ def cassandra_boundary(monkeypatch):
 
     boundary = CassandraBoundary()
     monkeypatch.setattr(serving, "Cluster", boundary.cluster)
+    monkeypatch.setattr(serving, "_execute_concurrent", lambda session, statement, parameters: [
+        session.execute(statement, values) for values in parameters
+    ])
     return boundary
