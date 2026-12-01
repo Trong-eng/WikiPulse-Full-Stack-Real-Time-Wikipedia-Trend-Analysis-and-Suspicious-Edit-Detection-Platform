@@ -139,3 +139,23 @@ def test_invalid_revision_ids_are_missing_not_zero_or_accepted():
     page = RecentChangesPageClient(Session(Response({'query': {'recentchanges': events}})),
                                    clock=lambda: NOW).fetch('enwiki', START, END, None)
     assert page['missing'] == 4 and page['observations'] == []
+
+
+def test_page_with_ids_preserves_page_id_and_unknown_without_changing_legacy_shape():
+    events = [
+        {'type': 'edit', 'revid': 5, 'pageid': 42, 'timestamp': '2026-11-27T00:01:00Z'},
+        {'type': 'new', 'revid': 6, 'timestamp': '2026-11-27T00:02:00Z'},
+    ]
+    session = Session(Response({'query': {'recentchanges': events}}))
+    client = RecentChangesPageClient(session, clock=lambda: NOW)
+    page = client.fetch_with_page_ids('enwiki', START, END, None)
+    assert [row[3] for row in page['observations']] == [42, None]
+    assert all(len(row) == 3 for row in client.fetch('enwiki', START, END, None)['observations'])
+
+
+@pytest.mark.parametrize('page_id', [False, 0, -1, 2**63, '42'])
+def test_page_with_ids_rejects_invalid_page_ids(page_id):
+    event = {'type': 'edit', 'revid': 5, 'pageid': page_id, 'timestamp': '2026-11-27T00:01:00Z'}
+    client = RecentChangesPageClient(Session(Response({'query': {'recentchanges': [event]}})), clock=lambda: NOW)
+    with pytest.raises(SourcePageError):
+        client.fetch_with_page_ids('enwiki', START, END, None)

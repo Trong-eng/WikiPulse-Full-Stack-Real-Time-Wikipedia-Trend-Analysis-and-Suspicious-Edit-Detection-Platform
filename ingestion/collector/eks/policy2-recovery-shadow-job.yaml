@@ -1,0 +1,69 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wikipulse-policy2-recovery-shadow
+  namespace: wikipulse
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: wikipulse-policy2-recovery-shadow
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: state
+          persistentVolumeClaim: {claimName: wikipulse-policy2-recovery-shadow}
+        - name: scratch
+          emptyDir: {sizeLimit: 32Mi}
+      initContainers:
+        - name: postgres
+          image: postgres:16-alpine
+          restartPolicy: Always
+          args: ["-c", "listen_addresses=127.0.0.1"]
+          env:
+            - {name: POSTGRES_DB, value: wikipulse_shadow_test}
+            - {name: POSTGRES_HOST_AUTH_METHOD, value: trust}
+            - {name: PGDATA, value: /shadow/pgdata}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - {name: state, mountPath: /shadow}
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "wikipulse_shadow_test"]
+            periodSeconds: 2
+            failureThreshold: 45
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+      containers:
+        - name: shadow
+          image: SHADOW_IMAGE_DIGEST
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "ingestion.collector.app.history_pg_shadow_recovery"]
+          env:
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: SHADOW_PHASE, value: "SHADOW_PHASE_VALUE"}
+            - {name: HISTORY_PG_DSN, value: "postgresql://postgres@127.0.0.1:5432/wikipulse_shadow_test"}
+            - {name: SHADOW_KAFKA_BOOTSTRAP, value: "kafka:9092"}
+            - {name: SHADOW_CLUSTER_ID, value: "SHADOW_CLUSTER_ID_VALUE"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 60m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 512Mi}
+          volumeMounts:
+            - {name: state, mountPath: /shadow}
+            - {name: scratch, mountPath: /tmp}

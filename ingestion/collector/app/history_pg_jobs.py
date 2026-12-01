@@ -38,6 +38,13 @@ class Coordinator:
             raise ValueError("coordinator requires an autocommit connection")
         self.db = db
 
+    def _require_legacy_schema(self):
+        identity = self.db.execute(
+            'SELECT application,schema_version FROM continuity_schema_meta WHERE singleton=true'
+        ).fetchone()
+        if identity != ('wikipulse-continuity', 2):
+            raise ValueError('legacy coordinator requires schema version 2')
+
     def initialize(self):
         """Create the v2 schema in the caller-selected isolated namespace."""
         with self.db.transaction():
@@ -114,6 +121,7 @@ class Coordinator:
                 or any(not math.isfinite(value) for value in ends)):
             raise ValueError("invalid batch")
         with self.db.transaction():
+            self._require_legacy_schema()
             row = self.db.execute("SELECT scope_start,tx,coverage_epoch FROM state WHERE wiki=%s FOR UPDATE",
                                   (wiki,)).fetchone()
             if row is None:
@@ -142,6 +150,7 @@ class Coordinator:
         if not owner or type(lease_seconds) is not int or lease_seconds < 1:
             raise ValueError("invalid lease")
         with self.db.transaction():
+            self._require_legacy_schema()
             row = self.db.execute("""SELECT j.id FROM backfill_jobs j
                 JOIN state s ON s.wiki=j.wiki AND s.coverage_epoch=j.coverage_epoch
                 JOIN reconciliation_fences f ON f.wiki=j.wiki AND f.batch_id=j.batch_id
@@ -165,6 +174,7 @@ class Coordinator:
             raise ValueError("invalid page completion")
         conflict = False
         with self.db.transaction():
+            self._require_legacy_schema()
             identity = self.db.execute("SELECT wiki FROM backfill_jobs WHERE id=%s", (job,)).fetchone()
             if not identity:
                 raise StaleLease("stale or expired job lease")
@@ -220,6 +230,7 @@ class Coordinator:
         if type(tx) not in (int, float) or not math.isfinite(tx):
             raise ValueError("invalid frontier")
         with self.db.transaction():
+            self._require_legacy_schema()
             row = self.db.execute("SELECT scope_start,tx FROM state WHERE wiki=%s FOR UPDATE", (wiki,)).fetchone()
             if not row or not row[0] <= tx < row[1]:
                 raise ValueError("invalid rewind")

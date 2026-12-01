@@ -12,6 +12,129 @@ from ingestion.collector.app.collector import Collector, run_collector
 from ingestion.collector.app.history_live_observations import LiveObservations
 
 
+def test_ack_transition_rejects_mutating_or_replaying_previous_marker():
+    from datetime import datetime, timezone
+
+    from ingestion.collector.app.history_live_observations import validate_ack_transition
+
+    stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    previous = {'ack_id': 7, 'marker': 'a' * 32, 'connected_at': stamp, 'marker_at': stamp,
+                'recorded_at': stamp, 'vector': {'0': 10}, 'closed': False}
+    same = dict(previous)
+    validate_ack_transition(previous, same)
+    for replacement in ({'vector': {'0': 11}}, {'marker': 'b' * 32}, {'ack_id': 6},
+                        {'ack_id': 8}, {'recorded_at': stamp.replace(second=1)},
+                        {'connected_at': stamp.replace(second=1)}, {'closed': True}):
+        current = dict(same, **replacement)
+        old = dict(previous, closed=True) if replacement == {'closed': True} else previous
+        with pytest.raises(ValueError, match='regression'):
+            validate_ack_transition(old, current)
+    later = dict(same, ack_id=8, marker='b' * 32, vector={'0': 11})
+    validate_ack_transition(previous, later)
+    with pytest.raises(ValueError, match='regression'):
+        validate_ack_transition(previous, dict(later, vector={'0': 9}))
+
+
+def test_collector_epoch_change_requires_new_connection_observation():
+    from ingestion.collector.app.history_live_observations import validate_observation_transition
+
+    previous = {'observation_id': 5, 'epoch': 'a' * 32}
+    with pytest.raises(ValueError, match='regression'):
+        validate_observation_transition(previous, {'observation_id': 4, 'epoch': 'a' * 32})
+    with pytest.raises(ValueError, match='epoch'):
+        validate_observation_transition(previous, {'observation_id': 5, 'epoch': 'b' * 32})
+    validate_observation_transition(previous, {'observation_id': 5, 'epoch': None})
+    validate_observation_transition(previous, {'observation_id': 6, 'epoch': 'b' * 32})
+
+
+def test_current_ack_snapshot_contains_marker_and_clears_on_disconnect(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    from ingestion.collector.app.history_live_observations import read_current_ack_snapshot
+
+    identity = dict(source='https://example.invalid/sse', broker='synthetic:9092',
+                    topic='synthetic', run_id='test-run')
+    path = tmp_path / 'ack.sqlite'
+    with LiveObservations(path, **identity, ack_telemetry=True) as log:
+        epoch = log.begin_epoch()
+        log.observe('sse_connected')
+        log.record_ack_prefix(epoch, 'a' * 32, datetime.now(timezone.utc).isoformat(), None,
+                              SimpleNamespace(topic='synthetic', partition=0, offset=9))
+        snapshot = read_current_ack_snapshot(path, **identity)
+        assert (snapshot['status'], snapshot['epoch'], snapshot['marker'], snapshot['vector']) == (
+            'observed', epoch, 'a' * 32, {'0': 10})
+        assert snapshot['ack_id'] > 0
+        with pytest.raises(CheckpointError):
+            read_current_ack_snapshot(path, **{**identity, 'run_id': 'other'})
+        with log.db:
+            log.db.execute("UPDATE ack_prefix SET vector='{\"0\":10,\"0\":11}'")
+        with pytest.raises(CheckpointError):
+            read_current_ack_snapshot(path, **identity)
+        log.close_epoch(epoch)
+        log.observe('sse_eof')
+        disconnected = read_current_ack_snapshot(path, **identity)
+        assert disconnected['status'] == 'unknown'
+        assert disconnected['open_gap']['cause'] == 'sse_eof'
+        log.begin_epoch()
+        log.observe('sse_connected')
+        # Windows can report the same wall-clock instant for the two calls.
+        # Set a deterministic later instant without weakening the reader's
+        # fail-closed handling of ambiguous, equal timestamps.
+        eof = log.db.execute("SELECT observed_at FROM observations WHERE kind='sse_eof' ORDER BY id DESC LIMIT 1").fetchone()[0]
+        with log.db:
+            log.db.execute("UPDATE observations SET observed_at=? WHERE id=(SELECT max(id) FROM observations)",
+                           ((datetime.fromisoformat(eof) + timedelta(microseconds=1)).isoformat(),))
+        reconnected = read_current_ack_snapshot(path, **identity)
+        assert reconnected['open_gap'] is None
+        assert len(reconnected['gaps']) == 1 and reconnected['gaps'][0]['cause'] == 'sse_eof'
+
+
+def test_current_ack_snapshot_rejects_equal_disconnect_and_reconnect_times(tmp_path):
+    from ingestion.collector.app.history_live_observations import read_current_ack_snapshot
+
+    identity = dict(source='https://example.invalid/sse', broker='synthetic:9092',
+                    topic='synthetic', run_id='test-run')
+    path = tmp_path / 'equal.sqlite'
+    with LiveObservations(path, **identity, ack_telemetry=True) as log:
+        with log.db:
+            log.db.execute('DELETE FROM observations')
+            log.db.executemany('INSERT INTO observations(kind,observed_at) VALUES(?,?)', [
+                ('sse_connected', '2026-11-30T08:00:00+00:00'),
+                ('sse_eof', '2026-11-30T08:01:00+00:00'),
+                ('sse_connected', '2026-11-30T08:01:00+00:00'),
+            ])
+        with pytest.raises(CheckpointError):
+            read_current_ack_snapshot(path, **identity)
+
+
+def test_current_ack_snapshot_does_not_reuse_previous_epoch_after_restart(tmp_path):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from ingestion.collector.app.history_live_observations import read_current_ack_snapshot
+
+    identity = dict(source='https://example.invalid/sse', broker='synthetic:9092',
+                    topic='synthetic', run_id='test-run')
+    path = tmp_path / 'restart.sqlite'
+    with LiveObservations(path, **identity, ack_telemetry=True) as log:
+        epoch = log.begin_epoch()
+        log.observe('sse_connected')
+        log.record_ack_prefix(epoch, 'a' * 32, datetime.now(timezone.utc).isoformat(), None,
+                              SimpleNamespace(topic='synthetic', partition=0, offset=9))
+        assert read_current_ack_snapshot(path, **identity)['status'] == 'observed'
+    with LiveObservations(path, **identity, ack_telemetry=True) as log:
+        assert read_current_ack_snapshot(path, **identity)['status'] == 'unknown'
+        new_epoch = log.begin_epoch()
+        log.observe('sse_connected')
+        assert new_epoch != epoch
+        assert read_current_ack_snapshot(path, **identity)['status'] == 'unknown'
+        log.record_ack_prefix(new_epoch, 'b' * 32, datetime.now(timezone.utc).isoformat(), None,
+                              SimpleNamespace(topic='synthetic', partition=0, offset=10))
+        snapshot = read_current_ack_snapshot(path, **identity)
+        assert snapshot['epoch'] == new_epoch and snapshot['vector'] == {'0': 11}
+
+
 def test_ack_prefix_telemetry_atomic_and_epoch_fenced(tmp_path):
     from types import SimpleNamespace
 

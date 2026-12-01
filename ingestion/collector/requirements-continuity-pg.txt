@@ -1,1 +1,2 @@
 psycopg[binary]==3.2.13
+confluent-kafka==2.16.1

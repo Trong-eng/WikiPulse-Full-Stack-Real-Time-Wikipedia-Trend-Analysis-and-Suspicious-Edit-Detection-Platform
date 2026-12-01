@@ -51,6 +51,13 @@ class RecentChangesPageClient:
         self.session, self.clock, self.settle_seconds = session, clock, settle_seconds
 
     def fetch(self, wiki, start, end, cursor):
+        return self._fetch(wiki, start, end, cursor, include_page_ids=False)
+
+    def fetch_with_page_ids(self, wiki, start, end, cursor):
+        """Read page IDs for the isolated policy-2 adapter, not the legacy dispatcher."""
+        return self._fetch(wiki, start, end, cursor, include_page_ids=True)
+
+    def _fetch(self, wiki, start, end, cursor, *, include_page_ids):
         try:
             now, start, end = _utc(self.clock()), _utc(start), _utc(end)
             if (wiki not in {'enwiki', 'viwiki'} or start >= end
@@ -106,7 +113,13 @@ class RecentChangesPageClient:
                 if type(revision) is not int or not 0 < revision < 2**63:
                     missing += 1
                 else:
-                    rows.append((revision, stamp.timestamp(), kind))
+                    if include_page_ids:
+                        page_id = event.get('pageid')
+                        if page_id is not None and (type(page_id) is not int or not 0 < page_id < 2**63):
+                            raise ValueError('invalid page id')
+                        rows.append((revision, stamp.timestamp(), kind, page_id))
+                    else:
+                        rows.append((revision, stamp.timestamp(), kind))
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             raise SourcePageError('invalid source page') from None
         return {'cursor': json.dumps(continuation, sort_keys=True, separators=(',', ':')) if continuation else None,

@@ -112,6 +112,12 @@ def _copy_one(source, output, info, *, release_cache=False):
     _check_path(source)
     if _identity(source.lstat()) != _identity(before):
         raise ValueError("source identity changed after copy")
+    # A buffered reader may have already read bytes that are then rewritten on
+    # disk; on Windows an immediate rewrite can also leave timestamps unchanged.
+    # Re-hash the source through a fresh handle before accepting the copy.
+    _verified_file(source, info, release_cache=release_cache)
+    if _identity(source.lstat()) != _identity(before):
+        raise ValueError("source identity changed during verification")
     _verified_file(output, info, release_cache=release_cache)
 
 

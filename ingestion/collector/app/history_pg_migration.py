@@ -25,6 +25,15 @@ TABLES = {
     "offsets": ("topic,partition,next_offset", 'topic COLLATE "C",partition'),
 }
 
+LEGACY_EVIDENCE = {
+    'policy2_blocks': ('wiki', 'reason'),
+    'policy2_operator_gap': ('wiki', 'start_us', 'end_us', 'authorized_us'),
+    'policy2_retired_fences': ('wiki', 'frontier', 'old_start', 'old_end', 'adopted_end', 'manifest'),
+    'policy2_pageid_conflicts': ('wiki', 'revision_id', 'old_page', 'new_page', 'receipt'),
+    'policy2_pageid_audit': ('wiki', 'revision_id', 'page_id', 'receipt'),
+    'policy2_observed_sse_sync': ('wiki', 'observed_at'),
+}
+
 
 def _add(digest, row):
     values = []
@@ -40,7 +49,19 @@ def _add(digest, row):
     digest.update(json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
 
 
-def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None):
+def _encoded_row(row):
+    values = []
+    for value in row:
+        if isinstance(value, float) and math.isfinite(value):
+            values.append(['float64', value.hex()])
+        elif value is None or type(value) in (str, int):
+            values.append([type(value).__name__, value])
+        else:
+            raise ValueError('unsupported legacy evidence value')
+    return json.dumps(values, ensure_ascii=False, separators=(',', ':'))
+
+
+def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None, policy2=False):
     """Import one backup atomically, verifying counts and hashes before commit.
 
     Offsets remain tagged with their original cluster; they are not AWS offsets.
@@ -48,7 +69,7 @@ def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None):
     """
     path = Path(path).resolve()
     if (wiki not in {"enwiki", "viwiki"} or not isinstance(source_cluster, str)
-            or not source_cluster.strip() or not db.autocommit or not path.is_file()):
+            or not source_cluster.strip() or type(policy2) is not bool or not db.autocommit or not path.is_file()):
         raise ValueError("invalid migration parameters")
     with tempfile.TemporaryDirectory(prefix="wikipulse-migrate-", dir=backup_dir) as directory:
         backup_path = Path(directory) / "snapshot.sqlite"
@@ -67,23 +88,32 @@ def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None):
             scope, tx = states[0][1:3]
             result = {}
             with db.transaction():
+                if policy2:
+                    from ingestion.collector.app.history_pg_monotonic import MonotonicCoordinator
+
+                    db.execute('LOCK TABLE state IN SHARE ROW EXCLUSIVE MODE')
+                    MonotonicCoordinator(db).initialize()
                 if db.execute("SELECT application,schema_version FROM continuity_schema_meta").fetchall() != [
-                        ("wikipulse-continuity", 2)]:
+                        ("wikipulse-continuity", 3 if policy2 else 2)]:
                     raise ValueError("invalid destination schema identity")
                 db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", ("wikipulse-migration:" + wiki,))
                 for table in TABLES:
                     if db.execute(f"SELECT 1 FROM {table} WHERE wiki=%s LIMIT 1", (wiki,)).fetchone():
                         raise ValueError("destination wiki is not empty")
+                if policy2 and db.execute("SELECT 1 FROM offsets_quarantine WHERE wiki=%s LIMIT 1", (wiki,)).fetchone():
+                    raise ValueError("destination wiki has quarantined offsets")
                 for table, (columns, order) in TABLES.items():
                     sqlite_order = order.replace('COLLATE "C"', 'COLLATE BINARY')
                     if table == "offsets":
                         source_rows = backup.execute(f"SELECT {columns} FROM offsets ORDER BY {sqlite_order}")
-                        target_columns = "wiki,cluster_id,topic,partition,next_offset"
+                        target_columns = ("wiki,source_cluster,topic,partition,next_offset" if policy2
+                                          else "wiki,cluster_id,topic,partition,next_offset")
                     else:
                         source_rows = backup.execute(f"SELECT {columns} FROM {table} ORDER BY {sqlite_order}")
                         target_columns = columns
                     digest, count = hashlib.sha256(), 0
-                    with db.cursor().copy(f"COPY {table} ({target_columns}) FROM STDIN") as copy:
+                    target_table = 'offsets_quarantine' if policy2 and table == 'offsets' else table
+                    with db.cursor().copy(f"COPY {target_table} ({target_columns}) FROM STDIN") as copy:
                         for row in source_rows:
                             if table != "offsets" and row[0] != wiki:
                                 raise ValueError("source contains another wiki")
@@ -93,7 +123,7 @@ def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None):
                     actual, seen = hashlib.sha256(), 0
                     selected = columns if table != "offsets" else "topic,partition,next_offset"
                     with db.cursor(name=f"migration_verify_{table}") as cursor:
-                        cursor.execute(f"SELECT {selected} FROM {table} WHERE wiki=%s ORDER BY {order}", (wiki,))
+                        cursor.execute(f"SELECT {selected} FROM {target_table} WHERE wiki=%s ORDER BY {order}", (wiki,))
                         for row in cursor:
                             _add(actual, row)
                             seen += 1
@@ -103,4 +133,74 @@ def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None):
                 if result["reconciliation_fences"]["count"] == 0:
                     db.execute("INSERT INTO reconciliation_fences(wiki,frontier,query_start,query_end) VALUES(%s,%s,%s,%s)", (wiki, tx, scope, tx))
                     db.execute("UPDATE state SET generation=generation+1 WHERE wiki=%s", (wiki,))
+                if policy2:
+                    gap_table = backup.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                               "AND name='policy2_observed_sse_gaps'").fetchone()
+                    digest, count = hashlib.sha256(), 0
+                    if gap_table:
+                        for gap_wiki, start, end, cause in backup.execute(
+                                'SELECT wiki,start,end,cause FROM policy2_observed_sse_gaps ORDER BY wiki,start'):
+                            if gap_wiki != wiki:
+                                raise ValueError('source contains another wiki gap')
+                            if end is None:
+                                continue
+                            _add(digest, (gap_wiki, start, end, cause))
+                            MonotonicCoordinator(db).record_observed_gap(wiki, start, end, cause=cause)
+                            count += 1
+                    actual, seen = hashlib.sha256(), 0
+                    with db.cursor(name='migration_verify_policy2_gaps') as cursor:
+                        cursor.execute('SELECT wiki,start_time,end_time,cause FROM policy2_observed_gaps '
+                                       'WHERE wiki=%s ORDER BY wiki,start_time', (wiki,))
+                        for row in cursor:
+                            _add(actual, row)
+                            seen += 1
+                    if count != seen or digest.digest() != actual.digest():
+                        raise ValueError('gap migration verification failed')
+                    result['policy2_observed_gaps'] = {'count': count, 'sha256': digest.hexdigest()}
+                    digest, count = hashlib.sha256(), 0
+                    existing = {row[0] for row in backup.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                                                                 "AND name LIKE 'policy2\\_%' ESCAPE '\\'")}
+                    if 'policy2_open_sse_gap' in existing:
+                        raise ValueError('unsupported migration evidence table: policy2_open_sse_gap')
+                    if gap_table:
+                        existing.add('policy2_open_sse_gap')
+                    with db.cursor().copy('COPY policy2_legacy_evidence FROM STDIN') as copy:
+                        for table in sorted(existing - {'policy2_observed_sse_gaps'}):
+                            if table == 'policy2_open_sse_gap':
+                                for ordinal, row in enumerate(backup.execute(
+                                        'SELECT wiki,start,end,cause FROM policy2_observed_sse_gaps '
+                                        'WHERE end IS NULL ORDER BY wiki,start')):
+                                    if (row[0] != wiki or type(row[1]) not in (int, float)
+                                            or not math.isfinite(row[1])
+                                            or row[3] not in {'sse_eof', 'sse_transport_error', 'collector_stopped'}):
+                                        raise ValueError('invalid open collector gap')
+                                    data = _encoded_row(row)
+                                    copy.write_row((wiki, table, ordinal, data))
+                                    _add(digest, (table, ordinal, data))
+                                    count += 1
+                                continue
+                            columns = LEGACY_EVIDENCE.get(table)
+                            if columns is None:
+                                raise ValueError(f'unsupported migration evidence table: {table}')
+                            info = backup.execute(f'PRAGMA table_info({table})').fetchall()
+                            if tuple(column[1] for column in info) != columns:
+                                raise ValueError(f'invalid migration evidence schema: {table}')
+                            selection = ','.join('"' + col + '"' for col in columns)
+                            for ordinal, row in enumerate(backup.execute(f'SELECT {selection} FROM {table} ORDER BY {selection}')):
+                                if row[0] != wiki:
+                                    raise ValueError('source contains another wiki evidence')
+                                data = _encoded_row(row)
+                                copy.write_row((wiki, table, ordinal, data))
+                                _add(digest, (table, ordinal, data))
+                                count += 1
+                    actual, seen = hashlib.sha256(), 0
+                    with db.cursor(name='migration_verify_policy2_evidence') as cursor:
+                        cursor.execute('SELECT source_table,ordinal,row_data FROM policy2_legacy_evidence '
+                                       'WHERE wiki=%s ORDER BY source_table COLLATE "C",ordinal', (wiki,))
+                        for row in cursor:
+                            _add(actual, row)
+                            seen += 1
+                    if count != seen or digest.digest() != actual.digest():
+                        raise ValueError('legacy evidence migration verification failed')
+                    result['policy2_legacy_evidence'] = {'count': count, 'sha256': digest.hexdigest()}
             return result

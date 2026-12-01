@@ -39,10 +39,7 @@ class Dispatcher:
 
     def initialize(self):
         with self.db.transaction():
-            identity = self.db.execute("SELECT application,schema_version FROM continuity_schema_meta "
-                                       "WHERE singleton=true").fetchone()
-            if identity != ("wikipulse-continuity", 2):
-                raise ValueError("unsupported continuity schema")
+            self._validate_schema()
             self.db.execute("""CREATE TABLE IF NOT EXISTS egress_dispatcher (
                 singleton BOOLEAN PRIMARY KEY CHECK(singleton), secret_hash TEXT NOT NULL,
                 status TEXT NOT NULL, request_id TEXT, wiki TEXT, job_id BIGINT,
@@ -59,17 +56,47 @@ class Dispatcher:
             # An older prototype without provenance cannot be silently upgraded.
             self.db.execute("SELECT source_kind FROM egress_page_receipts LIMIT 0")
 
+    def _validate_schema(self):
+        identity = self.db.execute("SELECT application,schema_version FROM continuity_schema_meta "
+                                   "WHERE singleton=true").fetchone()
+        if identity != ("wikipulse-continuity", 2):
+            raise ValueError("unsupported continuity schema")
+
+    def _fetch_source(self, client, wiki, start, end, cursor):
+        return client.fetch(wiki, start, end, cursor)
+
+    def _save_source_page(self, job, token, owner, request_id, page):
+        Coordinator(self.db).save_page(job, token, owner, _request_id=request_id,
+                                       _dispatcher_secret=self._secret, **page)
+
+    def _batch_start(self, wiki, state, fence):
+        return state[0]
+
     def register(self):
         if self._secret is not None:
             raise EgressBlocked("dispatcher already registered")
         secret = secrets.token_bytes(32)
         with self.db.transaction():
             row = self.db.execute("""INSERT INTO egress_dispatcher(singleton,secret_hash,status)
-                VALUES(true,%s,'idle') ON CONFLICT DO NOTHING RETURNING singleton""",
+                VALUES(true,%s,'idle') ON CONFLICT(singleton) DO UPDATE
+                SET secret_hash=excluded.secret_hash,status='idle'
+                WHERE egress_dispatcher.status='released'
+                  AND NOT EXISTS(SELECT 1 FROM egress_batches WHERE status='open')
+                RETURNING singleton""",
                                   (hashlib.sha256(secret).hexdigest(),)).fetchone()
             if not row:
                 raise EgressBlocked("dispatcher already exists; manual physical fencing required")
         self._secret = secret
+
+    def release(self):
+        """Release an idle dispatcher only after every batch is closed."""
+        with self.db.transaction():
+            gate = self._dispatcher()
+            if gate[1] != 'idle' or self.db.execute(
+                    "SELECT 1 FROM egress_batches WHERE status='open' LIMIT 1").fetchone():
+                raise EgressBlocked('dispatcher has an open batch or request')
+            self.db.execute("UPDATE egress_dispatcher SET status='released' WHERE singleton=true")
+        self._secret = None
 
     def _dispatcher(self):
         if self._secret is None:
@@ -140,8 +167,8 @@ class Dispatcher:
             raise ValueError('an explicit RecentChangesPageClient is required')
         request_id, cursor, wiki, start, end = self._begin(job, token, owner, include_bounds=True)
         try:
-            page = client.fetch(wiki, datetime.fromtimestamp(start, timezone.utc),
-                                datetime.fromtimestamp(end, timezone.utc), cursor)
+            page = self._fetch_source(client, wiki, datetime.fromtimestamp(start, timezone.utc),
+                                      datetime.fromtimestamp(end, timezone.utc), cursor)
         except SourcePageError as error:
             if error.not_sent:
                 self._settle_retry(job, token, owner, request_id, 0, blocked=True)
@@ -185,8 +212,7 @@ class Dispatcher:
                     # automatic retry or later fetch can proceed without recovery.
                     raise EgressBlocked("source cursor cycle")
                 try:
-                    Coordinator(self.db).save_page(job, token, owner, _request_id=request_id,
-                                                   _dispatcher_secret=self._secret, **page)
+                    self._save_source_page(job, token, owner, request_id, page)
                 except (SourceConflict, SourceIncomplete):
                     blocked = True
                 gate = self._dispatcher()
@@ -215,14 +241,14 @@ class Dispatcher:
             if not state:
                 raise EgressBlocked("unknown wiki")
             gate = self._dispatcher()
-            fence = self.db.execute("SELECT frontier,query_end,batch_id FROM reconciliation_fences WHERE wiki=%s", (wiki,)).fetchone()
+            fence = self.db.execute("SELECT frontier,query_end,batch_id,query_start FROM reconciliation_fences WHERE wiki=%s", (wiki,)).fetchone()
             batch = self.db.execute("SELECT status FROM egress_batches WHERE wiki=%s AND coverage_epoch=%s AND batch_id=%s FOR UPDATE",
                                     (wiki, state[1], fence[2])).fetchone() if fence and fence[2] else None
             if gate[1] != "idle" or not batch or batch[0] != "open" or not fence or fence[0] != state[0]:
                 raise EgressBlocked("batch has active or unknown source work")
             jobs = self.db.execute("""SELECT id,start_time,end_time,status,cursor FROM backfill_jobs
                 WHERE wiki=%s AND coverage_epoch=%s AND batch_id=%s ORDER BY start_time,id""", (wiki, state[1], fence[2])).fetchall()
-            position = state[0]
+            position = self._batch_start(wiki, state, fence)
             kinds = set()
             for job_id, start, end, status, cursor in jobs:
                 if start != position or end <= start or status != "complete" or cursor is not None:
@@ -251,3 +277,44 @@ class Dispatcher:
             status = 'closed_fixture' if kinds == {'fixture'} else 'closed'
             self.db.execute("UPDATE egress_batches SET status=%s WHERE wiki=%s AND coverage_epoch=%s AND batch_id=%s",
                             (status, wiki, state[1], fence[2]))
+
+
+class Policy2Dispatcher(Dispatcher):
+    """Isolated policy-2 dispatcher; publication and process takeover remain disabled."""
+
+    def _validate_schema(self):
+        from ingestion.collector.app.history_pg_monotonic import MonotonicCoordinator
+        MonotonicCoordinator(self.db).initialize()
+
+    def _begin(self, job, token, owner, *, include_bounds=False):
+        with self.db.transaction():
+            self._validate_schema()
+            valid = self.db.execute('''SELECT 1 FROM backfill_jobs j
+                JOIN state s ON s.wiki=j.wiki AND s.coverage_epoch=j.coverage_epoch
+                JOIN reconciliation_fences f ON f.wiki=j.wiki AND f.batch_id=j.batch_id
+                WHERE j.id=%s AND f.frontier=s.tx AND f.query_start>=s.tx
+                  AND j.query_start=j.start_time AND j.start_time>=f.query_start
+                  AND j.end_time<=f.query_end AND j.start_time<j.end_time
+                  AND EXISTS (SELECT 1 FROM policy2_observed_gaps g WHERE g.wiki=j.wiki
+                              AND g.start_time<=j.start_time AND g.end_time>=j.end_time)
+                FOR UPDATE OF s,j,f''', (job,)).fetchone()
+            if not valid:
+                raise EgressBlocked('job is outside a recorded gap or current fence')
+            return super()._begin(job, token, owner, include_bounds=include_bounds)
+
+    def _fetch_source(self, client, wiki, start, end, cursor):
+        return client.fetch_with_page_ids(wiki, start, end, cursor)
+
+    def _batch_start(self, wiki, state, fence):
+        start = fence[3]
+        if start < state[0] or start >= fence[1] or not self.db.execute(
+                '''SELECT 1 FROM policy2_observed_gaps
+                   WHERE wiki=%s AND start_time<=%s AND end_time>=%s''',
+                (wiki, start, fence[1])).fetchone():
+            raise EgressBlocked('batch is outside a recorded gap')
+        return start
+
+    def _save_source_page(self, job, token, owner, request_id, page):
+        from ingestion.collector.app.history_pg_monotonic import MonotonicCoordinator
+        MonotonicCoordinator(self.db).save_page_with_ids(
+            job, token, owner, _request_id=request_id, _dispatcher_secret=self._secret, **page)

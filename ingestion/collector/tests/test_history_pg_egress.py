@@ -58,6 +58,28 @@ def test_page_commit_and_batch_close_preserve_fence(context):
         dispatcher.dispatch_page(job, lease.token, "worker", lambda cursor: {})
 
 
+def test_graceful_release_allows_restart_without_resetting_cooldown(context):
+    db, _, dispatcher, job, lease, _ = context
+    dispatcher.dispatch_page(job, lease.token, 'worker', lambda cursor: {
+        'cursor': None, 'complete': True, 'missing': 0, 'observations': [],
+    })
+    dispatcher.close_batch('enwiki', allow_fixture=True)
+    db.execute("UPDATE egress_dispatcher SET next_allowed=clock_timestamp()+interval '30 seconds'")
+    dispatcher.release()
+    replacement = Dispatcher(db, cooldown_seconds=1)
+    replacement.register()
+    assert db.execute('SELECT status,next_allowed>clock_timestamp() FROM egress_dispatcher').fetchone() == ('idle', True)
+    with pytest.raises(EgressBlocked):
+        dispatcher.open_batch('enwiki')
+
+
+def test_graceful_release_refuses_open_batch(context):
+    db, _, dispatcher, _, _, _ = context
+    with pytest.raises(EgressBlocked, match='open'):
+        dispatcher.release()
+    assert db.execute('SELECT status FROM egress_dispatcher').fetchone() == ('idle',)
+
+
 def test_next_fixture_batch_does_not_reuse_previous_batch_receipts(context):
     db, coordinator, dispatcher, job, lease, _ = context
     dispatcher.dispatch_page(job, lease.token, "worker", lambda cursor: {

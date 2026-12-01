@@ -313,6 +313,49 @@ phải kiểm semantic publication/index/snapshot và giữ fence trước khi p
 
 ### Coordinator PostgreSQL thử nghiệm
 
+Policy 2 có schema opt-in phiên bản 3 trong `history_pg_monotonic.py`: chỉ khởi
+tạo schema mới, từ chối schema legacy thay vì nâng cấp âm thầm. Guard hiện chặn
+mọi thay đổi T_x trực tiếp và xóa state. Committer thử nghiệm chỉ tiến T_x trong
+schema shadow; chưa nối worker LIVE hoặc cho phép tiến T_x trên canonical thật.
+`grant_readonly` chỉ cấp quyền gọi
+hàm đọc số revision quan sát cho một role chuyên dụng, không cấp quyền đọc bảng
+trực tiếp, offset cách ly hoặc quyền ghi. Hàm giữ khóa state trong transaction và
+từ chối khi có fence, conflict hoặc issue; không suy ra coverage. Khi restore phải
+giữ ACL và kiểm lại schema; không dùng `pg_restore --no-acl`. Operator quản lý
+role/credential và giới hạn quyền owner riêng. Reader này chưa nối vào API LIVE.
+`record_pre_frontier_issue` ghi riêng bằng chứng conflict hoặc gián đoạn trước
+T_x, vô hiệu lease/job cũ và ghi fence cùng transaction mà không lùi mốc. Nhãn
+nguồn do caller cung cấp không tự chứng minh bằng chứng; method này chưa nối vào
+collector thật và không gỡ fence. `observe_late_revision` thử nghiệm hợp nhất một
+revision trước T_x và lưu observation, correction và fence cùng transaction; một
+revision trùng không tăng lại số đếm, conflict giữ canonical cũ và bằng chứng.
+Source label do caller cung cấp không chứng thực Kafka/Wikimedia; chưa cấp quyền
+ghi hay nối method này với LIVE cho tới khi có provenance và checkpoint phù hợp.
+`record_observed_gap` và `prepare_observed_gap` chỉ thử ghi observation gián đoạn
+đã đóng và chia job trong phạm vi đó, không trước T_x; fence và job được ghi cùng
+transaction. Worker kiểm tra lại biên fence lúc nhận job và lưu trang. Observation
+do caller cung cấp chưa được xác thực, không phải quyền gọi RecentChanges hay bằng
+chứng cho phép tiến T_x. Chưa nối collector, dispatcher, API hoặc worker LIVE.
+Nếu gap giao phần scope trước T_x, hệ thống ghi issue và fence thay vì lùi mốc;
+reader từ chối gap cũ ngay cả khi issue bị thiếu. Chưa có cơ chế kết thúc issue an toàn.
+`import_collector_gaps` thử nghiệm đọc `read_observed_gaps` từ SQLite collector,
+ghim identity theo wiki và từ chối nếu gap đã nhập thay đổi hoặc biến mất; nếu có
+gap đang mở thì trả lỗi và chưa nhập snapshot đó. Identity không chứng thực file,
+liveness hoặc nguồn, nên adapter chưa nối runtime hay cấp phép tiến T_x.
+
+`migrate_sqlite(..., policy2=True)` chỉ dùng với schema 3 cô lập: dữ liệu import
+và fence trong một transaction, offset từ SQLite được lưu ở `offsets_quarantine`,
+không tạo checkpoint Kafka EKS. Nếu SQLite có bảng gap của collector, migration
+giữ các gap đã đóng và đối chiếu số dòng/hash; gap đang mở được lưu làm bằng chứng
+cách ly, không suy ra biên kết thúc và giữ fence. Gap trước T_x giữ issue/fence.
+Import không chứng minh writer nguồn đã dừng hay
+cho phép cutover. Migration lưu block, operator gap, retired fence, page ID
+conflict/audit và mốc đồng bộ gap vào `policy2_legacy_evidence`, xác minh số dòng/hash
+và giữ fence; các bản ghi này chưa được tự động thực thi hay giải quyết. Bảng policy 2
+không nhận diện được làm migration rollback; không xóa state để vượt kiểm tra.
+Schema 2 và API reader legacy vẫn dùng đường cũ; reader v1 từ
+chối schema 3. Chưa áp dụng migration vào dữ liệu EKS thật.
+
 `ingestion.collector.app.history_pg_jobs.Coordinator` mới chỉ tạo schema, hàng đợi job,
 fence, lease, checkpoint trang và dấu conflict trong PostgreSQL; chưa được nối với worker
 LIVE, fetch RecentChanges hay committer canonical, và **không tự tiến T_x**. Cài dependency
@@ -324,20 +367,142 @@ Dispatcher PostgreSQL mới là prototype callback thử nghiệm với marker v
 chưa có HTTP thực, network policy, phân quyền DB hay xác minh process cũ đã dừng. Không dùng
 batch `closed` làm bằng chứng cho phép tiến T_x; committer vẫn từ chối commit. Chưa có replan
 an toàn sau rewind hay recovery khi dispatcher mất giữa request.
-`history_pg_kafka.KafkaWriter` là prototype ghi một batch đã phân loại theo wiki/partition;
-revision, minute count, rewind/fence, invalidation và offset được commit cùng transaction.
-Conflict được ghi bền cùng fence và không tiến offset. Offset được gắn wiki và cluster nguồn,
-không dùng offset local cho Kafka AWS. Writer từ chối mọi batch nếu chưa có checkpoint
-cho đúng wiki/cluster/topic/partition; một checkpoint được seed thủ công hoặc trong test
-không tự chứng minh provenance, retention, handover hay cho phép cutover. Chưa có Kafka consumer hoặc phân quyền PG nối tới
-prototype; canonical chưa lưu loại edit/new nên chưa đối chiếu được loại giữa SSE và RC.
-Không dùng module này để vận hành hoặc cutover cho tới khi hoàn tất review và các phần thiếu.
+`history_pg_kafka.KafkaWriter` hiện từ chối mọi batch: chưa có bằng chứng xử lý đầy đủ
+record Kafka. Không dùng checkpoint local làm checkpoint Kafka AWS; kết nối consumer vào
+runtime, phân quyền PG và đối chiếu loại edit/new giữa SSE và RC còn cần hoàn thiện trước cutover.
+`Policy2KafkaStore` và `Policy2KafkaConsumer` là đường thử cô lập: khởi tạo checkpoint
+tường minh, poll record gốc, kiểm offset liên tiếp/retention và identity, sau đó ghi
+revision và checkpoint cùng transaction. Dữ liệu không hợp lệ giữ checkpoint; conflict
+giữ evidence, revision trễ trước T_x tạo fence. Trên Linux, `KafkaAdminIdentityProbe`
+đọc cluster ID, topic ID và partitions từ broker hai lần rồi so với baseline do operator
+ghim; Windows bị từ chối vì wheel đã thử cắt UUID topic. Probe không chứng thực broker,
+không loại trừ race metadata và chưa có phân quyền hoặc entrypoint vận hành;
+không sử dụng đường này để cutover hay tiến T_x. Bảng checkpoint mới cần được đưa vào
+backup và kế hoạch migration schema trước khi sử dụng với state thật.
+Dependency được pin tại `ingestion/collector/requirements-continuity-pg.txt`; build image
+thử bằng `docker build -f ingestion/collector/Dockerfile.continuity -t wikipulse-continuity-p3-local:check ingestion/collector`.
+Test probe Linux với broker tổng hợp riêng: đặt `WIKIPULSE_TEST_ADMIN_BROKER=localhost:9092`
+trong container cùng network với broker thử, rồi chạy
+`python -m pytest ingestion/collector/tests/test_history_kafka_admin_identity.py -q`.
+`read_current_ack_snapshot` đọc ACK, trạng thái kết nối, Gap đóng và Gap đang mở từ một
+snapshot ledger SQLite; `import_collector_ack` giữ chúng trong một transaction PostgreSQL,
+từ chối evidence biến mất hoặc marker/epoch lùi. Các dữ liệu này chỉ là quan sát, chưa
+chứng thực liveness hay cho phép tiến T_x; chưa nối vào collector EKS đang phục vụ.
+Test Kafka thật nhưng dữ liệu tổng hợp cần PostgreSQL và broker cô lập tại localhost:
+`WIKIPULSE_TEST_PG_DSN` trỏ database thử `wikipulse_test`, `WIKIPULSE_TEST_KAFKA` là
+`127.0.0.1:29092`; chạy `python -m pytest ingestion/collector/tests/test_history_pg_policy2_kafka.py -q`.
+Test kiểm tên/port container broker thử và chỉ gửi vào topic `wikipulse-synthetic-policy2`.
+
+Runner `python -m ingestion.collector.app.history_pg_kafka_shadow_run` yêu cầu `--shadow`,
+`--schema wp_shadow_<tên>`, `--wiki`, `--kafka-bootstrap`, `--instance`, `--cluster-id`,
+`--topic-id`, `--topic` và `--partitions`. `HISTORY_PG_DSN` cấp kết nối qua môi trường;
+schema và checkpoint phải được chuẩn bị trước. `--once` chỉ poll một lần. Runner dùng cùng
+bootstrap cho Admin và consumer, từ chối checkpoint khác identity và không tự seed, tiến T_x
+hay cấp phép cutover. Đây là công cụ shadow, không nhắm canonical production.
+
+Job mẫu [`eks/policy2-kafka-shadow-job.yaml`](eks/policy2-kafka-shadow-job.yaml) kiểm tra
+image trong EKS bằng PostgreSQL tạm chỉ lắng nghe localhost; database và schema thử bị xóa
+khi pod kết thúc. Trước khi tạo job cần thay `SHADOW_IMAGE_DIGEST`,
+`SHADOW_CLUSTER_ID_VALUE`, `SHADOW_TOPIC_ID_VALUE` bằng digest/identity đã đối chiếu và
+đặt tên job mới. Chạy `kubectl create --dry-run=server -f <manifest>` trước khi tạo job,
+đọc log container `shadow` và kiểm tra workload LIVE. Job đọc Kafka LIVE nhưng khởi tạo
+checkpoint tại end offset và `T_x` giả; số record không chứng minh coverage hay continuity.
+Khi `SHADOW_ADVANCE_TEST=1`, job tạo thêm ACK và Gap giả để kiểm thử backlog,
+biên Gap và phép tiến T_x trong schema tạm. Các tín hiệu giả này không chứng thực
+collector LIVE và không cho phép cutover. Kiểm thử committer PostgreSQL cô lập:
+`python -m pytest ingestion/collector/tests/test_history_pg_shadow_advance.py -q`
+với `WIKIPULSE_TEST_PG_DSN` trỏ tới database thử.
+
+Canary opt-in `test_history_pg_real_ack_canary.py` dùng Wikimedia SSE thật, tạo
+topic Kafka thử một partition và đối chiếu ACK collector với checkpoint PostgreSQL
+trước khi thử tiến T_x trong schema shadow. Test chỉ nhận broker loopback có cluster
+ID của lab và database `host.docker.internal:25433/wikipulse_test`; chạy trong image
+Linux, cùng network với container Kafka lab. Ví dụ PowerShell, sau khi khởi động hai
+container lab và build image `wikipulse-continuity-p3-local:check`:
+
+```powershell
+$testPath = (Resolve-Path ingestion/collector/tests/test_history_pg_real_ack_canary.py).Path
+docker run --rm --network container:wikipulse-policy2-kafka-test `
+  --mount "type=bind,source=$testPath,target=/tmp/test_history_pg_real_ack_canary.py,readonly" `
+  -e PYTHONDONTWRITEBYTECODE=1 -e WIKIPULSE_REAL_ACK_CANARY=1 `
+  -e WIKIPULSE_TEST_PG_DSN=postgresql://postgres:synthetic-local-test@host.docker.internal:25433/wikipulse_test `
+  wikipulse-continuity-p3-local:check python -m unittest discover -s /tmp -p test_history_pg_real_ack_canary.py -v
+```
+
+Topic có retention 10 phút, không tự xóa chỉ dựa vào tên. Dữ liệu và ACK là thật
+trong lab, nhưng nguồn và checkpoint của collector production EKS vẫn chưa được
+kết nối hoặc chứng thực; bài này không cho phép cutover.
+
+Canary phục hồi EKS dùng hai manifest `eks/policy2-recovery-shadow-pvc.yaml` và
+`eks/policy2-recovery-shadow-job.yaml`. PVC 1 GiB dùng StorageClass `gp3-wikipulse`
+với chính sách `Retain` nên tiếp tục phát sinh chi phí cho tới khi được dọn theo
+quy trình AWS. Nó chỉ chứa PostgreSQL lab và ledger collector riêng, không dùng PVC
+demo. Job `seed` tạo một topic canary một partition có retention 10 phút, đọc SSE
+thật và ghi ACK cùng T_x giả; job `verify` dùng lại PVC, kiểm topic ID, ledger và
+T_x, rồi ghi ACK ở kết nối mới. Khi kết nối đang hoạt động, canary nhập snapshot
+ACK vào PostgreSQL shadow và đối chiếu epoch/offset; snapshot không chứng minh
+collector còn hoạt động sau khi job dừng. Chỉ chạy `verify` sau khi `seed` đã kết thúc;
+`verify` cũng chạy consumer canary cho enwiki và viwiki tới offset ACK cố định,
+giữ checkpoint trên PVC và xác nhận T_x giả đứng yên khi không có bằng chứng nối
+liên tục. Lần khởi tạo checkpoint chỉ chấp nhận topic còn dữ liệu từ offset 0;
+nếu Kafka đã xóa phần đầu, bài thử dừng thay vì bỏ qua dữ liệu.
+Thay `SHADOW_IMAGE_DIGEST`, `SHADOW_PHASE_VALUE` (`seed` hoặc `verify`) và
+`SHADOW_CLUSTER_ID_VALUE` trong bản manifest được render, đặt tên Job khác nhau,
+server dry-run trước khi tạo. Đọc log `shadow`, kiểm PVC và workload LIVE sau mỗi
+lượt. Topic không tự xóa, và bài này không cấp phép cutover hoặc chứng minh dữ liệu
+đầy đủ; đừng dùng PVC, database hay topic canary làm dữ liệu phục vụ.
+
+Chỉ trong lab, có thể đặt `SHADOW_PHASE_VALUE=crash` sau `seed`: sau khi ghi ACK
+và checkpoint, tiến trình cố ý thoát mã 73 mà không shutdown collector; Job Failed
+là kết quả mong đợi. Sau khi pod kết thúc, chạy Job `verify` mới trên cùng PVC.
+Restart xác nhận state còn nguyên và T_x không lùi; thời điểm mất kết nối trước
+crash không được tự suy ra, nên bài này không tự tạo Gap cho khoảng chưa biết.
+
+`SHADOW_PHASE_VALUE=gap` thử bù Gap đã đóng do collector canary ghi nhận, sau
+khi Gap kết thúc ít nhất 120 giây. Job sao chép state canary sang schema shadow
+riêng cho từng wiki, đặt T_x giả tại đầu Gap, đọc RecentChanges trong khoảng tối
+đa 5 phút rồi kiểm ACK, hợp nhất và commit. Schema thử được giữ trên PVC để đối
+chiếu; một khoảng không có revision vẫn là kết quả hợp lệ, không chứng minh dữ
+liệu nguồn đầy đủ. Không chạy job này đồng thời với job khác dùng cùng PVC.
+
+Để thử tiếp tục sau restart, chạy lần lượt `gap-seed` rồi `gap-resume`: lượt đầu
+bù nửa khoảng, lưu schema và T_x thử trong PostgreSQL trên PVC; lượt sau đọc lại state đó và bù
+phần còn lại. Chạy lại `gap-resume` sau khi hoàn tất trả `already_complete`.
+Dispatcher chỉ bàn giao khi không còn batch mở hoặc request đang chạy, và giữ
+thời điểm gọi nguồn tiếp theo khi tiến trình mới đăng ký. Commit T_x, tiến độ
+và bàn giao được ghi cùng transaction. Nếu crash giữa request hoặc trước khi có
+tiến độ đầy đủ cho hai wiki, chưa có takeover tự động; giữ fence/state và kiểm
+tra trước khi tiếp tục. Đây là test canary, không bật worker production.
+
+`history_pg_shadow_gap.merge_shadow_gap` chỉ hợp nhất batch bù đã đóng vào schema
+`wp_shadow_*`: kiểm tra Gap/fence, chuỗi trang, conflict, page ID và loại revision;
+revision trùng Kafka không tăng lại số phút. Thao tác và dấu đã hợp nhất cùng một
+transaction, chạy lại không đếm trùng. Hàm giữ nguyên T_x và fence; chưa hoàn tất
+commit qua Gap. `commit_shadow_gap` ghim một mốc ACK cố định sau Gap, chờ
+checkpoint Kafka xử lý đến mốc đó, sau đó kiểm tra lại batch và tiến T_x qua
+phần Gap đã bù, tối đa 300 giây mỗi lần, ghi mốc đã xử lý và bỏ fence cùng
+transaction. Reader shadow cho phép đọc phần đã bù và vẫn chặn khi bằng chứng
+thiếu. Hai hàm chỉ dùng trong lab tin cậy; chưa xác thực nguồn/quyền hay dùng
+trên canonical thật. Test:
+`python -m pytest ingestion/collector/tests/test_history_pg_shadow_advance.py -q`
+với `WIKIPULSE_TEST_PG_DSN` trỏ tới database thử.
+
 `history_pg_source.RecentChangesPageClient` thử nghiệm đọc một trang RecentChanges, kiểm
 settle và ngưỡng retention 29 ngày ở mỗi request, cursor và revision ID, chỉ trả trường
 phục vụ đối soát. Client chưa có loop/takeover hay kết nối LIVE; callback phải chạy trong
 dispatcher đã ghi fence/marker bền, không gọi trực tiếp như worker vận hành. Kiểm thử offline:
 `python -m pytest ingestion/collector/tests/test_history_pg_source.py -q`; file integration
 `test_history_pg_source_dispatcher.py` cần `WIKIPULSE_TEST_PG_DSN` cho PostgreSQL cô lập.
+Phương thức `fetch_with_page_ids` chỉ dành cho adapter policy 2 đang phát triển: giữ
+`page_id` dương hoặc null và không đổi output ba trường của `fetch` legacy. Dispatcher
+schema 2 chưa nhận output bốn trường. `Policy2Dispatcher` nối client với stage thử nghiệm,
+kiểm lại Gap và biên job trước request, lưu page ID, cursor và receipt trong transaction;
+conflict chặn job. Stage của Gap sau T_x có thể hoàn tất độc lập trong khi Kafka xử lý;
+đóng stage không tiến T_x. Chưa nối worker LIVE hay cho phép tiến T_x. Khi nâng cấp schema policy 2
+thử nghiệm tạo trước stage page ID, dừng writer và sao lưu trước khi gọi tường minh
+`upgrade_page_id_stage(db)` với kết nối PostgreSQL autocommit và `search_path` là schema
+riêng. Observation cũ có page ID null; schema hỏng bị từ chối và rollback. Không dùng
+thao tác thử này để nâng cấp dữ liệu EKS production.
 
 `history_handover_guard.assess_handover` kiểm tra read-only các mốc nguồn/retention,
 danh tính cluster/topic và offset từng partition từ bằng chứng do caller cung cấp.

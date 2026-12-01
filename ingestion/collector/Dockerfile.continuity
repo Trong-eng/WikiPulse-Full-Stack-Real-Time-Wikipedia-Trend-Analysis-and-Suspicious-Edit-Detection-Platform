@@ -1,2 +1,4 @@
 FROM wikipulse-replay:0.1.0
+COPY requirements-continuity-pg.txt /tmp/requirements-continuity-pg.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-continuity-pg.txt
 COPY app /workspace/ingestion/collector/app

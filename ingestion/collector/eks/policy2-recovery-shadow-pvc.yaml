@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wikipulse-policy2-recovery-shadow
+  namespace: wikipulse
+  labels:
+    app: wikipulse-policy2-recovery-shadow
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: gp3-wikipulse
+  resources:
+    requests: {storage: 1Gi}

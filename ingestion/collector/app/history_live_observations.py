@@ -23,6 +23,30 @@ def _valid_epoch(value):
                              and all(char in '0123456789abcdef' for char in value))
 
 
+def validate_ack_transition(previous, current):
+    """Reject rollback, mutation, and reuse of an already imported ACK marker."""
+    if (previous['closed'] or previous['connected_at'] != current['connected_at']
+            or current['ack_id'] < previous['ack_id'] or current['marker_at'] < previous['marker_at']
+            or current['recorded_at'] < previous['recorded_at']
+            or not set(previous['vector']).issubset(current['vector'])
+            or any(current['vector'][part] < offset for part, offset in previous['vector'].items())):
+        raise ValueError('collector ACK regression')
+    same_id = current['ack_id'] == previous['ack_id']
+    if ((same_id and any(current[key] != previous[key] for key in
+                         ('marker', 'marker_at', 'recorded_at', 'vector')))
+            or (not same_id and current['marker'] == previous['marker'])):
+        raise ValueError('collector ACK regression')
+
+
+def validate_observation_transition(previous, current):
+    """A new connected epoch requires a later durable connection observation."""
+    if current['observation_id'] < previous['observation_id']:
+        raise ValueError('collector observation regression')
+    if (current['observation_id'] == previous['observation_id'] and previous['epoch'] is not None
+            and current['epoch'] is not None and previous['epoch'] != current['epoch']):
+        raise ValueError('collector epoch changed without connection observation')
+
+
 def read_epoch_snapshot(path, *, source, broker, topic, run_id):
     """Read one identity/epoch snapshot; liveness and source provenance remain unknown."""
     identity = _identity(source, broker, topic, run_id)
@@ -92,6 +116,80 @@ def read_ack_snapshot(path, *, source, broker, topic, run_id):
                     'recorded_at': row[1] if row else None, 'connected_at': connected_at,
                     'liveness_proven': False}
     except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError):
+        raise CheckpointError('observations unavailable') from None
+
+
+def read_current_ack_snapshot(path, *, source, broker, topic, run_id):
+    """Read the connection and its latest ACK together; never assert completeness."""
+    identity, path = _identity(source, broker, topic, run_id), Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise CheckpointError('observations unavailable')
+    try:
+        def utc(value):
+            stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            if stamp.tzinfo is None or stamp.utcoffset() != timedelta(0):
+                raise ValueError('invalid UTC timestamp')
+            return stamp
+
+        def unique_pairs(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError('duplicate vector partition')
+                result[key] = value
+            return result
+
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
+            db.execute('PRAGMA query_only=ON')
+            db.execute('BEGIN')
+            if (db.execute('PRAGMA application_id').fetchone() != (LiveObservations.APPLICATION_ID,)
+                    or db.execute('PRAGMA user_version').fetchone() != (3,)
+                    or db.execute('SELECT id,value FROM identity').fetchall() != [(1, identity)]):
+                raise ValueError('invalid observations identity')
+            state = db.execute('SELECT id,current_epoch FROM epoch_state').fetchall()
+            if len(state) != 1 or state[0][0] != 1 or not _valid_epoch(state[0][1]):
+                raise ValueError('invalid epoch')
+            previous, last, connected, pending, gaps = None, None, False, None, []
+            for row in db.execute('SELECT id,kind,observed_at FROM observations ORDER BY id'):
+                stamp = utc(row[2])
+                if row[1] not in LiveObservations.KINDS or (previous is not None and stamp < previous):
+                    raise ValueError('invalid observation chronology')
+                previous, last = stamp, row
+                if row[1] == 'sse_connected':
+                    if pending is not None:
+                        if stamp <= pending['start']:
+                            raise ValueError('invalid gap bounds')
+                        gaps.append({**pending, 'end': stamp})
+                        pending = None
+                    connected = True
+                elif row[1] in {'sse_eof', 'sse_transport_error', 'collector_stopped'} and connected:
+                    pending, connected = {'cause': row[1], 'start': stamp}, False
+                elif row[1] in {'restart', 'start', 'sse_reader_error', 'kafka_publish_failed', 'collector_error'}:
+                    connected = False
+            if last is None:
+                raise ValueError('missing observations')
+            epoch = state[0][1]
+            unknown = {'status': 'unknown', 'observation_id': last[0], 'identity': identity,
+                       'gaps': gaps, 'open_gap': pending, 'liveness_proven': False}
+            if epoch is None or last[1] != 'sse_connected':
+                return unknown
+            ack = db.execute('SELECT rowid,marker,marker_at,recorded_at,vector FROM ack_prefix '
+                             'WHERE epoch=? ORDER BY rowid DESC LIMIT 1', (epoch,)).fetchone()
+            if ack is None:
+                return unknown
+            connected, marker, recorded = utc(last[2]), utc(ack[2]), utc(ack[3])
+            vector = json.loads(ack[4], object_pairs_hook=unique_pairs)
+            if (type(ack[0]) is not int or ack[0] < 1 or not _valid_epoch(ack[1]) or ack[1] is None
+                    or not connected <= marker <= recorded or type(vector) is not dict or not vector
+                    or any(type(k) is not str or not k.isascii() or not k.isdecimal() or str(int(k)) != k
+                           or int(k) >= 2**31 or type(v) is not int or not 0 <= v < 2**63
+                           for k, v in vector.items())):
+                raise ValueError('invalid ACK vector')
+            return {'status': 'observed', 'observation_id': last[0], 'identity': identity,
+                    'epoch': epoch, 'ack_id': ack[0], 'marker': ack[1], 'connected_at': connected, 'marker_at': marker,
+                    'recorded_at': recorded, 'vector': vector, 'gaps': gaps, 'open_gap': pending,
+                    'liveness_proven': False}
+    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, OverflowError):
         raise CheckpointError('observations unavailable') from None
 
 

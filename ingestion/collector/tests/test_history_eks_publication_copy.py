@@ -104,6 +104,7 @@ def test_wrong_identity_is_rejected_before_creating_directory(bundle):
 
 def test_file_descriptor_and_path_ctime_can_differ_without_mutation(bundle, monkeypatch):
     from types import SimpleNamespace
+
     from ingestion.collector.app import history_eks_publication_copy as module
     real_fstat = module.os.fstat
 
@@ -150,7 +151,7 @@ def test_opt_in_syncs_and_advises_bounded_ranges(bundle, monkeypatch):
     monkeypatch.setattr(module.os, "posix_fadvise", advise, raising=False)
     call(bundle, release_cache=True)
     assert len(syncs) == 20  # Five 64-byte files, four 16-byte ranges per copy.
-    assert len(hints) == 80  # Source+destination copy and two destination verification passes.
+    assert len(hints) == 100  # Copy, source verification and two destination verification passes.
     assert all(offset in {0, 16, 32, 48} and length == 16 and advice == 4
                for _, offset, length, advice in hints)
     for index, event in enumerate(events):
