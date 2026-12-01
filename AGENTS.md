@@ -10,7 +10,7 @@ Khi các file mâu thuẫn nhau:
 - Về quy trình (cách ghi docs, plan, backlog, branch): `AGENTS.md` > `docs/development.md` / `README.md`.
 - Về kỹ thuật: `contracts.md` > `checkpoints.md` > plan của từng việc; `plans.md` là khung tổng.
 
-Làm theo bên có ưu tiên cao hơn, đồng thời ghi item backlog cho owner của file thấp hơn. Riêng mâu thuẫn liên quan **contract** thì dừng lại và hỏi producer/consumer trước khi code.
+Làm theo bên có ưu tiên cao hơn, đồng thời ghi item backlog cho owner của file thấp hơn. Nếu mâu thuẫn liên quan **contract**, người viết code đối chiếu yêu cầu và contract, cập nhật contract khi cần và tự review thay đổi trước khi code; hỏi người dùng khi chưa đủ thông tin để quyết định.
 
 ## 2. Quy trình một việc
 
@@ -69,7 +69,7 @@ Làm theo bên có ưu tiên cao hơn, đồng thời ghi item backlog cho owner
 ## 5. Checklist "docs theo kịp code" (mỗi PR)
 
 - [ ] Đổi flag, lệnh chạy, exit code, biến môi trường → sửa README của module (và `.env.example` nếu là biến mới; file này do Trọng quản lý, mở item backlog nếu không phải bạn).
-- [ ] Đổi schema, payload, API hay hành vi mà module khác dùng → sửa `docs/contracts.md` + có review của cả producer lẫn consumer.
+- [ ] Đổi schema, payload, API hay hành vi mà module khác dùng → sửa `docs/contracts.md`; người viết code tự review thay đổi và ảnh hưởng tới các module liên quan.
 - [ ] Đổi luồng dữ liệu hoặc thêm thành phần → sửa architecture/data-flow, hoặc mở item cho Trọng.
 - [ ] Plan có Nhật ký + Kết quả; checkpoint chỉ link tới plan.
 - [ ] Backlog: đóng item đã xử lý (`DONE (PR #…)`), thêm item phát sinh.
@@ -79,7 +79,7 @@ Làm theo bên có ưu tiên cao hơn, đồng thời ghi item backlog cho owner
 
 - **Nguồn chạy demo**: ưu tiên chạy LIVE bằng dữ liệu thật. Chỉ chuyển sang REPLAY khi có khó khăn hoặc nhu cầu kiểm thử đặc thù; mỗi lần chạy REPLAY phải dùng dữ liệu phủ ít nhất 6 tháng. Fixture unit test không phải một phiên chạy REPLAY.
 - **Ownership**: chỉ sửa file thuộc module của mình và folder `docs/<owner>/` của mình (xem bảng ownership trong `README.md`/`docs/development.md`). Thấy file của người khác sai hoặc lệch: thêm item backlog vào mục của owner, không tự sửa.
-- **Contract**: thay đổi phải được producer và consumer review.
+- **Review**: người viết code tự review thay đổi của mình, kể cả contract và ảnh hưởng tới các module liên quan.
 - **DONE**: chỉ đánh DONE khi có evidence chạy lại được. Không đánh DONE thay người khác.
 - **Privacy**: ứng dụng nội bộ và bản demo công khai được phép hiển thị tên người dùng hoặc IP khi cần phân tích theo yêu cầu của người dùng. Không commit username/IP thật vào docs, fixture hay log; dữ liệu LIVE muốn commit phải được pseudonymize và có test chặn lộ. Việc cho phép hiển thị không tự thay đổi các trường dữ liệu hay contract hiện có.
 - **Git**: AI agent không commit hay push khi người dùng chưa cho phép. Branch đặt tên `<owner>/<ID>-<slug>`, ví dụ `thanh/w2-thanh-01-sse-collector`. Mỗi PR làm một việc có đầu ra kiểm thử được.
