@@ -371,10 +371,25 @@ cộng dồn giá trị thống kê.
 FastAPI là framework Python hỗ trợ phát triển API, cung cấp 
 các tính năng kiểm tra dữ liệu đầu vào và tự động tạo tài liệu 
 API theo chuẩn OpenAPI. Trong WikiPulse, FastAPI đóng vai trò 
-trung gian giữa cơ sở dữ liệu Cassandra và dashboard, cung cấp 
+trung gian giữa các kho dữ liệu và dashboard, cung cấp
 các API truy vấn kết quả phân tích.
 
 Streamlit là framework Python hỗ trợ xây dựng các ứng dụng 
 trực quan hóa dữ liệu tương tác. WikiPulse sử dụng Streamlit 
 để phát triển dashboard, hiển thị các chỉ số thống kê, biểu đồ 
 xu hướng và danh sách các chỉnh sửa đáng ngờ trên Wikipedia.
+
+\section{Dữ liệu revision lịch sử}
+
+MediaWiki History cung cấp dữ liệu lịch sử theo các đợt công
+bố, vì vậy một đợt dữ liệu không nhất thiết bao phủ đến thời
+điểm hiện tại. EventStreams cung cấp sự kiện mới nhưng kết nối
+có thể gián đoạn. RecentChanges cung cấp các thay đổi gần đây
+trong phạm vi nguồn còn lưu, giúp đối soát khoảng cần bổ sung.
+Một revision được phân biệt bằng mã wiki và mã revision, giúp
+đối chiếu các bản ghi xuất hiện ở nhiều nguồn.
+
+Trong WikiPulse, $T_x$ là mốc cuối của khoảng liên tục theo
+chính sách xử lý của dự án. Các trạng thái Full, Data và Gap
+giúp phân biệt khoảng đã xử lý liên tục với dữ liệu quan sát
+hoặc khoảng chưa đủ thông tin sau mốc này.

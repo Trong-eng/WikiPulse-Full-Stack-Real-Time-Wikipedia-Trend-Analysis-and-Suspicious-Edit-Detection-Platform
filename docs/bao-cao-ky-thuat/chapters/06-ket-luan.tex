@@ -24,6 +24,9 @@ Các kết quả chính đạt được bao gồm:
     \item Xây dựng các chức năng thống kê hoạt động,
     xếp hạng xu hướng và tính điểm ưu tiên cho chỉnh sửa.
 
+    \item Bổ sung dữ liệu revision lịch sử và theo dõi phạm vi
+    liên tục theo mốc $T_x$ cùng các trạng thái Full, Data, Gap.
+
     \item Phát triển API bằng FastAPI và dashboard bằng
     Streamlit, cung cấp giao diện theo dõi hoạt động
     của Wikipedia.
@@ -44,13 +47,15 @@ Bên cạnh những kết quả đạt được, hệ thống vẫn còn
 một số hạn chế:
 
 \begin{itemize}
-    \item Hệ thống được triển khai và kiểm thử trên
-    một node, chưa có cơ chế bảo đảm tính sẵn sàng cao
-    khi xảy ra sự cố máy chủ.
+    \item Các phép thử local và EC2 được thực hiện trên
+    một node. Môi trường EKS đã được dựng thử nhưng chưa
+    nghiệm thu chuyển dữ liệu và cập nhật $T_x$; hệ thống
+    chưa chứng minh tính sẵn sàng cao khi xảy ra sự cố.
 
-    \item Vị trí tiếp tục đọc của collector chỉ được
-    lưu trong bộ nhớ. Hệ thống chưa bảo đảm không mất
-    hoặc trùng lặp sự kiện trên toàn bộ luồng xử lý.
+    \item Mặc định, vị trí tiếp tục đọc của collector được
+    lưu trong bộ nhớ; checkpoint bền vững là tùy chọn.
+    Hệ thống chưa bảo đảm không mất hoặc trùng lặp sự kiện
+    trên toàn bộ luồng xử lý.
 
     \item Cơ chế tính điểm ưu tiên dựa trên các quy
     tắc đơn giản, chưa đánh giá đầy đủ ngữ cảnh của
@@ -60,6 +65,10 @@ một số hạn chế:
     \item Dữ liệu tại tầng Bronze vẫn có thể chứa
     thông tin cá nhân. Hệ thống chưa triển khai cơ chế
     xác thực và phân quyền truy cập.
+
+    \item Một phần revision lịch sử chưa có page ID; registry
+    phục hồi publication chưa cấu hình trong phiên demo. Mốc
+    $T_x$ chưa được chứng minh đã bắt kịp thời gian hiện tại.
 
     \item Các phép kiểm thử hiệu năng và phục hồi
     được thực hiện trong phạm vi giới hạn, chưa đánh
@@ -73,13 +82,13 @@ theo các hướng sau:
 
 \begin{itemize}
     \item \textbf{Nâng cao khả năng phục hồi}:
-    lưu vị trí tiếp tục đọc của collector một cách
-    bền vững và cải thiện cơ chế xử lý khi xảy ra
-    gián đoạn.
+    tiếp tục đánh giá checkpoint bền vững và cải thiện
+    cơ chế xử lý khi xảy ra gián đoạn.
 
     \item \textbf{Mở rộng khả năng triển khai}:
-    nghiên cứu triển khai trên nhiều node nhằm nâng cao
-    khả năng mở rộng và tính sẵn sàng của hệ thống.
+    tiếp tục triển khai và nghiệm thu trên nhiều node
+    nhằm nâng cao khả năng mở rộng và tính sẵn sàng của
+    hệ thống.
 
     \item \textbf{Cải thiện khả năng đánh giá chỉnh sửa}:
     bổ sung các quy tắc nhận diện phù hợp với nhiều

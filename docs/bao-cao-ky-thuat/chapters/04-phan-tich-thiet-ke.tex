@@ -27,6 +27,9 @@ Hệ thống cần đáp ứng các yêu cầu chức năng sau:
     \item Thống kê hoạt động chỉnh sửa theo thời gian và theo 
     từng phiên bản ngôn ngữ của Wikipedia.
 
+    \item Xem dữ liệu revision lịch sử và theo dõi phạm vi
+    dữ liệu liên tục theo từng phiên bản Wikipedia.
+
     \item Phân tích và xếp hạng các trang dựa trên mức độ 
     hoạt động chỉnh sửa.
 
@@ -93,8 +96,8 @@ quá trình thu thập, xử lý, lưu trữ và trực quan hóa dữ liệu.
     lưu trữ dữ liệu theo kiến trúc Medallion, trong khi Cassandra 
     lưu trữ kết quả phục vụ các truy vấn từ ứng dụng.
 
-    \item \textbf{Trực quan hóa dữ liệu}: FastAPI truy vấn kết 
-    quả từ Cassandra và cung cấp dữ liệu cho dashboard được 
+    \item \textbf{Trực quan hóa dữ liệu}: FastAPI cung cấp dữ liệu
+    từ Cassandra và các kho revision lịch sử cho dashboard được
     xây dựng bằng Streamlit.
 \end{itemize}
 
@@ -104,6 +107,9 @@ quá trình thu thập, xử lý, lưu trữ và trực quan hóa dữ liệu.
     \caption{Kiến trúc tổng quan của hệ thống WikiPulse}
     \label{fig:kientruc}
 \end{figure}
+
+Hình trên mô tả luồng xử lý dữ liệu trực tiếp. Các nguồn
+revision lịch sử và kho continuity được trình bày ở phần sau.
 
 Trong WikiPulse, dữ liệu tại tầng Bronze và Silver được tạo 
 bởi các truy vấn Spark đọc trực tiếp từ Kafka. Dữ liệu tại 
@@ -147,9 +153,10 @@ WikiPulse hỗ trợ hai chế độ tiếp nhận dữ liệu: LIVE và REPLAY.
 Cả hai chế độ đều gửi dữ liệu vào cùng một Kafka topic để sử 
 dụng chung các thành phần xử lý phía sau.
 
-Kafka key được xác định dựa trên mã wiki và tên trang, giúp 
-phân phối các sự kiện liên quan đến cùng một trang vào cùng 
-partition khi cấu hình phân vùng không thay đổi.
+Kafka key được xác định từ mã wiki và mã trang; nếu thiếu mã
+trang, hệ thống sử dụng tên trang. Cách này giúp phân phối các
+sự kiện liên quan đến cùng một trang vào cùng partition khi
+cấu hình phân vùng không thay đổi.
 
 \subsection{Thu thập dữ liệu trực tiếp (LIVE)}
 
@@ -170,6 +177,8 @@ của B đến trước ACK của A, collector chưa cập nhật vị trí
 Khi kết nối bị gián đoạn, collector thực hiện kết nối lại 
 với EventStreams và sử dụng trường \texttt{Last-Event-ID} 
 để yêu cầu tiếp tục nhận dữ liệu từ vị trí đã xác nhận.
+Khả năng nhận lại dữ liệu còn phụ thuộc nguồn và thời gian
+gián đoạn; yêu cầu này không tự chứng minh dữ liệu đầy đủ.
 
 \begin{figure}[H]
     \centering
@@ -179,10 +188,117 @@ với EventStreams và sử dụng trường \texttt{Last-Event-ID}
     \label{fig:ack-reconnect}
 \end{figure}
 
-Vị trí đọc tiếp hiện được lưu trong bộ nhớ của collector 
-và không được duy trì sau khi tiến trình khởi động lại. 
-Do đó, hệ thống vẫn có khả năng nhận dữ liệu trùng lặp hoặc 
-bỏ sót sự kiện khi xảy ra gián đoạn.
+Mặc định, vị trí đọc tiếp được lưu trong bộ nhớ. Collector
+cũng hỗ trợ lưu checkpoint bền vững khi được cấu hình.
+Checkpoint và kết nối lại không bảo đảm tránh hoàn toàn dữ liệu
+trùng lặp hoặc bỏ sót sự kiện khi xảy ra gián đoạn.
+
+\subsection{Dữ liệu revision lịch sử và phạm vi liên tục}
+
+Hệ thống sử dụng MediaWiki History để lấy revision lịch sử và
+RecentChanges để bổ sung khoảng dữ liệu cần đối soát. Revision
+được nhận diện theo phiên bản wiki và mã revision; các bản ghi
+trùng từ những nguồn khác nhau không được tính nhiều lần.
+
+Dữ liệu MediaWiki History được công bố theo đợt nên không nhất
+thiết bao phủ đến lúc hệ thống hoạt động. EventStreams cung cấp
+dữ liệu mới liên tục nhưng có thể bị ngắt kết nối. Do đó, hệ
+thống sử dụng RecentChanges trong phạm vi nguồn còn lưu để đối
+soát các khoảng cần bổ sung, đồng thời theo dõi đến đâu dữ liệu
+đã được xử lý liên tục theo chính sách của dự án.
+
+Trong luồng này, \textit{snapshot} là đợt dữ liệu MediaWiki
+History đã công bố. Phần dữ liệu \textit{bridge} được lấy từ
+RecentChanges để nối khoảng sau phần snapshot đã sử dụng đến
+thời điểm bắt đầu thu LIVE. Snapshot và bridge được trích xuất,
+kiểm tra phạm vi rồi đối chiếu theo cặp mã wiki và mã revision;
+khoảng và bản ghi có mâu thuẫn cần được giữ lại để xem xét.
+Publication Parquet là bản lịch sử cố định; kho continuity
+được khởi tạo từ dữ liệu lịch sử đã xử lý và tiếp tục nhận
+revision mới, không tự cập nhật publication cố định.
+
+Trường \texttt{meta.id} là định danh của một sự kiện trong
+EventStreams, được dùng khi xử lý trùng lặp sự kiện. Mã
+\texttt{revision\_id} định danh một phiên bản chỉnh sửa của
+wiki; cặp \texttt{(wiki, revision\_id)} dùng để đối chiếu
+revision giữa các nguồn. Không phải mọi sự kiện đều có mã
+revision để tham gia phép đối chiếu này.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-history-live-flow.pdf}
+    \caption{Luồng dữ liệu trực tiếp và revision lịch sử}
+    \label{fig:history-live-flow}
+\end{figure}
+
+Với mỗi wiki, $T_x$ đánh dấu cuối khoảng liên tục theo chính
+sách của dự án. Trước $T_x$ là \textit{Full}; sau mốc này,
+\textit{Data} biểu thị dữ liệu đã quan sát, còn \textit{Gap}
+là khoảng chưa có hoặc chưa đủ thông tin. Gap không tự khẳng
+định sự kiện đã bị mất, và Full không bảo đảm tuyệt đối rằng
+nguồn Wikimedia không thiếu dữ liệu.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Ý nghĩa các trạng thái dữ liệu theo $T_x$}
+    \label{tab:continuity-status}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Trạng thái} & \textbf{Ý nghĩa} & \textbf{Phạm vi kết luận} \\
+        \midrule
+        Full & Khoảng trước $T_x$ đã xử lý liên tục theo chính sách. &
+        Đầy đủ theo quy trình của dự án, không bảo đảm tuyệt đối nguồn. \\
+        Data & Có revision quan sát sau $T_x$. &
+        Có dữ liệu, chưa khẳng định cả khoảng đầy đủ. \\
+        Gap & Chưa đủ thông tin hoặc có gián đoạn được ghi nhận. &
+        Không thể kết luận không có chỉnh sửa trong khoảng đó. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/timeline-tx-continuity.pdf}
+    \caption{Ví dụ trạng thái dữ liệu trước và sau $T_x$}
+    \label{fig:timeline-tx}
+\end{figure}
+
+Khi dữ liệu được xử lý và $T_x$ tiến qua một khoảng, phần
+khoảng đó được hiển thị là Full theo chính sách. Một Gap được
+ghi nhận có thể vẫn chứa revision quan sát; trạng thái Gap
+không đồng nghĩa số chỉnh sửa bằng không.
+
+Worker đọc Kafka và worker bù hoạt động riêng. Khi Kafka chưa
+xử lý hết dữ liệu đến mốc ACK cần đối chiếu, worker bù chờ;
+RecentChanges chỉ được gọi
+cho khoảng gián đoạn đã ghi nhận hoặc khoảng đối soát một lần
+được cho phép. $T_x$ không lùi và chỉ tiến khi dữ liệu của
+khoảng tương ứng đã được ghi an toàn. Nếu thông tin chưa đủ,
+hệ thống giữ nguyên mốc và tiếp tục kiểm tra.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/flow-tx-continuity.pdf}
+    \caption{Cách xử lý backlog và khoảng gián đoạn khi cập nhật $T_x$}
+    \label{fig:tx-continuity}
+\end{figure}
+
+Sơ đồ trên tóm tắt luồng chính: worker chỉ bù khi đã đến Gap
+và thỏa các điều kiện an toàn, bao gồm tiến độ Kafka đã được
+đối chiếu. Khi phát hiện xung đột hoặc trạng thái bảo vệ chưa
+an toàn, hệ thống giữ mốc và không công bố kết quả như một
+khoảng đầy đủ.
+
+\paragraph{Ví dụ kiểm thử.}
+Trong một lượt thử với viwiki ngày 30/11/2026, collector ghi
+nhận khoảng dừng từ 08:48:52.497900 đến 08:48:54.465192 UTC.
+Sau khi worker được khởi động lại, $T_x$ giữ tại
+08:48:52.333030 UTC trong lúc xử lý backlog và chờ nguồn.
+Lượt tiếp theo ghi nhận bù thành công và $T_x$ tiến đến
+08:48:54.465192 UTC, đúng cuối khoảng gián đoạn. Mẫu này chỉ
+minh họa một khoảng đã xử lý; không chứng minh mọi khoảng đã
+được đối soát hoặc $T_x$ đã bắt kịp thời gian hiện tại.
 
 \subsection{Phát lại dữ liệu (REPLAY)}
 
@@ -235,10 +351,10 @@ tách quá trình loại trùng và tổng hợp thành các truy vấn
 Dữ liệu Silver được lưu dưới dạng Parquet và sử dụng làm
 đầu vào cho các truy vấn thống kê hoạt động, xác định xu
 hướng và tính điểm ưu tiên. Các kết quả tổng hợp đã chốt
-được lưu tại tầng Gold.
+được lưu tại tầng Gold hoặc Cassandra tùy cấu hình.
 
-Khi bật đầy đủ các chức năng phân tích, hệ thống sử dụng
-chín truy vấn streaming, mỗi truy vấn có checkpoint riêng.
+Số truy vấn streaming phụ thuộc các chức năng phân tích được
+bật; mỗi truy vấn sử dụng checkpoint riêng.
 
 \begin{figure}[H]
     \centering
@@ -263,8 +379,9 @@ của từng phiên bản Wikipedia. Các chỉ số được tính gồm:
 
 \textbf{Xác định xu hướng.}
 Để theo dõi những trang đang thu hút nhiều hoạt động chỉnh sửa,
-hệ thống sử dụng cửa sổ trượt có độ dài năm phút và bước trượt
-một phút. Đối với mỗi trang, hệ thống tính ba chỉ số:
+hệ thống sử dụng các cửa sổ trượt có độ dài 5, 15, 30 hoặc
+60 phút và bước trượt một phút khi chức năng tương ứng được
+cấu hình. Đối với mỗi trang, hệ thống tính ba chỉ số:
 \begin{itemize}
     \item Số lượt chỉnh sửa.
     \item Số người chỉnh sửa khác nhau (ước lượng).
@@ -275,9 +392,25 @@ một phút. Đối với mỗi trang, hệ thống tính ba chỉ số:
 chuẩn hóa. Điểm càng cao, trang càng có mức độ hoạt động chỉnh
 sửa nổi bật trong khoảng thời gian đang xét.
 
+Với cấu hình mặc định, đặt $e$ là số chỉnh sửa, $u$ là số
+biên tập viên ước tính và $b$ là tổng độ lớn thay đổi (byte).
+Điểm của một trang trong cùng wiki và cửa sổ được tính:
+\[
+ S = 0{,}50\min(e/50,1) + 0{,}25\min(u/20,1)
+     + 0{,}25\min(b/10000,1).
+\]
+Các ngưỡng và trọng số có thể cấu hình. Số biên tập viên được
+ước tính bằng \texttt{approx\_count\_distinct} trên định danh
+đã băm; giá trị thiếu không tạo thành một biên tập viên. Ví dụ,
+với $e=25$, $u=10$, $b=5000$, điểm là $0{,}50$. Cửa sổ năm
+phút là kết quả gốc; khi bật chức năng mở rộng, các cửa sổ 15,
+30 và 60 phút được tính bằng các truy vấn riêng đồng thời.
+
 Các kết quả tổng hợp được cập nhật sau mỗi micro-batch khi có
-thay đổi. Kết quả đã chốt được lưu tại tầng Gold theo cơ chế
-watermark.
+thay đổi. Theo cấu hình lưu trữ, kết quả đã chốt được lưu tại
+tầng Gold theo cơ chế watermark hoặc phục vụ qua Cassandra.
+Các cửa sổ liên tiếp có thể chồng lấn, vì vậy không
+cộng kết quả của chúng để tính tổng cho một khoảng dài hơn.
 
 \subsection{Tính điểm ưu tiên cho chỉnh sửa}
 
@@ -310,12 +443,23 @@ tra xem xét.
 Điểm số chỉ phản ánh các dấu hiệu cần chú ý, không phải kết
 luận về hành vi phá hoại Wikipedia.
 
+Các điều kiện có thể đồng thời thỏa mãn và điểm được cộng,
+sau đó giới hạn bởi điểm tối đa trong cấu hình (mặc định 100).
+Với ba trọng số mặc định, tổng cao nhất có thể đạt là 60:
+30 điểm xóa nội dung, 20 điểm hoàn tác và 10 điểm ẩn danh
+không phải bot. Chỉnh sửa của bot có thể đạt 50 điểm nếu thỏa
+hai điều kiện đầu. Dấu hiệu hoàn tác được nhận diện từ phần đầu
+của tóm tắt chỉnh sửa, không phân biệt chữ hoa thường, với các
+mẫu như \texttt{revert}, \texttt{undo revision} hoặc
+\texttt{rollback}; khi thiếu thông tin để thỏa mãn điều kiện,
+hệ thống không cộng điểm cho điều kiện đó.
+
 \section{Lưu trữ và phục hồi}
 
 \subsection{Tổ chức lưu trữ dữ liệu}
 
-WikiPulse sử dụng Parquet và Cassandra cho hai mục
-đích lưu trữ khác nhau:
+WikiPulse sử dụng các hình thức lưu trữ cho những mục
+đích khác nhau:
 
 \begin{itemize}
     \item \textbf{Parquet}: lưu dữ liệu tại các tầng Bronze,
@@ -327,10 +471,30 @@ WikiPulse sử dụng Parquet và Cassandra cho hai mục
     phục vụ truy vấn của API. Tùy theo cấu hình, Cassandra
     còn lưu kết quả xu hướng, điểm ưu tiên và chi tiết
     sự kiện.
+
+    \item \textbf{Kho revision}: SQLite lưu revision và mốc
+    liên tục theo wiki trong bản local; publication lịch sử
+    cố định được lưu dưới dạng Parquet để truy vấn riêng.
 \end{itemize}
 
 Dữ liệu Parquet được tổ chức theo các thư mục ngày và giờ
 để giảm lượng dữ liệu cần đọc khi truy vấn theo thời gian.
+
+Kho continuity local được lưu trong SQLite riêng cho từng wiki.
+Bảng \texttt{state} giữ phạm vi, $T_x$ và thế hệ dữ liệu;
+\texttt{revisions} lưu revision theo khóa \texttt{(wiki,
+revision\_id)} cùng thời gian, page ID và nguồn. Chỉ mục theo
+wiki và thời gian hỗ trợ truy vấn khoảng; bảng \texttt{minutes}
+lưu số đếm theo phút, còn \texttt{offsets} ghi tiến độ Kafka.
+Thông tin xung đột và khoảng đang đối soát được lưu riêng.
+Trong môi trường local, tệp được lưu trên ổ dữ liệu ngoài vòng
+đời tiến trình; việc khởi động lại không tự xóa kho. Dữ liệu và
+checkpoint vẫn cần được bảo vệ khi di chuyển sang môi trường khác.
+
+Page ID có thể thiếu khi nguồn không cung cấp hoặc dữ liệu cũ
+chưa được bổ sung. Revision thiếu page ID vẫn được tính trong
+số revision quan sát, nhưng không tham gia xếp hạng trang theo
+ngày hoặc tháng.
 
 Các bảng trong Cassandra được thiết kế dựa trên nhu cầu
 truy vấn của dashboard. Cấu trúc khóa của các bảng được
@@ -453,9 +617,8 @@ trước khi thu hồi các tài nguyên AWS.
 \subsection{Các chức năng của API}
 
 API được xây dựng bằng FastAPI, đóng vai trò trung gian
-giữa Cassandra và dashboard. API tiếp nhận các yêu cầu
-truy vấn, đọc dữ liệu từ Cassandra và trả về kết quả dưới
-dạng JSON.
+giữa các kho dữ liệu và dashboard. API tiếp nhận các yêu cầu
+truy vấn và trả về kết quả dưới dạng JSON.
 
 \begin{table}[H]
     \centering
@@ -474,13 +637,50 @@ dạng JSON.
         xem xét \\
         Event Details & Thông tin chi tiết của một sự kiện \\
         System Status & Trạng thái sẵn sàng của hệ thống \\
+        Revision History & Revision theo thời gian và phạm vi
+        Full, Data, Gap \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-API không truy vấn trực tiếp dữ liệu Parquet. Vì vậy,
-các chức năng trên dashboard chỉ có thể hiển thị kết quả
-phân tích tương ứng khi dữ liệu đã được ghi vào Cassandra.
+Các chức năng phân tích LIVE đọc kết quả từ Cassandra.
+API lịch sử có thể đọc publication Parquet cố định hoặc kho
+continuity SQLite, tùy theo chức năng được yêu cầu. Hai nguồn
+này có phạm vi và thời điểm cập nhật khác nhau.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Một số API phục vụ dữ liệu theo thời gian}
+    \label{tab:history-endpoints}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Chức năng} & \textbf{Đường dẫn và tham số chính} & \textbf{Nguồn} \\
+        \midrule
+        Revision liên tục & \path{/api/v2/history/continuous-revisions}; wiki, start, end, period & SQLite continuity \\
+        Trang lịch sử & \path{/api/v2/history/continuous-pages}; wiki, start, end, limit & SQLite continuity \\
+        Revision publication & \path{/api/v1/history/revisions}; wiki, start, end, period & Parquet cố định \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Ví dụ, với enwiki và khoảng ngày A--B, Overview ngày truy vấn
+revision trong kho continuity và hiển thị số quan sát cùng trạng
+thái kỳ. Trending ngày xếp hạng revision có page ID của cùng
+khoảng; Revision History trình bày continuity và publication
+cố định ở hai phần riêng. Các kết quả phút không được cộng vào
+số revision lịch sử, kể cả khi các khoảng thời gian giao nhau.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-dashboard-sources.pdf}
+    \caption{Nguồn dữ liệu phục vụ các trang dashboard}
+    \label{fig:dashboard-sources}
+\end{figure}
+
+Trang System Status kiểm tra trạng thái API và Cassandra;
+thông tin cấu hình Kafka không chứng minh kết nối Kafka đang
+hoạt động.
 
 \subsection{Xử lý truy vấn và lỗi}
 
@@ -508,9 +708,10 @@ dữ liệu này như sau:
     sửa với salt, đồng thời loại bỏ nội dung tóm tắt chỉnh
     sửa gốc.
 
-    \item API không trả về tên tài khoản, địa chỉ IP,
-    nội dung tóm tắt chỉnh sửa hoặc giá trị băm của
-    người chỉnh sửa.
+    \item Các phản hồi phân tích được thiết kế không cung cấp
+    riêng tên tài khoản, địa chỉ IP, nội dung tóm tắt chỉnh sửa
+    hoặc giá trị băm của người chỉnh sửa. Tuy nhiên, tiêu đề trang
+    thành viên có thể chứa tên tài khoản hoặc địa chỉ IP.
 \end{itemize}
 
 Các biện pháp trên giúp hạn chế thông tin cá nhân xuất hiện
@@ -522,7 +723,7 @@ nằm ngoài phạm vi của phiên bản hiện tại.
 
 Dashboard được xây dựng bằng Streamlit, cho phép người
 dùng theo dõi hoạt động chỉnh sửa Wikipedia thông qua
-bốn trang chức năng.
+năm trang chức năng.
 
 \paragraph{Overview.}
 Cung cấp các chỉ số tổng quan về hoạt động của phiên bản
@@ -534,7 +735,8 @@ chỉnh sửa, số trang mới và biểu đồ hoạt động theo thời gian
 \paragraph{Trending.}
 Hiển thị danh sách các trang có hoạt động chỉnh sửa nổi bật,
 được xếp hạng theo điểm xu hướng trong khoảng thời gian
-đang xét.
+đang xét. Ở chế độ ngày hoặc tháng, trang xếp hạng theo số
+revision có mã trang, không dùng điểm xu hướng theo phút.
 
 % Chèn ảnh giao diện Trending tại đây.
 
@@ -548,7 +750,32 @@ Người dùng có thể xem thông tin chi tiết của từng sự kiện.
 \paragraph{System Status.}
 Cung cấp thông tin về trạng thái sẵn sàng của hệ thống,
 giúp người dùng kiểm tra tình trạng dịch vụ khi dashboard
-chưa có dữ liệu hoặc không thể truy xuất kết quả.
+chưa có dữ liệu hoặc không thể truy xuất kết quả. Kiểm tra
+trạng thái API và Cassandra không tự xác nhận Kafka đang
+hoạt động bình thường.
+
+\paragraph{Revision History.}
+Hiển thị số revision theo ngày, tuần hoặc tháng và phạm vi
+Full, Data, Gap cùng mốc $T_x$. Publication lịch sử cố định
+được trình bày riêng với dữ liệu continuity đang cập nhật.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Các trang và phạm vi thời gian trên dashboard}
+    \label{tab:dashboard-pages}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Trang} & \textbf{Lựa chọn thời gian} & \textbf{Thông tin chính} \\
+        \midrule
+        Overview & Phút, ngày, tháng & Hoạt động và revision quan sát \\
+        Trending & Phút, ngày, tháng & Trang nổi bật hoặc nhiều revision \\
+        Suspicious Edits & 1, 5, 10, 15 phút & Chỉnh sửa có tín hiệu cần xem xét \\
+        System Status & 15, 30, 60 phút & Trạng thái và lịch sử kiểm tra trong phiên \\
+        Revision History & Ngày, tuần, tháng & Revision và phạm vi continuity \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 \section{Triển khai hệ thống}
 
@@ -556,6 +783,11 @@ WikiPulse được triển khai bằng Docker Compose nhằm quản lý
 các thành phần của hệ thống trong một môi trường thống nhất.
 Kafka, Spark, Cassandra, FastAPI và Streamlit được chạy trong
 các container và giao tiếp thông qua mạng Docker.
+
+Nhóm cũng đã dựng thử môi trường LIVE trên Kubernetes của
+Amazon EKS. Tại thời điểm báo cáo, việc chuyển dữ liệu lịch sử
+và nghiệm thu cơ chế cập nhật $T_x$ trên EKS chưa hoàn tất;
+kết quả thử này không chứng minh tính sẵn sàng cao.
 
 Tùy theo chế độ hoạt động, hệ thống khởi chạy collector để
 thu thập dữ liệu trực tiếp từ Wikimedia hoặc bộ phát lại

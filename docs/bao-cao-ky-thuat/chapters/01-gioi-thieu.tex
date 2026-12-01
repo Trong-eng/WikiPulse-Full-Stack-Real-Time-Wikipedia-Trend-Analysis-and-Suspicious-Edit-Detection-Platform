@@ -14,6 +14,12 @@ các hệ thống theo dõi và phân tích hoạt động chỉnh sửa theo th
 thực. Tuy nhiên, quá trình xử lý dữ liệu luồng cần giải quyết các vấn 
 đề như sự kiện đến muộn, dữ liệu trùng lặp và dữ liệu không hợp lệ.
 
+Để phân tích trong khoảng thời gian dài, dữ liệu gần thời gian
+thực cần được xem cùng lịch sử revision. Các nguồn dữ liệu có
+thời điểm công bố khác nhau và luồng trực tiếp có thể gián đoạn,
+vì vậy cần phân biệt dữ liệu đã quan sát với khoảng đã xử lý
+liên tục.
+
 Xuất phát từ bài toán trên, nhóm xây dựng WikiPulse nhằm thu thập, 
 xử lý và trực quan hóa dữ liệu chỉnh sửa trên Wikipedia theo thời gian 
 thực, hỗ trợ người dùng theo dõi xu hướng và nhận biết các chỉnh sửa 
@@ -36,6 +42,9 @@ chức năng chính:
 
     \item Phát hiện các chỉnh sửa có dấu hiệu đáng ngờ dựa trên 
     các quy tắc định sẵn.
+
+    \item Truy vấn revision lịch sử và theo dõi phạm vi dữ liệu
+    liên tục theo từng phiên bản Wikipedia.
 
     \item Cung cấp dashboard để theo dõi và trực quan hóa kết quả 
     phân tích.
