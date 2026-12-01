@@ -1,0 +1,418 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "private-publication-serving-v2",
+        "namespace": "wikipulse",
+        "annotations": {
+          "wikipulse.io/cutover-proven": "false",
+          "wikipulse.io/image-pin-required": "true"
+        }
+      },
+      "spec": {
+        "replicas": 0,
+        "strategy": {
+          "type": "Recreate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "private-publication-serving-v2"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "private-publication-serving-v2"
+            }
+          },
+          "spec": {
+            "automountServiceAccountToken": false,
+            "nodeSelector": {
+              "wikipulse.io/history-node": "true"
+            },
+            "securityContext": {
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "initContainers": [
+              {
+                "name": "copy-publications",
+                "image": "343781771123.dkr.ecr.ap-southeast-1.amazonaws.com/wikipulse-demo/api@sha256:bc4e856b7bdd540eaa893f9f732a1086aa811ae2575f331154f024571e4eaa95",
+                "command": [
+                  "python",
+                  "/code/stage-proxy.py"
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsUser": 0,
+                  "runAsGroup": 0,
+                  "runAsNonRoot": false
+                },
+                "env": [
+                  {
+                    "name": "PYTHONDONTWRITEBYTECODE",
+                    "value": "1"
+                  },
+                  {
+                    "name": "PYTHONPATH",
+                    "value": "/app"
+                  },
+                  {
+                    "name": "HISTORY_ENWIKI_SOURCE_DIR",
+                    "value": "enwiki-ecca6426a08865b36eb8a0e5995eca09d53bc625eb53c4a2ebaf6a9bbe5661e9-5886ed7d-8679-4ecf-8bdd-987b1c7b7c14"
+                  },
+                  {
+                    "name": "HISTORY_ENWIKI_VERSION",
+                    "valueFrom": {
+                      "configMapKeyRef": {
+                        "name": "history-transfer-enwiki-v5",
+                        "key": "PUBLICATION_VERSION"
+                      }
+                    }
+                  },
+                  {
+                    "name": "HISTORY_ENWIKI_MANIFEST_SHA",
+                    "valueFrom": {
+                      "configMapKeyRef": {
+                        "name": "history-transfer-enwiki-v5",
+                        "key": "MANIFEST_SHA256"
+                      }
+                    }
+                  },
+                  {
+                    "name": "HISTORY_VIWIKI_SOURCE_DIR",
+                    "value": "viwiki-0b1863a506540f6f93a8c36353e8046a5666b3663ed3b9ebbba571516bf5d0b0-da422f1e-ced4-4529-b1f0-c56e33e605e2"
+                  },
+                  {
+                    "name": "HISTORY_VIWIKI_VERSION",
+                    "valueFrom": {
+                      "configMapKeyRef": {
+                        "name": "history-transfer-viwiki-v4",
+                        "key": "PUBLICATION_VERSION"
+                      }
+                    }
+                  },
+                  {
+                    "name": "HISTORY_VIWIKI_MANIFEST_SHA",
+                    "valueFrom": {
+                      "configMapKeyRef": {
+                        "name": "history-transfer-viwiki-v4",
+                        "key": "MANIFEST_SHA256"
+                      }
+                    }
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "250m",
+                    "memory": "1Gi",
+                    "ephemeral-storage": "3Gi"
+                  },
+                  "limits": {
+                    "cpu": "1000m",
+                    "memory": "2Gi",
+                    "ephemeral-storage": "4Gi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "history",
+                    "mountPath": "/history",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "trusted-enwiki",
+                    "mountPath": "/trusted/enwiki",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "trusted-viwiki",
+                    "mountPath": "/trusted/viwiki",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "code",
+                    "mountPath": "/code",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "private",
+                    "mountPath": "/private"
+                  },
+                  {
+                    "name": "scratch",
+                    "mountPath": "/scratch"
+                  },
+                  {
+                    "name": "proxy-tmp",
+                    "mountPath": "/proxy-tmp"
+                  }
+                ]
+              }
+            ],
+            "containers": [
+              {
+                "name": "api",
+                "image": "343781771123.dkr.ecr.ap-southeast-1.amazonaws.com/wikipulse-demo/api@sha256:bc4e856b7bdd540eaa893f9f732a1086aa811ae2575f331154f024571e4eaa95",
+                "command": [
+                  "uvicorn",
+                  "api.app.main:app",
+                  "--host",
+                  "127.0.0.1",
+                  "--port",
+                  "8000",
+                  "--workers",
+                  "1",
+                  "--no-access-log"
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsUser": 70,
+                  "runAsGroup": 70,
+                  "runAsNonRoot": true
+                },
+                "env": [
+                  {
+                    "name": "PYTHONDONTWRITEBYTECODE",
+                    "value": "1"
+                  },
+                  {
+                    "name": "PIPELINE_MODE",
+                    "value": "LIVE"
+                  },
+                  {
+                    "name": "WIKI_ALLOWLIST",
+                    "value": "enwiki,viwiki"
+                  },
+                  {
+                    "name": "CASSANDRA_HOST",
+                    "value": "cassandra"
+                  },
+                  {
+                    "name": "TMPDIR",
+                    "value": "/scratch"
+                  },
+                  {
+                    "name": "HISTORY_PUBLICATIONS",
+                    "value": "{\"enwiki\":{\"directory\":\"/private/enwiki/publication\",\"version_id\":\"ecca6426a08865b36eb8a0e5995eca09d53bc625eb53c4a2ebaf6a9bbe5661e9\",\"dataset_kind\":\"observed\"},\"viwiki\":{\"directory\":\"/private/viwiki/publication\",\"version_id\":\"0b1863a506540f6f93a8c36353e8046a5666b3663ed3b9ebbba571516bf5d0b0\",\"dataset_kind\":\"observed\"}}"
+                  },
+                  {
+                    "name": "HISTORY_PAGE_INDEXES",
+                    "value": "{\"enwiki\":\"/private/enwiki/page-index.sqlite\",\"viwiki\":\"/private/viwiki/page-index.sqlite\"}"
+                  },
+                  {
+                    "name": "HISTORY_COPY_DROP_CACHE",
+                    "value": "1"
+                  }
+                ],
+                "startupProbe": {
+                  "exec": {
+                    "command": [
+                      "python",
+                      "-c",
+                      "import socket; socket.create_connection(('127.0.0.1',8000), timeout=1).close()"
+                    ]
+                  },
+                  "periodSeconds": 10,
+                  "failureThreshold": 540
+                },
+                "readinessProbe": {
+                  "exec": {
+                    "command": [
+                      "python",
+                      "-c",
+                      "import socket; socket.create_connection(('127.0.0.1',8000), timeout=1).close()"
+                    ]
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "exec": {
+                    "command": [
+                      "python",
+                      "-c",
+                      "import socket; socket.create_connection(('127.0.0.1',8000), timeout=1).close()"
+                    ]
+                  },
+                  "periodSeconds": 10
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "500m",
+                    "memory": "1Gi",
+                    "ephemeral-storage": "4Gi"
+                  },
+                  "limits": {
+                    "cpu": "1500m",
+                    "memory": "3Gi",
+                    "ephemeral-storage": "8Gi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "private",
+                    "mountPath": "/private",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "scratch",
+                    "mountPath": "/scratch"
+                  }
+                ]
+              },
+              {
+                "name": "history-proxy",
+                "image": "nginxinc/nginx-unprivileged@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0",
+                "imagePullPolicy": "IfNotPresent",
+                "command": [
+                  "nginx",
+                  "-c",
+                  "/etc/nginx/nginx.conf",
+                  "-g",
+                  "daemon off;"
+                ],
+                "securityContext": {
+                  "runAsUser": 101,
+                  "runAsGroup": 101,
+                  "runAsNonRoot": true,
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "ports": [
+                  {
+                    "name": "http-proxy",
+                    "containerPort": 8080
+                  }
+                ],
+                "readinessProbe": {
+                  "tcpSocket": {
+                    "port": "http-proxy"
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "tcpSocket": {
+                    "port": "http-proxy"
+                  },
+                  "periodSeconds": 10
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "50m",
+                    "memory": "64Mi",
+                    "ephemeral-storage": "32Mi"
+                  },
+                  "limits": {
+                    "cpu": "500m",
+                    "memory": "256Mi",
+                    "ephemeral-storage": "128Mi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "code",
+                    "mountPath": "/etc/nginx/nginx.conf",
+                    "subPath": "nginx.conf",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "proxy-tmp",
+                    "mountPath": "/tmp"
+                  }
+                ]
+              }
+            ],
+            "volumes": [
+              {
+                "name": "history",
+                "persistentVolumeClaim": {
+                  "claimName": "history-data",
+                  "readOnly": true
+                }
+              },
+              {
+                "name": "trusted-enwiki",
+                "configMap": {
+                  "name": "history-transfer-enwiki-v5"
+                }
+              },
+              {
+                "name": "trusted-viwiki",
+                "configMap": {
+                  "name": "history-transfer-viwiki-v4"
+                }
+              },
+              {
+                "name": "code",
+                "configMap": {
+                "name": "private-publication-proxy-code-v2"
+                }
+              },
+              {
+                "name": "private",
+                "emptyDir": {
+                  "sizeLimit": "4Gi"
+                }
+              },
+              {
+                "name": "scratch",
+                "emptyDir": {
+                  "sizeLimit": "4Gi"
+                }
+              },
+              {
+                "name": "proxy-tmp",
+                "emptyDir": {
+                  "sizeLimit": "128Mi"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "private-publication-serving",
+        "namespace": "wikipulse"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "private-publication-serving-v2"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "port": 8000,
+            "targetPort": "http-proxy"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,39 @@
 # EKS LIVE overlay — đang triển khai
 
+## Triển khai dashboard thủ công
+
+Từ repo trên Windows, sau khi cài Docker Desktop, AWS CLI, kubectl, Session
+Manager plugin và `.venv`, dùng profile AWS được phép truy cập EKS:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -Component dashboard -DryRun
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -Component dashboard
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -Component api -DryRun
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -Component api
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -Component collector -BuildOnly
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -Component spark -BuildOnly
+```
+
+Script mặc định dùng profile `trong`, region `ap-southeast-1` và cluster
+`wikipulse-demo` (có thể chọn bằng `-Profile`, `-Region`, `-Cluster`); vẫn kiểm tra
+account và gateway demo. Script tạo tunnel SSM, chạy test dashboard, build context
+gồm dashboard/shared, push ECR, cập nhật deployment theo digest có kiểm tra cạnh tranh,
+chờ rollout và kiểm tra `/_stcore/health`. Image cũ được in ra để khôi phục khi cần.
+Script hỗ trợ triển khai dashboard và API LIVE; với collector và Spark, `-BuildOnly`
+chạy kiểm thử phù hợp, build và push image lên ECR, không thay workload. Script chưa
+triển khai worker continuity hoặc cập nhật T_x. Với API, script kiểm `/health` và `/api/v1/activity`
+cho hai wiki từ pod; nếu deployment dùng tag, nó chỉ triển khai khi digest của
+ECR khớp với các pod đang Ready và dùng digest đó làm phương án rollback.
+Thay API LIVE không cập nhật deployment publication riêng.
+`-DryRun` chỉ mô tả các bước, không xác minh quyền hoặc kết nối AWS.
+`-Canary` nhắm deployment kiểm thử đã có (`dashboard-local-20261201-canary` hoặc
+`api-local-canary`),
+phải đang chạy một replica và không được Service nào chọn; cần dừng canary sau thử.
+Khi rollout/health lỗi sau đổi image, script thử khôi phục digest cũ với điều kiện
+image hiện tại vẫn là image nó vừa triển khai; kiểm tra lại health sau khi khôi phục.
+Nếu đã có người khác thay đổi deployment hoặc rollback lỗi, cần kiểm tra thủ công.
+Không dùng CI/CD.
+
 Tài khoản AWS hiện từ chối tạo Load Balancer. Demo dùng gateway EC2 một AZ
 với HAProxy chuyển TCP 80/443 từ EIP sang NodePort Traefik 32080/32443;
 gateway tạo bằng Terraform trong `gateway.tf`. Có thêm chi phí EC2 và đĩa. IP
@@ -66,6 +100,58 @@ Không apply LIVE hoặc chuyển data chỉ dựa vào render. Cần review pro
 storage, ownership, tính sẵn sàng của dependencies và kế hoạch phục hồi trước khi chạy.
 
 ## History staging và API song song
+
+### Cấu hình publication đang phục vụ
+
+`deploy/eks/history/publication` lưu bản cấu hình tương ứng với publication và
+dashboard đang phục vụ, gồm Deployment, Service và code của ConfigMap proxy. Đây là bản
+khôi phục **opt-in** với `replicas: 0`; lệnh render sau chỉ đọc cấu hình:
+
+```powershell
+kubectl kustomize deploy/eks/history/publication
+```
+
+Không apply trực tiếp lên deployment đang phục vụ: replicas bằng 0 sẽ dừng cả hai
+dịch vụ. Cấu hình hiện ghim version, hash và thư mục loader trên PVC của phiên cũ;
+không mặc định các đường dẫn này tồn tại sau khi dựng mới. Cần khôi phục hoặc
+tải lại đúng version theo hướng dẫn history staging bên dưới, xác minh SHA,
+receipt, node và quyền mount trước khi chọn thư mục. Khi thư mục loader thay đổi,
+cập nhật `HISTORY_ENWIKI_SOURCE_DIR` và `HISTORY_VIWIKI_SOURCE_DIR` trong init
+container của `serving.json`; version và SHA lấy từ ConfigMap selection. Tạo
+ConfigMap code mới và Deployment
+canary riêng, kiểm tra hai wiki và rollback trước khi chuyển traffic. ConfigMap
+hiện hành là immutable; không sửa nó tại chỗ. Cấu hình này không phục vụ T_x LIVE.
+Image API dùng cho init phải chứa phiên bản `history_eks_publication_copy` mới:
+nó đọc và kiểm hash nguồn lại sau khi copy để phát hiện nguồn bị ghi lại. Bước
+này tăng lượng đọc đĩa và không thay yêu cầu bảo đảm không có writer khác sửa
+thư mục nguồn khi phục hồi.
+
+Sau đợt chuyển ngày 2026-12-01, Service `private-publication-serving` chọn
+deployment `private-publication-serving-v2`; deployment cũ cùng tên Service vẫn
+chạy một replica để rollback nhanh. Không scale deployment cũ xuống trước khi có
+phương án khôi phục đã kiểm chứng. Khi rollback selector, kiểm UID và
+resourceVersion của Service và dùng JSON Patch có `test` selector hiện tại trước
+khi thay sang `app=private-publication-serving`; xác nhận endpoints và hai wiki.
+Deployment thực tế dùng ConfigMap `publication-recovery-v2-code`; bản khôi phục
+trong repo tạo ConfigMap `private-publication-proxy-code-v2` với code tương đương
+(khác thứ tự import). Hai tên này không tự thay thế nhau trên cluster.
+
+Để dựng lại với các loader mới, lấy pod UID của từng Job **Complete** và giữ
+đúng ConfigMap selection đã dùng tải. Cập nhật `SOURCE_DIR` thành tên
+`<wiki>-<PUBLICATION_VERSION>-<POD_UID>` cho từng wiki; cập nhật các tham chiếu
+ConfigMap `history-transfer-enwiki-v5`/`history-transfer-viwiki-v4` trong
+`serving.json` nếu tên selection mới khác, đồng thời đồng bộ version trong
+`HISTORY_PUBLICATIONS`. Cả init và API phải dùng image digest đã được kiểm thử,
+không dùng digest cũ trong file làm bằng chứng có bản sửa mới. Render manifest,
+tạo canary với tên và selector riêng; không chọn canary vào service công khai
+trước khi đối chiếu API hai wiki và xác nhận đường rollback. Các tên và UID
+trong file chỉ là mẫu của phiên đã nghiệm thu, không tự suy ra từ tên Job.
+Các manifest và receipt pin của hai phiên đang dùng được lưu tại
+`deploy/eks/history/publication/selection/<wiki>/`; chúng chỉ chứa hash, kích
+thước và S3 VersionId, không chứa dữ liệu revision. Dùng các file này cùng
+`bucket`, `prefix`, `version` và `manifest_sha256` trong receipt để tạo ConfigMap
+selection theo bước 2 bên dưới. Không tự coi receipt là bằng chứng nguồn đầy đủ;
+trước khi dùng phiên khác phải cung cấp manifest/receipt và hash tin cậy tương ứng.
 
 `deploy/eks/history` là bộ manifest riêng, **không apply toàn bộ một lượt**:
 job cần IAM và selection đáng tin cậy trước; API mới không được đưa vào service
