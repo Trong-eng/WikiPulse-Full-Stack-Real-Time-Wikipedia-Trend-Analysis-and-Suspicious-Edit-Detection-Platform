@@ -29,6 +29,11 @@ def _risk_distribution(rows: list[dict]) -> list[dict]:
     return [{"Điểm": score, "Số chỉnh sửa": count} for score, count in sorted(counts.items())]
 
 
+def _result_counts(limit: int, returned: int, visible: int) -> str:
+    result = f"Yêu cầu tối đa {limit} · API trả {returned} · Hiển thị {visible}"
+    return result + (" · Đã đạt giới hạn kết quả" if returned >= limit else "")
+
+
 def _wikipedia_diff_url(wiki: str, old: int | None, new: int | None) -> str | None:
     match = re.fullmatch(r"([a-z][a-z0-9-]*)wiki", wiki)
     if (not match or type(old) is not int or type(new) is not int or old <= 0 or new <= 0):
@@ -85,6 +90,10 @@ def render(client: APIClient, wiki: str):
     rows = result.payload["data"]
     if not rows:
         _clear_selected(wiki)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Kết quả hiển thị", 0)
+        c2.metric("Điểm cao nhất", "—")
+        c3.metric("Nhiều tín hiệu", 0)
         st.info(f"Không có chỉnh sửa đáng ngờ phù hợp bộ lọc cho {wiki}.")
         return
     search = st.text_input("Tìm trang", key=f"suspicious_search_{wiki}").strip().casefold()
@@ -93,7 +102,6 @@ def render(client: APIClient, wiki: str):
     c1.metric("Kết quả hiển thị", len(visible))
     c2.metric("Điểm cao nhất", max((row["risk_score"] for row in visible), default="—"))
     c3.metric("Nhiều tín hiệu", sum(len(set(row["risk_reasons"])) >= 2 for row in visible))
-    st.caption(f"Thống kê trên {len(visible)} kết quả đang hiển thị; API trả {len(rows)}/{limit} dòng.")
     if not visible:
         _clear_selected(wiki)
         st.info("Không tìm thấy trang phù hợp trong danh sách đã tải.")
@@ -102,22 +110,23 @@ def render(client: APIClient, wiki: str):
     reason_counts = Counter(reason for row in visible for reason in set(row["risk_reasons"]))
     reason_data = [{"Tín hiệu": REASON_LABELS.get(reason, reason), "Số chỉnh sửa": count,
                     "Tỷ lệ": count / len(visible)} for reason, count in reason_counts.items()]
-    left, right = st.columns(2)
-    with left:
-        st.subheader("Tín hiệu trong danh sách")
-        chart = (alt.Chart(alt.Data(values=reason_data)).mark_bar(color="#1688ee", cornerRadiusEnd=3)
-                 .encode(x=alt.X("Số chỉnh sửa:Q", axis=alt.Axis(format="d")),
-                         y=alt.Y("Tín hiệu:N", sort="-x", title=None),
-                         tooltip=["Tín hiệu:N", "Số chỉnh sửa:Q", alt.Tooltip("Tỷ lệ:Q", format=".1%")])
-                 .properties(height=230))
-        st.altair_chart(chart, use_container_width=True)
-    with right:
-        st.subheader("Phân bố điểm rủi ro")
-        chart = (alt.Chart(alt.Data(values=_risk_distribution(visible))).mark_bar(color="#1688ee")
-                 .encode(x=alt.X("Điểm:O", title="Điểm rủi ro"),
-                         y=alt.Y("Số chỉnh sửa:Q", axis=alt.Axis(format="d")),
-                         tooltip=["Điểm:O", "Số chỉnh sửa:Q"]).properties(height=230))
-        st.altair_chart(chart, use_container_width=True)
+    with st.container(key="suspicious_charts"):
+        left, right = st.columns(2)
+        with left:
+            st.subheader("Tín hiệu trong danh sách")
+            chart = (alt.Chart(alt.Data(values=reason_data)).mark_bar(color="#1688ee", cornerRadiusEnd=3)
+                     .encode(x=alt.X("Số chỉnh sửa:Q", axis=alt.Axis(format="d")),
+                             y=alt.Y("Tín hiệu:N", sort="-x", title=None),
+                             tooltip=["Tín hiệu:N", "Số chỉnh sửa:Q", alt.Tooltip("Tỷ lệ:Q", format=".1%")])
+                     .properties(height=230))
+            st.altair_chart(chart, use_container_width=True)
+        with right:
+            st.subheader("Phân bố điểm rủi ro")
+            chart = (alt.Chart(alt.Data(values=_risk_distribution(visible))).mark_bar(color="#1688ee")
+                     .encode(x=alt.X("Điểm:O", title="Điểm rủi ro"),
+                             y=alt.Y("Số chỉnh sửa:Q", axis=alt.Axis(format="d")),
+                             tooltip=["Điểm:O", "Số chỉnh sửa:Q"]).properties(height=230))
+            st.altair_chart(chart, use_container_width=True)
 
     st.subheader("Danh sách chỉnh sửa")
     table = [{"Thời điểm (UTC)": _utc_label(row["event_time"]),

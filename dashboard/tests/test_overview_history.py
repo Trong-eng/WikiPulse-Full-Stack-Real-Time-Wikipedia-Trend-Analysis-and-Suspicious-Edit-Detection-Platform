@@ -50,6 +50,27 @@ def test_overview_history_switches_to_revision_data(server, monkeypatch):
     assert app.metric[0].value == '5'
 
 
+def test_history_selection_survives_navigation_and_mode_changes(server, monkeypatch):
+    def history(self, wiki, *, start, end, period='day'):
+        return APIResult('ok', payload={'wiki': wiki, 'scope_start': '2025-11-26T09:28:16Z',
+            'generation': 1, 'revision_count': 5, 'segments': [{'status': 'full'}],
+            'data': [{'interval_start': start.isoformat(), 'interval_end': end.isoformat(),
+                      'observed_revision_count': 5, 'coverage': 'full'}]})
+    monkeypatch.setattr(APIClient, 'get_continuous_page_scope', lambda *_: APIResult('ok', payload={
+        'scope_start': '2025-11-26T09:28:16Z', 'as_of': '2026-11-29T10:45:00Z'}))
+    monkeypatch.setattr(APIClient, 'get_policy2_revisions', history)
+    app = run_app()
+    app.selectbox(key='overview_granularity').set_value('Ngày').run()
+    selected = (date(2026, 10, 1), date(2026, 10, 10))
+    app.date_input[0].set_value(selected).run()
+    app.selectbox(key='overview_granularity').set_value('Phút').run()
+    app.button(key="nav_System Status").click().run()
+    app.button(key="nav_Overview").click().run()
+    app.selectbox(key='overview_granularity').set_value('Ngày').run()
+    assert not app.exception
+    assert app.date_input[0].value == selected
+
+
 def test_overview_history_shows_error_without_zero(server, monkeypatch):
     monkeypatch.setattr(APIClient, 'get_continuous_page_scope',
                         lambda *args, **kwargs: APIResult('error', message='Không đọc được lịch sử'))

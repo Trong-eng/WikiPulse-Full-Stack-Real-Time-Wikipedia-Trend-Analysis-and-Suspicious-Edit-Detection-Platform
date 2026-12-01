@@ -20,7 +20,7 @@ def test_trend_chart_shows_first_ten_in_api_order_without_truncating_table(serve
         for i in range(12)
     ]
     app = run_app()
-    app.radio(key="page").set_value("Trending").run()
+    app.button(key="nav_Trending").click().run()
     app.selectbox(key="trends_limit_enwiki").set_value(20).run()
 
     assert not app.exception
@@ -39,7 +39,7 @@ def test_trend_chart_shows_first_ten_in_api_order_without_truncating_table(serve
 def test_risk_chart_counts_only_displayed_rows_and_bot_filter(server):
     server["suspicious_rows"] = [SUSPICIOUS_HUMAN_ROW, SUSPICIOUS_BOT_ROW]
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
     app.checkbox(key="suspicious_include_bots_enwiki").uncheck().run()
 
     assert not app.exception
@@ -60,7 +60,7 @@ def test_risk_chart_counts_only_displayed_rows_and_bot_filter(server):
 def test_all_bots_filtered_before_api_limit_gives_empty_results(server):
     server["suspicious_rows"] = [SUSPICIOUS_BOT_ROW]
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
     app.checkbox(key="suspicious_include_bots_enwiki").uncheck().run()
 
     message = " ".join(item.value for item in app.info).lower()
@@ -71,12 +71,12 @@ def test_all_bots_filtered_before_api_limit_gives_empty_results(server):
 
 def test_selected_event_survives_refresh_until_it_disappears(server):
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
     app.session_state["suspicious_selected_event_enwiki"] = "evt-human-1"
     server["suspicious_rows"].insert(
         0, {**SUSPICIOUS_HUMAN_ROW, "event_id": "evt-new"}
     )
-    app.button(key="refresh").click().run()
+    app.run()
     assert app.session_state["suspicious_selected_event_enwiki"] == "evt-human-1"
 
     server["suspicious_rows"] = [SUSPICIOUS_BOT_ROW]

@@ -121,10 +121,11 @@ def _timeline_chart(points: list[dict]) -> alt.Chart:
         x=alt.X("time:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc"),
                 axis=alt.Axis(format="%H:%M")),
         y=alt.Y("count:Q", title="Chỉnh sửa mỗi phút", scale=alt.Scale(zero=True)),
-        color=alt.Color("title:N", title="Trang"), detail="segment:N", order="time:T",
+        color=alt.Color("title:N", title="Trang", legend=alt.Legend(orient="bottom", columns=2, labelLimit=220)),
+        detail="segment:N", order="time:T",
         tooltip=[alt.Tooltip("utc:N", title="Thời gian"),
                  alt.Tooltip("title:N", title="Trang"), alt.Tooltip("count:Q", title="Chỉnh sửa")],
-    ).properties(height=250))
+    ).properties(height=290))
 
 
 def render(client: APIClient, wiki: str):
@@ -202,8 +203,9 @@ def render(client: APIClient, wiki: str):
     st.subheader("Các trang nổi bật")
     bar = (alt.Chart(alt.Data(values=chart_data[:10])).mark_bar(color="#1688ee", cornerRadiusEnd=3)
            .encode(x=alt.X("score:Q", title="Điểm xu hướng", scale=alt.Scale(domain=[0, 1])),
-                   y=alt.Y("label:N", title=None, sort=[d["label"] for d in chart_data[:10]]),
-                   tooltip=_tooltip()).add_params(selection).properties(height=max(200, len(chart_data[:10]) * 34)))
+                   y=alt.Y("label:N", title=None, sort=[d["label"] for d in chart_data[:10]],
+                           axis=alt.Axis(labelLimit=250)),
+                   tooltip=_tooltip()).add_params(selection).properties(height=max(240, len(chart_data[:10]) * 40)))
     bar_key = f"trends_bar_{scope}"
     st.altair_chart(bar, use_container_width=True, key=bar_key,
                     on_select=lambda: _select_chart_page(bar_key, detail_key, set(keys)))
@@ -213,7 +215,7 @@ def render(client: APIClient, wiki: str):
     scatter = (alt.Chart(alt.Data(values=chart_data)).mark_circle(size=100, color="#1688ee")
                .encode(x=alt.X("edits:Q", title="Số chỉnh sửa", scale=alt.Scale(zero=True)),
                        y=alt.Y("editors:Q", title="Biên tập viên ước tính", scale=alt.Scale(zero=True)),
-                       tooltip=_tooltip()).add_params(selection).properties(height=260))
+                       tooltip=_tooltip()).add_params(selection).properties(height=300))
     scatter_key = f"trends_scatter_{scope}"
     st.altair_chart(scatter, use_container_width=True, key=scatter_key,
                     on_select=lambda: _select_chart_page(scatter_key, detail_key, set(keys)))

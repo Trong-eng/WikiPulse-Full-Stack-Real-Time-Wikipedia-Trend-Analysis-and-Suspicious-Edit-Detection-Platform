@@ -15,17 +15,22 @@ _LABELS = {"ready": "Sẵn sàng", "unavailable": "Chưa sẵn sàng",
 
 def controls() -> int | None:
     """Render controls outside the polling fragment; return its refresh period."""
-    auto_col, interval_col, history_col, button_col = st.columns([1.1, 1, 1, 1])
+    st.markdown("""<style>
+        [class*="st-key-status_check_controls"] [data-testid="stToggle"] label {
+            display: flex; justify-content: center; width: 100%;
+        }
+    </style>""", unsafe_allow_html=True)
+    auto_col, interval_col, history_col = st.columns([1.1, 1, 1], vertical_alignment="top")
     with auto_col:
-        auto = st.toggle("Tự động kiểm tra", value=True, key="status_auto_refresh")
+        with st.container(key="status_check_controls"):
+            auto = st.toggle("Tự động kiểm tra", value=True, key="status_auto_refresh")
+            st.button("Kiểm tra ngay", key="status_check_now", use_container_width=True)
     with interval_col:
         seconds = st.selectbox("Chu kỳ kiểm tra", [10, 30, 60], index=1,
                                format_func=lambda value: f"{value} giây", key="status_interval")
     with history_col:
         st.selectbox("Lịch sử giám sát", [15, 30, 60], index=1,
                      format_func=lambda value: f"{value} phút", key="status_history_minutes")
-    with button_col:
-        st.button("Kiểm tra ngay", key="status_check_now", use_container_width=True)
     return seconds if auto else None
 
 
@@ -66,6 +71,7 @@ def _status_chart(history: list[dict]):
             .encode(x=alt.X("time:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc")),
                     y=alt.Y("service:N", title=None),
                     color=alt.Color("state:N", title="Trạng thái",
+                                    legend=alt.Legend(orient="bottom", columns=2),
                                     scale=alt.Scale(domain=list(_LABELS.values()),
                                                     range=["#1b9e77", "#e68532", "#c54444",
                                                            "#8e9aab", "#c54444"])),
@@ -73,7 +79,7 @@ def _status_chart(history: list[dict]):
                              alt.Tooltip("service:N", title="Dịch vụ"),
                              alt.Tooltip("state:N", title="Trạng thái"),
                              alt.Tooltip("status:N", title="HTTP")])
-            .properties(height=115))
+            .properties(height=150))
 
 
 def _latency_chart(history: list[dict]):
@@ -89,7 +95,7 @@ def _latency_chart(history: list[dict]):
                     tooltip=[alt.Tooltip("time:T", title="UTC"),
                              alt.Tooltip("latency:Q", title="Thời gian (ms)"),
                              alt.Tooltip("status:N", title="HTTP")])
-            .properties(height=180))
+            .properties(height=220))
 
 
 def render(client: APIClient, wiki: str):

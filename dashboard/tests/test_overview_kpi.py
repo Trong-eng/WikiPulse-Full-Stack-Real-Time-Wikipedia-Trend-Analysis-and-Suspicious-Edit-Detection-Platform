@@ -38,7 +38,7 @@ def test_replay_empty_has_no_fake_rows_and_switch_is_default_on(server):
     app = run_app()
     assert not app.exception
     assert not app.metric
-    assert app.toggle(key="overview_auto_refresh").value is True
+    assert app.toggle(key="sidebar_auto_draft_overview").value is True
     assert app.info
 
 
@@ -63,17 +63,19 @@ def test_live_range_is_anchored_to_clock_and_comparison_requires_all_rows(server
     assert datetime.fromisoformat(server["requests"][-1].url.params["end"]) == end
 
     server["rows"].pop()
-    app.button(key="refresh").click().run()
+    app.run()
     assert not app.metric[0].delta
     assert app.selectbox(key="overview_minutes").value == 5
-    app.toggle(key="overview_auto_refresh").set_value(False).run()
-    assert app.toggle(key="overview_auto_refresh").value is False
+    app.toggle(key="sidebar_auto_draft_overview").set_value(False).run()
+    app.button(key="refresh").click().run()
+    assert app.toggle(key="sidebar_auto_draft_overview").value is False
     app.selectbox(key="wiki").set_value("viwiki").run()
+    app.button(key="refresh").click().run()
     assert app.selectbox(key="overview_minutes").value == 5
-    assert app.toggle(key="overview_auto_refresh").value is False
-    app.radio(key="page").set_value("Trending").run()
-    app.radio(key="page").set_value("Overview").run()
-    assert app.toggle(key="overview_auto_refresh").value is False
+    assert app.toggle(key="sidebar_auto_draft_overview").value is False
+    app.button(key="nav_Trending").click().run()
+    app.button(key="nav_Overview").click().run()
+    assert app.toggle(key="sidebar_auto_draft_overview").value is False
 
 
 def test_range_client_rejects_duplicate_wrong_wiki_and_outside_window():

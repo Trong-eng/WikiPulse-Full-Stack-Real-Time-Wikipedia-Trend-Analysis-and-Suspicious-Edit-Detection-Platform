@@ -12,8 +12,13 @@ from dashboard.history_contract import matching_coverage, publication_window, sa
 
 
 def _unavailable(result):
-    st.metric("Revision quan sát đủ điều kiện", "Chưa biết")
-    st.warning(result.message or "Chưa đọc được publication lịch sử.")
+    st.metric("Revision đủ điều kiện", "—")
+    if result.error_code == "HISTORY_NOT_FOUND":
+        st.warning("**Chưa có dữ liệu publication**\n\n"
+                   "Chưa có bản dữ liệu lịch sử được chọn cho Wikipedia này. "
+                   "Thông tin thống kê sẽ hiển thị tại đây khi có publication phù hợp.")
+    else:
+        st.warning(result.message or "Chưa đọc được publication lịch sử.")
 
 
 def _display_publication_status(value):
@@ -32,7 +37,7 @@ def _chart(rows, *, friendly_status=False):
                 scale=alt.Scale(zero=True), axis=alt.Axis(format="d", tickMinStep=1,
                 values=list(range(maximum + 1)) if maximum < 5 else alt.Undefined)),
         y2=alt.Y2(datum=0),
-        color=alt.Color("coverage:N", title="Coverage",
+        color=alt.Color("coverage:N", title="Coverage", legend=alt.Legend(orient="bottom", columns=3),
                         scale=alt.Scale(domain=statuses, range=["#3478b5", "#bf5b42"])),
         tooltip=[alt.Tooltip("bucket_start:N", title="Đầu kỳ UTC"),
                  alt.Tooltip("bucket_end:N", title="Cuối kỳ UTC"),
@@ -86,26 +91,43 @@ def _recovery(client, wiki, start, end):
 
 
 def _continuous_chart(rows, *, axis_title="Khoảng LIVE (UTC)"):
+    rows = [{**row, "partial": (utc(row["interval_start"]) != utc(row["bucket_start"])
+                                 or utc(row["interval_end"]) != utc(row["bucket_end"]))
+             if "bucket_start" in row and "bucket_end" in row else None}
+            for row in rows]
     return alt.Chart(alt.Data(values=rows)).mark_bar(orient="vertical").encode(
         x=alt.X("interval_start:T", title=axis_title, scale=alt.Scale(type="utc")),
         x2="interval_end:T",
         y=alt.Y("observed_revision_count:Q", title="Revision quan sát", scale=alt.Scale(zero=True),
                 axis=alt.Axis(format="d", tickMinStep=1)),
         y2=alt.Y2(datum=0),
-        color=alt.Color("coverage:N", title="Continuity của kỳ",
+        color=alt.Color("coverage:N", title="Continuity của kỳ", legend=alt.Legend(orient="bottom", columns=3),
                         scale=alt.Scale(domain=["full", "data", "gap"],
-                                        range=["#22815a", "#3478b5", "#bf5b42"])),
+                                        range=["#22815a", "#3478b5", "#d18a18"])),
         tooltip=[alt.Tooltip(field, type="nominal") for field in (
             "bucket_start", "bucket_end", "interval_start", "interval_end", "coverage")]
-        + [alt.Tooltip("observed_revision_count:Q", title="Revision quan sát", format="d")],
-    ).properties(height=240)
+        + [alt.Tooltip("observed_revision_count:Q", title="Revision quan sát", format="d"),
+           alt.Tooltip("partial:N", title="Kỳ chưa trọn")],
+    ).properties(height=300)
+
+
+def _timeline_chart(segments):
+    """Plot the exact intervals supplied by the same continuity response."""
+    return (alt.Chart(alt.Data(values=segments)).mark_bar(size=36)
+            .encode(x=alt.X("start:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc")),
+                    x2="end:T", color=alt.Color("status:N", title="Coverage",
+                        legend=alt.Legend(orient="bottom", columns=3),
+                        scale=alt.Scale(domain=["full", "data", "gap"],
+                                        range=["#22815a", "#3478b5", "#d18a18"])),
+                    tooltip=[alt.Tooltip("start:T", title="Bắt đầu UTC"),
+                             alt.Tooltip("end:T", title="Kết thúc UTC"),
+                             alt.Tooltip("status:N", title="Trạng thái")])
+            .properties(height=90))
 
 
 def _continuity(client, wiki, period):
-    st.subheader("LIVE continuity — T_x hiện tại")
-    st.caption("Kho canonical LIVE riêng theo wiki. full là liên tục theo policy của project, "
-               "không bảo đảm đầy đủ tuyệt đối. Sau T_x: data = có revision quan sát trong phút; "
-               "gap = chưa có quan sát, không chứng minh mất sự kiện. Không đổi coverage publication.")
+    st.subheader("Continuity LIVE")
+    st.write("Theo dõi mốc dữ liệu liên tục gần nhất (T_x), trạng thái coverage và số revision đã ghi nhận.")
     follow = st.checkbox("Theo dõi 60 phút LIVE gần nhất", value=True, key="continuity_follow")
     end = datetime.now(timezone.utc)
     start = end - timedelta(hours=1)
@@ -126,25 +148,22 @@ def _continuity(client, wiki, period):
             return
     result = client.get_policy2_revisions(wiki, start=start, end=end, period=period)
     if result.state != "ok":
-        http_status = f"HTTP {result.status_code} · " if result.status_code else ""
-        st.warning(f"LIVE · {http_status}Chưa biết T_x, continuity và số revision. {result.message}")
-        st.caption("Nguồn LIVE dùng DASHBOARD_API_URL. API cần HISTORY_CONTINUITY_DATABASES và "
-                   "state của wiki; khi chưa sẵn sàng, không suy ra 0 hoặc dùng publication thay thế. "
-                   "Khoảng cần nằm trong [scope_start, as_of); có thể bỏ theo dõi để chọn biên UTC.")
+        if result.status_code == 503:
+            st.warning("**Chưa thể tải dữ liệu continuity**\n\n"
+                       "API hiện trả về HTTP 503. Vì vậy, hệ thống chưa thể xác định mốc T_x, "
+                       "trạng thái continuity hoặc số revision đã ghi nhận. Vui lòng thử lại sau.")
+        else:
+            st.warning(f"**Chưa thể tải dữ liệu continuity**\n\n{result.message or 'Vui lòng thử lại sau.'}")
         return
     payload = result.payload
     st.metric("T_x · LIVE (UTC)", utc(payload["tx"]).strftime("%Y-%m-%d %H:%M:%S"))
     lag, observed = st.columns(2)
     lag.metric("Độ trễ T_x (giây)", f"{payload['lag_seconds']:,.1f}")
     observed.metric("Revision quan sát · LIVE", f"{payload['revision_count']:,}")
-    st.caption(f"Wiki: {payload['wiki']} · scope_start: {payload['scope_start']} · "
-               f"as_of: {payload['as_of']} · generation: {payload['generation']} · "
-               f"policy_version: {payload['policy_version']} · conflicts toàn wiki: {payload['conflict_count']}")
-    st.caption(f"Khoảng LIVE đang xem: [{start.isoformat()}, {end.isoformat()}) · period: {period}. "
-               "Số revision là số khóa canonical quan sát trong khoảng, không phải số còn thiếu. "
-               "Theo dõi cập nhật biên khi trang làm mới; as_of là thời điểm server đọc state.")
     if payload["conflict_count"]:
         st.warning("Kho LIVE có conflict; xem các segment thực tế, không suy ra toàn scope full.")
+    st.subheader("Continuity Timeline")
+    st.altair_chart(_timeline_chart(payload["segments"]), use_container_width=True)
     st.dataframe(payload["segments"][:2000], hide_index=True, use_container_width=True)
     if len(payload["segments"]) > 2000:
         st.info(f"Hiển thị 2.000/{len(payload['segments']):,} segments; thu hẹp khoảng để xem đủ.")
@@ -157,9 +176,6 @@ def _continuity(client, wiki, period):
     st.dataframe([{**row, "revision_count": "Chưa biết" if row["revision_count"] is None
                    else str(row["revision_count"])} for row in rows],
                  hide_index=True, use_container_width=True)
-    st.caption("Coverage của kỳ là full/data/gap; kỳ có gap được đánh dấu gap, xem segments "
-               "để biết biên chính xác. Revision quan sát có thể chưa đầy đủ; gap không đồng nghĩa 0. "
-               "T_x, segments và số đếm lấy từ cùng một response/generation.")
 
 
 def _frozen_window(wiki, raw):
@@ -218,6 +234,8 @@ def _frozen_continuity(client, wiki, period, raw):
                f"generation: {payload['generation']} · "
                f"Độ trễ trong ảnh chụp: {payload['snapshot_backfill_lag_seconds']:,.1f} giây, "
                "không phải độ trễ realtime.")
+    st.subheader("Continuity Timeline · ảnh chụp")
+    st.altair_chart(_timeline_chart(payload["segments"]), use_container_width=True)
     st.dataframe(payload["segments"][:2000], hide_index=True, use_container_width=True)
     rows = payload["data"]
     known = [row for row in rows if row["coverage"] == "full" or row["observed_revision_count"] > 0]
@@ -232,16 +250,31 @@ def _frozen_continuity(client, wiki, period, raw):
 
 def render(client: APIClient, wiki: str) -> None:
     st.title("Revision History")
-    period = st.selectbox("Kỳ UTC", ["day", "week", "month"], key="history_period",
-                          format_func=lambda value: {"day": "Ngày", "week": "Tuần", "month": "Tháng"}[value])
-    frozen = os.environ.get("DASHBOARD_FROZEN_WINDOWS")
-    if frozen is None:
-        _continuity(client, wiki, period)
-    else:
-        _frozen_continuity(client, wiki, period, frozen)
-    st.subheader("Publication lịch sử — đóng băng")
-    st.write("Số revision đủ điều kiện quan sát trong nguồn đóng băng; không phải toàn bộ event SSE "
-             "và không khẳng định revision vẫn công khai hiện tại. Mốc publication không tự tiến theo LIVE.")
+    st.write("Theo dõi dữ liệu revision, kiểm tra tính liên tục và xem các bản dữ liệu lịch sử đã được công bố.")
+    period = st.selectbox("Nhóm theo (UTC)", ["day", "week", "month"], key="history_period",
+                          format_func=lambda value: {"day": "Nhóm theo ngày", "week": "Nhóm theo tuần",
+                                                     "month": "Nhóm theo tháng"}[value])
+    continuity_tab, publication_tab = st.tabs(["Continuity", "Publication"])
+    with continuity_tab:
+        frozen = os.environ.get("DASHBOARD_FROZEN_WINDOWS")
+        if os.environ.get("DASHBOARD_HISTORY_SOURCE") == "publication":
+            st.info("Chưa có trạng thái continuity LIVE trong nguồn publication cố định.")
+        elif frozen is None:
+            _continuity(client, wiki, period)
+        else:
+            _frozen_continuity(client, wiki, period, frozen)
+    with publication_tab:
+        _publication(client, wiki, period)
+
+
+def _publication(client, wiki, period):
+    st.subheader("Publication lịch sử")
+    st.write("Xem thống kê revision từ các bản dữ liệu lịch sử đã được công bố. "
+             "Đây là dữ liệu cố định tại thời điểm publication, không tự động cập nhật theo LIVE.")
+    st.write("**Revision đủ điều kiện**")
+    st.write("Số revision đáp ứng tiêu chí ghi nhận trong bản dữ liệu đã công bố. "
+             "Số liệu này không đại diện cho toàn bộ sự kiện SSE và không xác nhận revision "
+             "hiện vẫn còn công khai trên Wikipedia.")
     result = client.get_history_revisions(wiki, period=period)
     if result.state != "ok":
         _unavailable(result)
@@ -289,7 +322,7 @@ def render(client: APIClient, wiki: str) -> None:
     st.caption(f"Version: `{payload['dataset_version']}` · source: revision_batch · "
                f"policy_version: {payload['policy_version']} · T0: {payload['t0']}")
     st.caption(f"Phản hồi API: {payload['generated_at']} — không phải mốc chứng minh dữ liệu đầy đủ.")
-    st.metric("Revision quan sát đủ điều kiện", f"{sum(row['revision_count'] for row in payload['data']):,}")
+    st.metric("Revision đủ điều kiện", f"{sum(row['revision_count'] for row in payload['data']):,}")
     st.caption(f"Khoảng đang xem UTC: [{payload['start']}, {payload['end']}) · period: {period}. "
                "0 là không có khóa đủ điều kiện quan sát trong bucket đã tính; chưa biết khác với 0. "
                "Không cộng các period hoặc version với nhau.")

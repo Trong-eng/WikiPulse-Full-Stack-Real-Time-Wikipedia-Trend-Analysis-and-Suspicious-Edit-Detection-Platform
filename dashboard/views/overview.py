@@ -1,10 +1,14 @@
+import os
 from calendar import monthrange
 from datetime import datetime, time, timedelta, timezone
 
+import altair as alt
 import streamlit as st
 
 from dashboard.api_client import APIClient
+from dashboard.history_contract import same_publication
 from dashboard.overview_aggregation import aggregate_activity, compare_summaries
+from dashboard.views.history_controls import date_range
 from dashboard.views.live_freshness import render_freshness
 from dashboard.views.overview_charts import render_charts
 from dashboard.views.revision_history import _continuous_chart
@@ -60,7 +64,24 @@ def _continuity_summary(payload):
             statuses == {'full'})
 
 
+def _coverage_counts(rows):
+    return {status: sum(row['coverage'] == status for row in rows) for status in ('full', 'data', 'gap')}
+
+
+def _period_details(rows):
+    return [{"Bắt đầu UTC": row['interval_start'], "Kết thúc UTC": row['interval_end'],
+             "Coverage": row['coverage'].capitalize(),
+             "Kỳ chưa trọn": (_utc(row['interval_start']) != _utc(row['bucket_start'])
+                                or _utc(row['interval_end']) != _utc(row['bucket_end']))
+             if 'bucket_start' in row and 'bucket_end' in row else None,
+             "Revision quan sát": (None if row['coverage'] == 'gap' and not row['observed_revision_count']
+                                    else row['observed_revision_count'])} for row in rows]
+
+
 def _render_history(client, wiki, period):
+    if os.environ.get("DASHBOARD_HISTORY_SOURCE") == "publication":
+        _render_publication(client, wiki, period)
+        return
     result = client.get_continuous_page_scope(wiki)
     if result.state != "ok":
         st.error(result.message or "Chưa đọc được phạm vi dữ liệu lịch sử.")
@@ -73,9 +94,8 @@ def _render_history(client, wiki, period):
     last_date = (end - timedelta(microseconds=1)).date()
     default_first = max(start.date(), last_date - timedelta(days=29)) if period == "day" else start.date()
     scope_key = f"{wiki}_{start.isoformat()}_{period}"
-    dates = st.date_input("Khoảng ngày (UTC)", value=(default_first, last_date),
-                          min_value=start.date(), max_value=last_date,
-                          key=f"overview_history_range_{scope_key}")
+    dates = date_range("Khoảng ngày (UTC)", default=(default_first, last_date),
+                       minimum=start.date(), maximum=last_date, key=f"overview_history_range_{scope_key}")
     if not isinstance(dates, (list, tuple)) or len(dates) != 2:
         st.info("Chọn ngày bắt đầu và ngày kết thúc.")
         return
@@ -86,6 +106,8 @@ def _render_history(client, wiki, period):
     result = client.get_policy2_revisions(wiki, start=lower, end=upper, period=period)
     if result.state != "ok":
         st.error(result.message or "Chưa đọc được dữ liệu trong khoảng đã chọn.")
+        if scope.get("tx") and upper > _utc(scope["tx"]) and result.status_code == 503:
+            st.info("Có thể thử chọn khoảng kết thúc trước T_x; dữ liệu sau T_x cần nguồn continuity sẵn sàng.")
         return
     payload = result.payload
     total, complete = _continuity_summary(payload)
@@ -102,6 +124,10 @@ def _render_history(client, wiki, period):
                 if previous_complete and baseline:
                     delta = f"{(total - baseline) * 100 / baseline:+.1f}% so với kỳ trước"
     st.metric("Revision quan sát", "Chưa biết" if total is None else f"{total:,}", delta=delta)
+    counts = _coverage_counts(payload['data'])
+    unit = "ngày" if period == "day" else "tháng"
+    for col, status in zip(st.columns(3), ('full', 'data', 'gap'), strict=True):
+        col.metric(status.capitalize(), f"{counts[status]} kỳ {unit}")
     if any(segment['status'] == 'gap' for segment in payload['segments']):
         st.warning("Khoảng chọn có Gap; số revision quan sát có thể chưa đầy đủ.")
     known = [row for row in payload['data'] if row['coverage'] == 'full' or row['observed_revision_count'] > 0]
@@ -109,6 +135,53 @@ def _render_history(client, wiki, period):
         st.altair_chart(_continuous_chart(known, axis_title="Thời gian (UTC)"), use_container_width=True)
     else:
         st.info("Chưa biết số revision trong khoảng Gap.")
+    st.subheader("Chi tiết kỳ")
+    st.dataframe(_period_details(payload['data']), hide_index=True, use_container_width=True)
+
+
+def _render_publication(client, wiki, period):
+    scope = client.get_history_revisions(wiki, period=period)
+    if scope.state not in {"ok", "empty"}:
+        st.error(scope.message or "Chưa đọc được dữ liệu lịch sử.")
+        return
+    publication = scope.payload
+    start, end = _utc(publication["publication_start"]), _utc(publication["publication_end"])
+    last = (end - timedelta(microseconds=1)).date()
+    default = max(start.date(), last - timedelta(days=29)) if period == "day" else start.date()
+    st.caption(f"Dữ liệu snapshot cố định đến {end:%Y-%m-%d %H:%M} UTC; không tự cập nhật theo LIVE.")
+    dates = date_range("Khoảng ngày (UTC)", default=(default, last), minimum=start.date(), maximum=last,
+                       key=f"overview_publication_{wiki}_{period}_{publication['dataset_version']}")
+    if not isinstance(dates, (list, tuple)) or len(dates) != 2:
+        st.info("Chọn ngày bắt đầu và ngày kết thúc.")
+        return
+    lower, upper = _history_window(dates[0], dates[1], period, start, end)
+    if lower >= upper:
+        st.warning("Khoảng thời gian không hợp lệ.")
+        return
+    result = client.get_history_revisions(wiki, start=lower, end=upper, period=period,
+                                          expected_version=publication["dataset_version"])
+    if result.state not in {"ok", "empty"}:
+        st.error(result.message or "Chưa đọc được dữ liệu lịch sử.")
+        return
+    if not same_publication(publication, result.payload):
+        st.error("Publication vừa thay đổi; hãy tải lại.")
+        return
+    rows = result.payload["data"]
+    total = sum(row['revision_count'] for row in rows)
+    unknown = total == 0 and any(row['coverage'] == 'gap' for row in rows)
+    st.metric("Revision quan sát", "Chưa biết" if unknown else f"{total:,}")
+    if result.payload["coverage"] == "gap":
+        st.warning("Khoảng chọn có Gap; số revision quan sát có thể chưa đầy đủ.")
+    rows = [row for row in rows if row["coverage"] != "gap" or row["revision_count"] > 0]
+    if rows:
+        chart = (alt.Chart(alt.Data(values=rows)).mark_bar(color="#1688ee")
+                 .encode(x=alt.X("interval_start:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc")),
+                         x2="interval_end:T", y=alt.Y("revision_count:Q", title="Revision quan sát"),
+                         tooltip=["interval_start:T", "interval_end:T", "revision_count:Q"])
+                 .properties(height=300))
+        st.altair_chart(chart, use_container_width=True)
+    else:
+        st.info("Không có dữ liệu đã biết để vẽ trong khoảng đã chọn.")
 
 
 def render(client: APIClient, wiki: str):

@@ -50,7 +50,7 @@ def build_activity_chart(summary: ActivitySummary, field: str) -> alt.Chart:
             tooltip=[alt.Tooltip("utc:N", title="Thời gian"),
                      alt.Tooltip("value:Q", title=axis_label)],
         )
-        .properties(height=260)
+        .properties(height=300)
     )
 
 
@@ -72,14 +72,14 @@ def build_activity_breakdown_chart(summary: ActivitySummary) -> alt.Chart | None
         .mark_arc(innerRadius=55, outerRadius=100)
         .encode(
             theta=alt.Theta("count:Q"),
-            color=alt.Color("category:N", title=None,
+            color=alt.Color("category:N", title=None, legend=alt.Legend(orient="bottom", direction="horizontal"),
                             scale=alt.Scale(domain=["Chỉnh sửa", "Trang mới", "Sự kiện khác"],
                                             range=["#1688ee", "#1c49a0", "#a1b1c5"])),
             tooltip=[alt.Tooltip("category:N", title="Loại"),
                      alt.Tooltip("count:Q", title="Số sự kiện"),
                      alt.Tooltip("percentage:Q", title="Tỷ lệ (%)", format=".1f")],
         )
-        .properties(height=240)
+        .properties(height=320)
     )
 
 
@@ -103,7 +103,7 @@ def build_edit_breakdown_chart(summary: ActivitySummary) -> alt.Chart | None:
                      alt.Tooltip("count:Q", title="Số chỉnh sửa"),
                      alt.Tooltip("percentage:Q", title="Tỷ lệ (%)", format=".1f")],
         )
-        .properties(height=150)
+        .properties(height=180)
     )
 
 
@@ -126,7 +126,7 @@ def build_group_trend_chart(summary: ActivitySummary) -> alt.Chart:
                      alt.Tooltip("group:N", title="Nhóm"),
                      alt.Tooltip("value:Q", title="Số chỉnh sửa")],
         )
-        .properties(height=240)
+        .properties(height=270)
     )
 
 
@@ -139,19 +139,23 @@ def render_charts(summary: ActivitySummary) -> None:
     )
     st.altair_chart(build_activity_chart(summary, ACTIVITY_OPTIONS[metric]), use_container_width=True)
 
-    st.subheader("Cơ cấu hoạt động")
-    breakdown = build_activity_breakdown_chart(summary)
-    if breakdown is None:
-        st.info("Không có sự kiện để tính cơ cấu trong dữ liệu đã nhận.")
-    else:
-        st.altair_chart(breakdown, use_container_width=True)
+    with st.container(key="overview_secondary"):
+        left, right = st.columns(2)
+        with left:
+            st.subheader("Cơ cấu hoạt động")
+            breakdown = build_activity_breakdown_chart(summary)
+            if breakdown is None:
+                st.info("Không có sự kiện để tính cơ cấu trong dữ liệu đã nhận.")
+            else:
+                st.altair_chart(breakdown, use_container_width=True)
 
-    st.subheader("Đặc điểm chỉnh sửa")
-    edits = build_edit_breakdown_chart(summary)
-    if edits is None:
-        st.info("Không có chỉnh sửa để tính tỷ lệ trong dữ liệu đã nhận.")
-    else:
-        st.altair_chart(edits, use_container_width=True)
+        with right:
+            st.subheader("Đặc điểm chỉnh sửa")
+            edits = build_edit_breakdown_chart(summary)
+            if edits is None:
+                st.info("Không có chỉnh sửa để tính tỷ lệ trong dữ liệu đã nhận.")
+            else:
+                st.altair_chart(edits, use_container_width=True)
 
     st.subheader("Xu hướng chỉnh sửa theo nhóm")
     st.altair_chart(build_group_trend_chart(summary), use_container_width=True)

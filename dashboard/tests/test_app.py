@@ -258,7 +258,7 @@ def all_text(elements):
 def test_dashboard_omits_requested_metadata_and_uses_confirm_button(server, page):
     app = run_app()
     if page != "Overview":
-        app.radio(key="page").set_value(page).run()
+        app.button(key=f"nav_{page}").click().run()
     captions = all_text(app.caption)
     for removed in (
         "Mode:", "Phản hồi API lúc:", "tổng toàn cầu", "updated_at:",
@@ -268,8 +268,7 @@ def test_dashboard_omits_requested_metadata_and_uses_confirm_button(server, page
         "Dữ liệu hiển thị theo wiki được chọn",
     ):
         assert removed not in captions
-    assert app.button(key="refresh").label == "Xác nhận"
-    assert app.radio(key="page").proto.label_visibility.value == 2
+    assert app.button(key="refresh").label == "Apply changes"
 
 
 def test_overview_renders_api_counts_and_selected_window_metadata(server):
@@ -292,6 +291,7 @@ def test_overview_renders_api_counts_and_selected_window_metadata(server):
 def test_wiki_selector_fetches_the_chosen_wiki(server):
     app = run_app()
     app.selectbox(key="wiki").set_value("viwiki").run()
+    app.button(key="refresh").click().run()
 
     assert not app.exception
     assert server["requests"][-1].url.params["wiki"] == "viwiki"
@@ -384,11 +384,11 @@ def test_selected_range_survives_refresh(server):
     server["rows"].append(
         {**ROW, "window_start": "2026-09-28T10:01:00Z", "window_end": "2026-09-28T10:02:00Z"}
     )
-    app.button(key="refresh").click().run()
+    app.run()
     assert app.selectbox(key="overview_minutes").value == 5
 
     server["rows"].remove(old)
-    app.button(key="refresh").click().run()
+    app.run()
     assert not app.exception
     assert app.metric[0].value == "14"
 
@@ -396,7 +396,7 @@ def test_selected_range_survives_refresh(server):
 def test_manual_refresh_fetches_new_api_values(server):
     app = run_app()
     server["rows"][0]["event_count"] = 11
-    app.button(key="refresh").click().run()
+    app.run()
 
     assert not app.exception
     assert app.metric[0].value == "11"
@@ -428,7 +428,7 @@ def test_api_outage_shows_an_error_without_counts(server, failure):
 
 def test_trending_renders_table_links_and_provisional_metadata(server):
     app = run_app()
-    app.radio(key="page").set_value("Trending").run()
+    app.button(key="nav_Trending").click().run()
 
     assert not app.exception
     assert len(app.dataframe) == 1
@@ -444,9 +444,10 @@ def test_trending_renders_table_links_and_provisional_metadata(server):
 
 def test_trending_filters_and_refresh_state(server):
     app = run_app()
-    app.radio(key="page").set_value("Trending").run()
-    assert app.toggle(key="trending_auto_refresh").value is True
-    app.toggle(key="trending_auto_refresh").set_value(False).run()
+    app.button(key="nav_Trending").click().run()
+    assert app.toggle(key="sidebar_auto_draft_trending").value is True
+    app.toggle(key="sidebar_auto_draft_trending").set_value(False).run()
+    app.button(key="refresh").click().run()
     app.selectbox(key="trends_duration").set_value(15).run()
     app.selectbox(key="trends_namespace").set_value("Bài viết").run()
     assert not app.exception
@@ -454,9 +455,9 @@ def test_trending_filters_and_refresh_state(server):
     assert calls[-1].url.params["duration_minutes"] == "15"
     assert calls[-1].url.params["namespace"] == "0"
     assert calls[-1].url.params["limit"] == "10"
-    app.radio(key="page").set_value("Overview").run()
-    app.radio(key="page").set_value("Trending").run()
-    assert app.toggle(key="trending_auto_refresh").value is False
+    app.button(key="nav_Overview").click().run()
+    app.button(key="nav_Trending").click().run()
+    assert app.toggle(key="sidebar_auto_draft_trending").value is False
     assert app.selectbox(key="trends_duration").value == 15
     assert not app.warning
 
@@ -464,14 +465,14 @@ def test_trending_filters_and_refresh_state(server):
 def test_trending_handles_empty_and_capacity_exceeded(server):
     server["trends_rows"] = []
     app = run_app()
-    app.radio(key="page").set_value("Trending").run()
+    app.button(key="nav_Trending").click().run()
     assert not app.exception
     assert not app.dataframe
     assert "chưa có dữ liệu xu hướng" in all_text(app.info).lower()
 
     server["trends_status"] = 503
     server["trends_error_detail"] = {"code": "CAPACITY_EXCEEDED", "message": "Over 5000 rows"}
-    app.button(key="refresh").click().run()
+    app.run()
     assert not app.exception
     assert app.error
     assert "5.000" in all_text(app.error)
@@ -479,7 +480,7 @@ def test_trending_handles_empty_and_capacity_exceeded(server):
 
 def test_suspicious_edits_renders_disclaimer_bot_filter_and_event_detail(server):
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
 
     assert not app.exception
     assert not app.warning
@@ -503,14 +504,14 @@ def test_suspicious_edits_renders_disclaimer_bot_filter_and_event_detail(server)
 def test_suspicious_edits_handles_empty_and_outage(server):
     server["suspicious_rows"] = []
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
 
     assert not app.exception
     assert not app.dataframe
     assert "không có chỉnh sửa đáng ngờ" in all_text(app.info).lower()
 
     server["suspicious_status"] = 503
-    app.button(key="refresh").click().run()
+    app.run()
     assert not app.exception
     assert app.error
 
@@ -521,7 +522,7 @@ def test_suspicious_filters_and_scores_above_previous_maximum(server):
         SUSPICIOUS_BOT_ROW,
     ]
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
     app.selectbox(key="suspicious_signal_enwiki").set_value("Dấu hiệu hoàn tác").run()
     assert not app.exception
     assert app.dataframe[0].value.iloc[0]["Điểm"] == 85
@@ -532,7 +533,7 @@ def test_suspicious_filters_and_scores_above_previous_maximum(server):
 
 def test_suspicious_missing_selection_clears_pause(server):
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
     app.session_state["suspicious_selected_event_enwiki"] = "evt-human-1"
     app.session_state["suspicious_paused_enwiki"] = True
     server["suspicious_rows"] = []
@@ -546,7 +547,7 @@ def test_suspicious_missing_selection_clears_pause(server):
 def test_suspicious_detail_rejects_wrong_wiki(server):
     server["event_detail"] = {**EVENT_DETAIL, "wiki": "viwiki"}
     app = run_app()
-    app.radio(key="page").set_value("Suspicious Edits").run()
+    app.button(key="nav_Suspicious Edits").click().run()
     app.session_state["suspicious_selected_event_enwiki"] = "evt-human-1"
     app.run()
     assert any("không khớp Wikipedia" in item.value for item in app.error)
@@ -561,7 +562,7 @@ def test_system_status_uses_actual_cassandra_readiness_and_only_kafka_configurat
         "dependencies": {"cassandra": "unavailable"},
     }
     app = run_app()
-    app.radio(key="page").set_value("System Status").run()
+    app.button(key="nav_System Status").click().run()
 
     assert not app.exception
     assert server["requests"][-1].url.path == "/health"

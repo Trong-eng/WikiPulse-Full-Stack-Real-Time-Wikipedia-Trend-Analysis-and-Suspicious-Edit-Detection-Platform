@@ -162,10 +162,11 @@ def test_live_continuity_survives_missing_frozen_publication(live_view):
     app = live_view["app"]
     assert not app.exception
     assert any(metric.label == "T_x · LIVE (UTC)" and "09:20" in metric.value for metric in app.metric)
-    assert "generation: 7" in text(app) and "policy_version: 2" in text(app)
+    assert "generation:" not in text(app) and "Khoảng LIVE đang xem:" not in text(app)
+    assert "Coverage của kỳ là full/data/gap" not in text(app)
     segments = next(table.value for table in app.dataframe if "status" in table.value.columns)
     assert list(segments["status"]) == ["full", "data", "gap"]
-    assert len(app.get("arrow_vega_lite_chart")) == 1
+    assert len(app.get("arrow_vega_lite_chart")) == 2  # interval timeline and revision counts
     paths = [request.url.path for request in live_view["requests"]]
     assert paths.count("/api/v2/history/continuous-revisions") == 1
     assert "/api/v1/history/continuity" not in paths
@@ -177,14 +178,15 @@ def test_live_outage_removes_prior_counts_chart_and_tx(live_view):
     app.run()
     assert not app.exception and not app.get("arrow_vega_lite_chart")
     assert not any(metric.label == "T_x · LIVE (UTC)" for metric in app.metric)
-    assert "LIVE" in text(app) and "503" in text(app) and "Chưa biết" in text(app)
+    assert "Chưa thể tải dữ liệu continuity" in text(app)
+    assert "API hiện trả về HTTP 503" in text(app)
     assert "synthetic-secret" not in text(app)
 
 
 def test_gap_series_has_no_zero_bar(live_view):
     live_view["gap"] = True
     app = live_view["app"].run()
-    assert not app.exception and not app.get("arrow_vega_lite_chart")
+    assert not app.exception and len(app.get("arrow_vega_lite_chart")) == 1  # timeline only
     assert "Chưa biết" in text(app)
     assert any("status" in table.value.columns for table in app.dataframe)
 

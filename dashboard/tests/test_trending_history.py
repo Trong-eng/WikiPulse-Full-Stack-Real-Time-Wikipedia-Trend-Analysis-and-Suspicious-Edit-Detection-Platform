@@ -88,7 +88,7 @@ def test_history_ranking_shows_page_id_scope_and_snapshot_end(server, monkeypatc
                         APIResult("ok" if rows else "empty", ranking))
     monkeypatch.setattr("dashboard.views.trending_history.resolve_titles", lambda *_args: {})
     app = run_app()
-    app.radio(key="page").set_value("Trending").run()
+    app.button(key="nav_Trending").click().run()
     app.selectbox(key="trends_period").set_value("Ngày").run()
     assert not app.exception
     assert len(app.metric) == 1 and app.metric[0].label == "Revision có thông tin trang"
@@ -110,7 +110,7 @@ def test_history_ranking_error_does_not_show_previous_counts(server, monkeypatch
                         APIResult("unavailable", status_code=503, message="Chưa sẵn sàng"))
     monkeypatch.setattr("dashboard.views.trending_history.resolve_titles", lambda *_args: {})
     app = run_app()
-    app.radio(key="page").set_value("Trending").run()
+    app.button(key="nav_Trending").click().run()
     app.selectbox(key="trends_period").set_value("Tháng").run()
     assert not app.exception and app.metric and app.dataframe
     state["ok"] = False

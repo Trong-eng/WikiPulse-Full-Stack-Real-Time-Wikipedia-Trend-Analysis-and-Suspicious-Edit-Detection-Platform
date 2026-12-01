@@ -204,10 +204,10 @@ def test_frozen_history_auto_refresh_defaults_off_and_live_keeps_its_preference(
             "/frozen-continuous-revisions") else httpx.Response(503, json={"detail": {"code": "DEPENDENCY_UNAVAILABLE"}})
     )}))
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
-    app.radio(key="page").set_value("Revision History").run()
+    app.button(key="nav_Revision History").click().run()
     assert not app.exception
-    assert app.toggle(key="history_frozen_auto_refresh").value is False
+    assert app.toggle(key="sidebar_auto_draft_history_frozen").value is False
     monkeypatch.delenv("DASHBOARD_FROZEN_WINDOWS")
     app.run()
     assert not app.exception
-    assert app.toggle(key="history_auto_refresh").value is True
+    assert app.toggle(key="sidebar_auto_draft_history").value is True

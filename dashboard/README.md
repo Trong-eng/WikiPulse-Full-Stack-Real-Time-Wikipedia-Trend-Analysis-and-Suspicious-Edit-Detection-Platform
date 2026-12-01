@@ -12,11 +12,17 @@ Dashboard cung cấp 5 trang đọc dữ liệu từ FastAPI (LIVE qua Cassandra
 - **System Status**: Kiểm tra readiness API/Cassandra từ `GET /health`; Kafka chưa được kiểm tra. Lịch sử trạng thái và thời gian phản hồi chỉ lưu tối đa một giờ trong phiên dashboard, không giám sát liên tục khi người dùng rời phiên.
 - **Revision History**: Hiển thị T_x, độ trễ, số revision canonical và segments continuity LIVE theo wiki; chọn khoảng UTC và kỳ ngày/tuần/tháng. Publication đóng băng, coverage và provenance theo version vẫn ở phần riêng; nguồn fixture luôn ghi rõ **REPLAY · replay_fixture**.
 
+Sidebar nhóm các trang thành Workspace và Data & Infrastructure. Overview lịch sử
+đếm các kỳ có nhãn Full/Data/Gap; một kỳ có thể chưa trọn hoặc có nhiều trạng thái,
+hãy xem các interval trong Revision History để biết ranh giới. Timeline continuity
+dùng các khoảng từ cùng response; ảnh chụp luôn có nhãn riêng và không phải LIVE.
+System Status không phụ thuộc wiki; Kafka chưa có health check.
+
 ### Cấu trúc mã nguồn
 
 ```text
 dashboard/
-├── app.py                   # Entrypoint: cấu hình sidebar, router, auto-refresh 15s
+├── app.py                   # Entrypoint: cấu hình sidebar, router, auto-refresh 60s
 ├── api_client.py            # Client HTTP kết nối FastAPI qua httpx, chuẩn hóa state và lỗi v0.2
 ├── history_contract.py      # Whitelist/schema lịch sử, biên UTC, kiểm scope/version/kỳ
 ├── views/
@@ -74,10 +80,19 @@ streamlit run dashboard/app.py
 
 - Overview, Trending và Suspicious Edits mặc định tự làm mới mỗi 60 giây, có thể tắt; Suspicious Edits tạm dừng khi chọn sự kiện và cho phép tiếp tục.
 - System Status mặc định tự kiểm tra mỗi 30 giây, có thể tắt hoặc chọn 10/30/60 giây; nút kiểm tra ngay thực hiện yêu cầu mới.
-- Người dùng có thể nhấn nút **"Xác nhận"** tại sidebar để cập nhật tức thì.
-- Revision History dùng nhịp làm mới của trang (60 giây khi bật tự làm mới), tương tác hoặc nút làm mới ở sidebar. Chế độ theo dõi tính lại 60 phút gần nhất mỗi lượt; không cache response/count/chart hoặc thay bằng dữ liệu cũ khi lỗi.
+- Các thay đổi Wikipedia hoặc tự cập nhật trong sidebar chỉ có hiệu lực khi nhấn **Apply changes**; nút bị vô hiệu nếu chưa có thay đổi. System Status có nút kiểm tra ngay riêng.
+- Revision History dùng nhịp làm mới của trang (60 giây khi bật tự làm mới) hoặc tương tác. Chế độ theo dõi tính lại 60 phút gần nhất mỗi lượt; không cache response/count/chart hoặc thay bằng dữ liệu cũ khi lỗi.
 
 ## LIVE continuity của revision
+
+### Snapshot publication cho dashboard
+
+Đặt `DASHBOARD_HISTORY_SOURCE=publication` để Overview và Trending ngày/tháng
+dùng API publication v1 và chỉ số revision quan sát từ snapshot cố định; Revision
+History hiển thị publication và không yêu cầu continuity LIVE. Giá trị mặc định
+là continuity hiện tại; không tự chuyển nguồn khi API lỗi. API cần cấu hình cả
+publication và page index theo wiki. Các revision thiếu page ID không thuộc bảng
+xếp hạng. Snapshot không tự tiến theo LIVE và không công bố T_x hoặc Full/Data/Gap.
 
 ### Chế độ thử nghiệm ảnh chụp (opt-in)
 
@@ -95,7 +110,7 @@ biên event-time, không phải thời điểm chụp chính xác; UI hiển th�
 T_x của ảnh chụp, không coi đây là trạng thái realtime. Request frozen dùng timeout
 120 giây riêng; timeout các endpoint LIVE giữ nguyên. Bỏ biến để dùng v1 như trước.
 Trong chế độ ảnh chụp, tự động cập nhật mặc định tắt và có tùy chọn riêng với LIVE;
-người dùng vẫn có thể bật lại hoặc nhấn Xác nhận. Điều này tránh liên tục kiểm hash
+người dùng vẫn có thể bật lại bằng Apply changes. Điều này tránh liên tục kiểm hash
 snapshot lớn khi chưa có thiết kế immutable-copy được nghiệm thu.
 Đây là prototype, chưa deploy hoặc chuyển EKS; hash snapshot lớn và trust anchor API
 vẫn cần review và benchmark trước khi bật. Overview/Trending lịch sử dùng canonical

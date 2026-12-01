@@ -315,8 +315,7 @@ def history_server(monkeypatch):
 
 def history_app():
     app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
-    assert "Revision History" in app.radio(key="page").options
-    return app.radio(key="page").set_value("Revision History").run()
+    return app.button(key="nav_Revision History").click().run()
 
 
 def visible_text(app):
@@ -336,8 +335,6 @@ def test_history_page_uses_publication_bounds_and_labels_fixture(history_server)
     assert "REPLAY" in text and "fixture" in text and VERSION in text
     assert "unverified" not in text and "exclusive" in text and "partial" in text
     assert "synthetic-secret" not in text
-    assert set(app.radio(key="page").options) == {
-        "Overview", "Trending", "Suspicious Edits", "System Status", "Revision History"}
     app.selectbox(key="history_period").set_value("week").run()
     assert not app.exception and app.metric[0].value == "5"
 
@@ -356,14 +353,15 @@ def test_history_refresh_runs_each_minute_and_preserves_opt_out(history_server, 
     app = history_app()
     assert not app.exception
     assert intervals[-1] == "60s"
-    assert app.toggle(key="history_auto_refresh").value is True
-    app.toggle(key="history_auto_refresh").set_value(False).run()
+    assert app.toggle(key="sidebar_auto_draft_history").value is True
+    app.toggle(key="sidebar_auto_draft_history").set_value(False).run()
+    app.button(key="refresh").click().run()
     assert not app.exception
     assert intervals[-1] is None
-    app.radio(key="page").set_value("Overview").run()
-    app.radio(key="page").set_value("Revision History").run()
+    app.button(key="nav_Overview").click().run()
+    app.button(key="nav_Revision History").click().run()
     assert not app.exception
-    assert app.toggle(key="history_auto_refresh").value is False
+    assert app.toggle(key="sidebar_auto_draft_history").value is False
     assert intervals[-1] is None
 
 
@@ -388,14 +386,17 @@ def test_zero_is_observed_and_outage_never_reuses_prior_chart(history_server):
     app = history_app()
     assert app.metric[0].value == "0" and len(app.get("arrow_vega_lite_chart")) == 1
     history_server["status"] = 503
-    app.button(key="refresh").click().run()
+    app.run()
     assert not app.exception
     assert not app.get("arrow_vega_lite_chart")
     assert not any(metric.value == "0" for metric in app.metric)
     assert "synthetic-secret" not in visible_text(app)
     history_server["status"] = 404
-    app.button(key="refresh").click().run()
-    assert "publication" in visible_text(app).lower()
+    app.run()
+    assert "Chưa có dữ liệu publication" in visible_text(app)
+    assert "được chọn cho Wikipedia này" in visible_text(app)
+    assert app.metric[0].value == "—"
+    assert app.selectbox(key="history_period").options == ["Nhóm theo ngày", "Nhóm theo tuần", "Nhóm theo tháng"]
     assert not app.get("arrow_vega_lite_chart")
 
 
@@ -412,7 +413,7 @@ def test_selected_scope_counts_only_requested_days_and_rejects_version_race(hist
     assert not app.exception and app.metric[0].value == "3"
     assert len(app.get("arrow_vega_lite_chart")) == 1
     history_server["changed_query_version"] = True
-    app.button(key="refresh").click().run()
+    app.run()
     assert not app.exception and not app.get("arrow_vega_lite_chart")
     assert not any(metric.value in {"3", "5"} for metric in app.metric)
 
@@ -445,6 +446,7 @@ def test_wiki_change_resets_scope_and_does_not_reuse_fixture_label(history_serve
     app = history_app()
     app.text_input(key="history_start").set_value("2026-11-01T00:00:00Z").run()
     app.selectbox(key="wiki").set_value("viwiki").run()
+    app.button(key="refresh").click().run()
     assert not app.exception
     assert app.text_input(key="history_start").value == "2026-11-02T00:00:00Z"
     assert app.text_input(key="history_end").value == END
@@ -455,9 +457,10 @@ def test_wiki_change_resets_scope_and_does_not_reuse_fixture_label(history_serve
 
 def test_wiki_change_on_another_page_resets_history_scope(history_server):
     app = history_app()
-    app.radio(key="page").set_value("System Status").run()
+    app.button(key="nav_System Status").click().run()
     app.selectbox(key="wiki").set_value("viwiki").run()
-    app.radio(key="page").set_value("Revision History").run()
+    app.button(key="refresh").click().run()
+    app.button(key="nav_Revision History").click().run()
     assert not app.exception
     assert app.text_input(key="history_start").value == "2026-11-02T00:00:00Z"
     assert app.text_input(key="history_end").value == END
@@ -468,8 +471,9 @@ def test_wiki_change_on_another_page_resets_history_scope(history_server):
 def test_return_to_history_after_widgets_are_removed_restores_scope(history_server):
     app = history_app()
     app.selectbox(key="wiki").set_value("viwiki").run()
-    app.radio(key="page").set_value("System Status").run()
-    app.radio(key="page").set_value("Revision History").run()
+    app.button(key="refresh").click().run()
+    app.button(key="nav_System Status").click().run()
+    app.button(key="nav_Revision History").click().run()
     assert not app.exception
     assert app.text_input(key="history_start").value == "2026-11-02T00:00:00Z"
     assert app.text_input(key="history_end").value == END
