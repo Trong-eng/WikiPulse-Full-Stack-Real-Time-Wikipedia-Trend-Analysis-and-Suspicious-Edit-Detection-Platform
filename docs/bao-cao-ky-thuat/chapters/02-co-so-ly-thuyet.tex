@@ -379,17 +379,20 @@ trực quan hóa dữ liệu tương tác. WikiPulse sử dụng Streamlit
 để phát triển dashboard, hiển thị các chỉ số thống kê, biểu đồ 
 xu hướng và danh sách các chỉnh sửa đáng ngờ trên Wikipedia.
 
-\section{Dữ liệu revision lịch sử}
+\section{Dữ liệu lịch sử và tính liên tục của dữ liệu}
 
-MediaWiki History cung cấp dữ liệu lịch sử theo các đợt công
-bố, vì vậy một đợt dữ liệu không nhất thiết bao phủ đến thời
-điểm hiện tại. EventStreams cung cấp sự kiện mới nhưng kết nối
-có thể gián đoạn. RecentChanges cung cấp các thay đổi gần đây
-trong phạm vi nguồn còn lưu, giúp đối soát khoảng cần bổ sung.
-Một revision được phân biệt bằng mã wiki và mã revision, giúp
-đối chiếu các bản ghi xuất hiện ở nhiều nguồn.
+MediaWiki History công bố dữ liệu lịch sử theo từng đợt, nên 
+dữ liệu của một đợt có thể chưa cập nhật đến thời điểm hiện tại. 
+Trong khi đó, EventStreams cung cấp các sự kiện mới nhưng kết nối 
+có thể bị gián đoạn. WikiPulse sử dụng RecentChanges để bổ sung và 
+đối chiếu các revision trong khoảng thời gian nguồn này còn lưu. 
+Mỗi revision được nhận diện bằng cặp mã wiki và mã revision, giúp 
+đối chiếu cùng một lần chỉnh sửa khi dữ liệu xuất hiện ở nhiều nguồn.
 
-Trong WikiPulse, $T_x$ là mốc cuối của khoảng liên tục theo
-chính sách xử lý của dự án. Các trạng thái Full, Data và Gap
-giúp phân biệt khoảng đã xử lý liên tục với dữ liệu quan sát
-hoặc khoảng chưa đủ thông tin sau mốc này.
+Để theo dõi tính liên tục của dữ liệu, WikiPulse sử dụng mốc $T_x$ 
+làm thời điểm kết thúc của khoảng đã được xử lý liên tục theo quy 
+trình của hệ thống. Các khoảng trước $T_x$ được gắn trạng thái Full. 
+Sau mốc này, Data cho biết hệ thống đã ghi nhận revision trong khoảng 
+tương ứng, còn Gap biểu thị khoảng chưa đủ thông tin để xác nhận tính 
+liên tục của dữ liệu. Vì vậy, trạng thái Gap không có nghĩa là không có 
+chỉnh sửa trong khoảng thời gian đó.

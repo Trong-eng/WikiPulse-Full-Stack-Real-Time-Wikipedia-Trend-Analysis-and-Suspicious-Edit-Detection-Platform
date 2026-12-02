@@ -1,2 +1,49 @@
-<?xml version='1.0' encoding='utf-8'?>
-<mxfile host="app.diagrams.net" compressed="false"><diagram id="timeline-tx-continuity" name="Phạm vi dữ liệu theo mốc T_x"><mxGraphModel grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1200" pageHeight="420" background="#FFFFFF"><root><mxCell id="0" /><mxCell id="1" parent="0" /><mxCell id="title" parent="1" value="Phạm vi dữ liệu theo mốc T_x" vertex="1" style="text;html=1;whiteSpace=wrap;fontFamily=Arial;fontSize=30;fontStyle=1;fontColor=#183a63;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;"><mxGeometry x="30" y="12" width="1140" height="42" as="geometry" /></mxCell><mxCell id="subtitle" parent="1" value="Ví dụ minh họa: Full trước T_x; sau T_x là dữ liệu quan sát hoặc Gap." vertex="1" style="text;html=1;whiteSpace=wrap;fontFamily=Arial;fontSize=19;fontStyle=0;fontColor=#52677f;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;"><mxGeometry x="30" y="48" width="1140" height="32" as="geometry" /></mxCell><mxCell id="e0" parent="1" value="" edge="1" style="endArrow=block;endFill=1;strokeColor=#637b94;strokeWidth=2;rounded=0;"><mxGeometry relative="1" as="geometry"><mxPoint x="435" y="120" as="sourcePoint" /><mxPoint x="435" y="266" as="targetPoint" /></mxGeometry></mxCell><mxCell id="el0" parent="1" value="T_x hiện tại" vertex="1" style="text;html=1;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=0;fontColor=#52677f;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;"><mxGeometry x="450" y="117" width="260" height="22" as="geometry" /></mxCell><mxCell id="e1" parent="1" value="" edge="1" style="endArrow=block;endFill=1;strokeColor=#637b94;strokeWidth=2;rounded=0;"><mxGeometry relative="1" as="geometry"><mxPoint x="435" y="285" as="sourcePoint" /><mxPoint x="650" y="285" as="targetPoint" /></mxGeometry></mxCell><mxCell id="el1" parent="1" value="T_x tiến" vertex="1" style="text;html=1;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=0;fontColor=#52677f;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;"><mxGeometry x="470" y="260" width="260" height="22" as="geometry" /></mxCell><mxCell id="e2" parent="1" value="" edge="1" style="endArrow=block;endFill=1;strokeColor=#637b94;strokeWidth=2;rounded=0;"><mxGeometry relative="1" as="geometry"><mxPoint x="1100" y="270" as="sourcePoint" /><mxPoint x="1155" y="270" as="targetPoint" /></mxGeometry></mxCell><mxCell id="el2" parent="1" value="Thời gian UTC" vertex="1" style="text;html=1;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=0;fontColor=#52677f;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;"><mxGeometry x="945" y="250" width="260" height="22" as="geometry" /></mxCell><mxCell id="a" parent="1" value="Full&lt;br&gt;Liên tục theo chính sách" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=23;fontColor=#235940;fillColor=#e5f4eb;strokeColor=#47866c;strokeWidth=2;align=center;verticalAlign=middle;"><mxGeometry x="30" y="155" width="400" height="85" as="geometry" /></mxCell><mxCell id="b" parent="1" value="Data&lt;br&gt;Có revision quan sát" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=23;fontColor=#173b63;fillColor=#e8f1fb;strokeColor=#3f6fa4;strokeWidth=2;align=center;verticalAlign=middle;"><mxGeometry x="445" y="155" width="220" height="85" as="geometry" /></mxCell><mxCell id="c" parent="1" value="Gap&lt;br&gt;Chưa đủ thông tin" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=23;fontColor=#705416;fillColor=#fff4dc;strokeColor=#b98d36;strokeWidth=2;align=center;verticalAlign=middle;"><mxGeometry x="680" y="155" width="205" height="85" as="geometry" /></mxCell><mxCell id="d" parent="1" value="Data&lt;br&gt;Có revision quan sát" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=23;fontColor=#173b63;fillColor=#e8f1fb;strokeColor=#3f6fa4;strokeWidth=2;align=center;verticalAlign=middle;"><mxGeometry x="900" y="155" width="255" height="85" as="geometry" /></mxCell><mxCell id="e" parent="1" value="T_x chỉ tiến qua khoảng đã xử lý an toàn" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=23;fontColor=#354b61;fillColor=#f1f4f7;strokeColor=#92a2b4;strokeWidth=2;align=center;verticalAlign=middle;"><mxGeometry x="155" y="315" width="760" height="65" as="geometry" /></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="timeline-tx-continuity" name="Data Coverage Over Time">
+    <mxGraphModel dx="923" dy="1126" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="1000" pageHeight="380" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="full" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E5F3E9;strokeColor=#83B69A;strokeWidth=2.2;fontColor=#23503B;fontSize=22;fontStyle=0;align=center;verticalAlign=middle;spacing=6;" value="&lt;div style=&quot;font-size:24px;font-weight:bold;color:#23503B;&quot;&gt;Full&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#23503B;margin-top:6px;&quot;&gt;Processed continuously&lt;/div&gt;" vertex="1">
+          <mxGeometry height="84" width="270" x="60" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="data-1" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;fontColor=#1E3A5F;fontSize=22;fontStyle=0;align=center;verticalAlign=middle;spacing=6;" value="&lt;div style=&quot;font-size:24px;font-weight:bold;color:#1E3A5F;&quot;&gt;Data&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#1E3A5F;margin-top:6px;&quot;&gt;Revisions observed&lt;/div&gt;" vertex="1">
+          <mxGeometry height="84" width="200" x="330" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="gap" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=2.2;fontColor=#74551B;fontSize=22;fontStyle=0;align=center;verticalAlign=middle;spacing=6;" value="&lt;div style=&quot;font-size:24px;font-weight:bold;color:#74551B;&quot;&gt;Gap&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#74551B;margin-top:6px;&quot;&gt;Coverage uncertain&lt;/div&gt;" vertex="1">
+          <mxGeometry height="84" width="190" x="530" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="data-2" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;fontColor=#1E3A5F;fontSize=22;fontStyle=0;align=center;verticalAlign=middle;spacing=6;" value="&lt;div style=&quot;font-size:24px;font-weight:bold;color:#1E3A5F;&quot;&gt;Data&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#1E3A5F;margin-top:6px;&quot;&gt;Revisions observed&lt;/div&gt;" vertex="1">
+          <mxGeometry height="84" width="220" x="720" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="tx-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=19;fontColor=#1E3A5F;fontStyle=1;resizable=0;spacing=0;" value="Current Tₓ" vertex="1">
+          <mxGeometry height="26" width="116" x="272" y="58" as="geometry" />
+        </mxCell>
+        <mxCell id="tx-marker" edge="1" parent="1" style="edgeStyle=none;html=1;strokeColor=#8092A6;strokeWidth=2.5;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="330" y="86" as="sourcePoint" />
+            <mxPoint x="330" y="207" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tx-progress" edge="1" parent="1" style="edgeStyle=none;html=1;strokeColor=#8092A6;strokeWidth=2.5;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="330" y="226" as="sourcePoint" />
+            <mxPoint x="940" y="226" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tx-progress-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=18;fontColor=#43566C;fontStyle=1;resizable=0;spacing=0;" value="Tₓ advances" vertex="1">
+          <mxGeometry height="26" width="150" x="560" y="193" as="geometry" />
+        </mxCell>
+        <mxCell id="time-axis" edge="1" parent="1" style="edgeStyle=none;html=1;strokeColor=#8092A6;strokeWidth=2.2;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="60" y="276" as="sourcePoint" />
+            <mxPoint x="940" y="276" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="time-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=18;fontColor=#43566C;fontStyle=0;resizable=0;spacing=0;" value="Time (UTC)" vertex="1">
+          <mxGeometry height="25" width="122" x="818" y="244" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

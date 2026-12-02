@@ -143,32 +143,39 @@ quá trình chuẩn hóa dữ liệu đầu vào.
 
 \subsection{Kiểm thử trên Amazon EC2}
 
-Nhằm đánh giá khả năng triển khai WikiPulse trên một
-máy độc lập, nhóm thực hiện hai lượt kiểm thử trên
-Amazon EC2 với cấu hình Amazon Linux 2023, kiến trúc
+Nhằm đánh giá khả năng triển khai và vận hành WikiPulse
+trên một máy độc lập, nhóm thực hiện hai lượt kiểm thử
+trên Amazon EC2 với cấu hình Amazon Linux 2023, kiến trúc
 x86-64, 2 vCPU, 8 GiB RAM và ổ lưu trữ 30 GB.
 
-Môi trường được truy cập thông qua AWS Systems Manager.
-Trong cả hai lượt kiểm thử, mã nguồn được sử dụng tại
-commit \texttt{fb7ce454}.
+Người vận hành truy cập máy thông qua AWS Systems Manager
+mà không cần mở cổng truy cập từ bên ngoài. Cả hai lượt
+kiểm thử đều sử dụng mã nguồn tại commit
+\texttt{fb7ce454}.
 
 \begin{itemize}
-    \item \textbf{Lượt kiểm thử thứ nhất}: tải trực tiếp
-    mã nguồn từ kho GitHub và chuẩn bị môi trường thông
-    qua AWS Systems Manager.
+    \item \textbf{Lượt kiểm thử thứ nhất}: Tải mã nguồn
+    từ GitHub và chuẩn bị môi trường thông qua AWS
+    Systems Manager.
 
-    \item \textbf{Lượt kiểm thử thứ hai}: sử dụng Terraform
-    để tạo máy EC2 và tự động chuẩn bị môi trường thông
-    qua script khởi tạo máy.
+    \item \textbf{Lượt kiểm thử thứ hai}: Sử dụng Terraform
+    để khởi tạo máy EC2. Quá trình cài đặt phần mềm, tải
+    mã nguồn và chuẩn bị môi trường được thực hiện tự động
+    thông qua script khởi tạo máy.
 \end{itemize}
 
-Hai lượt kiểm thử đều sử dụng chế độ REPLAY với lưu trữ
-cục bộ. Thống kê hoạt động được ghi vào Cassandra, còn
-các kết quả phân tích khác được lưu dưới dạng Parquet.
+Lệnh \texttt{wikipulse-verify} kiểm tra trạng thái sẵn sàng
+của môi trường, phiên bản mã nguồn và thực hiện kiểm thử
+trong một môi trường Docker Compose riêng.
 
-Hình~\ref{fig:ec2-environment} minh họa quy trình tự động
-chuẩn bị môi trường và thực hiện kiểm thử REPLAY trên
-Amazon EC2 trong lượt kiểm thử thứ hai.
+Cả hai lượt kiểm thử đều sử dụng chế độ REPLAY với cấu
+hình lưu trữ cục bộ. Thống kê hoạt động được ghi vào
+Cassandra, còn các kết quả phân tích khác được lưu dưới
+dạng Parquet.
+
+Hình~\ref{fig:ec2-bootstrap} minh họa quy trình tự động
+khởi tạo môi trường và thực hiện kiểm thử trong lượt
+thứ hai.
 
 \begin{figure}[H]
     \centering
@@ -233,14 +240,6 @@ kiểm thử ở chế độ REPLAY trên môi trường EC2 đã chọn.
 Chế độ LIVE và cấu hình HDFS không nằm trong phạm vi
 của hai lượt kiểm thử này.
 
-Báo cáo và log kiểm thử được lưu lại trước khi thu hồi
-các tài nguyên AWS.
-\footnote{
-    Tài liệu kiểm thử:
-    \path{docs/plans/final-checker-nghiem-thu.md}
-    và \path{docs/plans/thanh-ec2-bootstrap.md}.
-}
-
 \subsection{Kiểm thử tính điểm xu hướng và điểm ưu tiên}
 
 Nhóm sử dụng dữ liệu mẫu để kiểm tra các quy tắc tính
@@ -259,8 +258,8 @@ Bảng~\ref{tab:priority-test}.
         \textbf{Trường hợp kiểm thử} &
         \textbf{Điểm thu được} \\
         \midrule
-        Chỉnh sửa không phải do bot thực hiện & 60 \\
-        Chỉnh sửa bởi bot & 50 \\
+        Xóa 500 byte, có dấu hiệu hoàn tác, ẩn danh không phải bot & 60 \\
+        Xóa 500 byte, có dấu hiệu hoàn tác, có đánh dấu bot & 50 \\
         Sự kiện tạo trang mới & 0 \\
         Sự kiện ghi nhật ký & 0 \\
         \bottomrule
@@ -269,7 +268,8 @@ Bảng~\ref{tab:priority-test}.
 
 Đối với phép kiểm thử tính điểm xu hướng, hai cửa sổ
 thời gian của một bộ dữ liệu mẫu riêng cho kết quả
-lần lượt là 0,0335 và 0,023.
+lần lượt là 0,0335 và 0,023. Hai bộ đầu vào tương ứng là
+$(e,u,b)=(2,1,40)$ và $(1,1,20)$.
 
 \section{Kiểm thử khả năng phục hồi}
 
@@ -610,6 +610,35 @@ UTC. RecentChanges trả về 7 revision cho enwiki và 0 cho viwiki;
 cho mỗi wiki. Khoảng gián đoạn và nguồn RecentChanges là thật,
 nhưng offset ACK được khởi tạo giả để thử, nên kết quả không
 chứng minh Kafka thực đã xử lý xong toàn bộ dữ liệu.
+
+\subsection{Kiểm tra triển khai thử trên EKS}
+
+Ngày 30/11/2026, nhóm kiểm tra môi trường EKS với dữ liệu LIVE
+và publication lịch sử cố định. Kết quả dưới đây là các mẫu tại
+thời điểm kiểm tra, không phải kết quả giám sát dài hạn.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả kiểm tra mẫu trên EKS}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Nội dung} & \textbf{Kết quả quan sát} \\
+        \midrule
+        Kết nối giao diện & HTTPS trả 200; WebSocket bắt tay thành công với mã 101. \\
+        Publication tháng 10/2026 & API trả 5.275.479 revision cho enwiki và 78.645 cho viwiki, khớp mẫu đối chiếu local. \\
+        Dashboard lịch sử & AppTest hai wiki có biểu đồ trên Overview, Trending và Revision History, không báo lỗi trong lượt kiểm tra. \\
+        Chuyển và phục hồi giao diện & Đã thử chuyển ingress về dashboard cũ rồi chuyển lại; mỗi trạng thái trả HTTPS 200 và WebSocket 101. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Publication là bản chụp cố định. Các kết quả trên chưa chứng minh
+việc chuyển canonical hay cơ chế cập nhật $T_x$ trên EKS đã
+hoàn tất; các nội dung đó tiếp tục được theo dõi trong kế hoạch
+triển khai. Chi tiết các lượt kiểm tra được ghi trong
+\texttt{docs/plans/thanh-eks-continuity-scale.md}.
 
 \section{Đánh giá khả năng lưu trữ và truy vấn}
 
