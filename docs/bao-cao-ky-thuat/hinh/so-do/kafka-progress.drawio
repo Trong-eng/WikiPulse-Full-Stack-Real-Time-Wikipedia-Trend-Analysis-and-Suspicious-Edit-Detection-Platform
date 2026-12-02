@@ -1,87 +1,61 @@
-<mxfile host="app.diagrams.net" compressed="false">
-  <diagram id="kafka-progress" name="Kafka Data Flow and Progress">
-    <mxGraphModel dx="923" dy="1126" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1660" pageHeight="940" background="#FFFFFF" math="0" shadow="0">
+<mxfile host="app.diagrams.net" agent="OpenAI" compressed="false">
+  <diagram id="kafka-progress" name="Collector, Kafka and Spark Progress">
+    <mxGraphModel dx="885" dy="785" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="800" pageHeight="310" background="#FFFFFF" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="section-data" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=17;fontColor=#71869C;fontStyle=1;spacing=0;" value="DATA FLOW" vertex="1">
-          <mxGeometry height="26" width="300" x="95" y="144" as="geometry" />
+        <mxCell id="collector" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=11;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;align=center;verticalAlign=middle;fontSize=21;fontColor=#1E3A5F;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:23px;line-height:1.12;color:#1E3A5F;font-weight:bold;&quot;&gt;LIVE collector&lt;/div&gt;" vertex="1">
+          <mxGeometry height="62" width="210" x="15" y="85" as="geometry" />
         </mxCell>
-        <mxCell id="collector" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.4;align=center;verticalAlign=middle;spacing=8;" value="&lt;div style=&quot;font-size:26px;font-weight:bold;color:#1E3A5F;&quot;&gt;Collector&lt;/div&gt;&lt;div style=&quot;font-size:19px;color:#43566C;margin-top:5px;&quot;&gt;LIVE / REPLAY&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#43566C;margin-top:5px;&quot;&gt;acks=all · up to 5 retries&lt;/div&gt;" vertex="1">
-          <mxGeometry height="150" width="420" x="90" y="225" as="geometry" />
+        <mxCell id="kafka" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=11;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;align=center;verticalAlign=middle;fontSize=21;fontColor=#1E3A5F;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:23px;line-height:1.12;color:#1E3A5F;font-weight:bold;&quot;&gt;Apache Kafka&lt;/div&gt;" vertex="1">
+          <mxGeometry height="62" width="210" x="295" y="85" as="geometry" />
         </mxCell>
-        <mxCell id="kafka" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#EAF2FC;strokeColor=#81A8D7;strokeWidth=2.4;align=center;verticalAlign=middle;spacing=8;" value="&lt;div style=&quot;font-size:26px;font-weight:bold;color:#1E3A5F;&quot;&gt;Apache Kafka&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#43566C;margin-top:5px;&quot;&gt;wikipedia.recentchange.raw&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#43566C;margin-top:5px;&quot;&gt;3 partitions · RF=1 · 7-day retention&lt;/div&gt;&lt;div style=&quot;font-size:15px;color:#78581A;margin-top:4px;&quot;&gt;Single broker · no broker-level redundancy&lt;/div&gt;" vertex="1">
-          <mxGeometry height="150" width="420" x="620" y="225" as="geometry" />
+        <mxCell id="spark" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=11;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=2.2;align=center;verticalAlign=middle;fontSize=21;fontColor=#1E3A5F;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:23px;line-height:1.12;color:#1E3A5F;font-weight:bold;&quot;&gt;Apache Spark&lt;/div&gt;" vertex="1">
+          <mxGeometry height="62" width="210" x="575" y="85" as="geometry" />
         </mxCell>
-        <mxCell id="spark" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=14;fillColor=#E5F3E9;strokeColor=#83B69A;strokeWidth=2.4;align=center;verticalAlign=middle;spacing=8;" value="&lt;div style=&quot;font-size:26px;font-weight:bold;color:#23503B;&quot;&gt;Spark Structured Streaming&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#43566C;margin-top:5px;&quot;&gt;New query: start from earliest&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#43566C;margin-top:5px;&quot;&gt;Existing query: resume from checkpoint&lt;/div&gt;" vertex="1">
-          <mxGeometry height="150" width="420" x="1150" y="225" as="geometry" />
+        <mxCell id="resume" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=11;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=2.2;align=center;verticalAlign=middle;fontSize=21;fontColor=#74551B;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:22px;line-height:1.12;color:#74551B;font-weight:bold;&quot;&gt;SSE resume&lt;/div&gt;&lt;div style=&quot;font-size:22px;line-height:1.12;color:#74551B;font-weight:bold;&quot;&gt;position&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="210" x="15" y="191" as="geometry" />
         </mxCell>
-        <mxCell id="publish-flow" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;fontFamily=Arial;fontSize=17;fontColor=#364B60;labelBackgroundColor=#FFFFFF;" value="Publish">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="510" y="300" as="sourcePoint" />
-            <mxPoint x="620" y="300" as="targetPoint" />
-          </mxGeometry>
+        <mxCell id="offset" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=11;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=2.2;align=center;verticalAlign=middle;fontSize=21;fontColor=#74551B;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:22px;line-height:1.12;color:#74551B;font-weight:bold;&quot;&gt;Partition&lt;/div&gt;&lt;div style=&quot;font-size:22px;line-height:1.12;color:#74551B;font-weight:bold;&quot;&gt;offset&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="210" x="295" y="191" as="geometry" />
         </mxCell>
-        <mxCell id="consume-flow" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.8;startArrow=none;endArrow=block;endFill=1;fontFamily=Arial;fontSize=17;fontColor=#364B60;labelBackgroundColor=#FFFFFF;" value="Read">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1040" y="300" as="sourcePoint" />
-            <mxPoint x="1150" y="300" as="targetPoint" />
-          </mxGeometry>
+        <mxCell id="checkpoint" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=11;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=2.2;align=center;verticalAlign=middle;fontSize=21;fontColor=#74551B;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:22px;line-height:1.12;color:#74551B;font-weight:bold;&quot;&gt;Query&lt;/div&gt;&lt;div style=&quot;font-size:22px;line-height:1.12;color:#74551B;font-weight:bold;&quot;&gt;checkpoint&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="210" x="575" y="191" as="geometry" />
         </mxCell>
-        <mxCell id="ack-flow" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#83B69A;strokeWidth=2.5;dashed=1;dashPattern=8 5;startArrow=none;endArrow=block;endFill=1;" value="">
+        <mxCell id="publish" edge="1" parent="1" source="collector" style="edgeStyle=none;noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;startArrow=none;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="kafka" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="read" edge="1" parent="1" source="kafka" style="edgeStyle=none;noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;startArrow=none;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="spark" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ack" edge="1" parent="1" source="kafka" style="edgeStyle=none;noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;startArrow=none;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;dashPattern=6 4;" target="collector" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="830" y="180" />
-              <mxPoint x="300" y="180" />
+              <mxPoint x="400" y="51" />
+              <mxPoint x="120" y="51" />
             </Array>
-            <mxPoint x="830" y="225" as="sourcePoint" />
-            <mxPoint x="300" y="225" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ack-label" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=8;fillColor=#FFFFFF;strokeColor=none;align=center;verticalAlign=middle;fontSize=18;fontColor=#23503B;fontStyle=1;spacing=3;" value="ACK: Kafka accepted the record" vertex="1">
-          <mxGeometry height="30" width="350" x="410" y="140" as="geometry" />
+        <mxCell id="resume-assoc" edge="1" parent="1" source="collector" style="edgeStyle=none;noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=none;endFill=1;endSize=7;startArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;dashPattern=6 4;" target="resume" value="">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="section-progress" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=17;fontColor=#71869C;fontStyle=1;spacing=0;" value="PROGRESS STATE" vertex="1">
-          <mxGeometry height="26" width="190" x="95" y="415" as="geometry" />
+        <mxCell id="offset-assoc" edge="1" parent="1" source="kafka" style="edgeStyle=none;noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=none;endFill=1;endSize=7;startArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;dashPattern=6 4;" target="offset" value="">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="collector-progress-link" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#9EACBC;strokeWidth=2;dashed=1;dashPattern=5 4;startArrow=none;endArrow=none;" value="">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="300" y="375" as="sourcePoint" />
-            <mxPoint x="300" y="470" as="targetPoint" />
-          </mxGeometry>
+        <mxCell id="checkpoint-assoc" edge="1" parent="1" source="spark" style="edgeStyle=none;noEdgeStyle=1;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=none;endFill=1;endSize=7;startArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;dashPattern=6 4;" target="checkpoint" value="">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="kafka-progress-link" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#9EACBC;strokeWidth=2;dashed=1;dashPattern=5 4;startArrow=none;endArrow=none;" value="">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="830" y="375" as="sourcePoint" />
-            <mxPoint x="830" y="470" as="targetPoint" />
-          </mxGeometry>
+        <mxCell id="ack-label" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=#FFFFFF;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#43566C;fontSize=18;fontStyle=1;spacing=0;resizable=0;" value="ACK" vertex="1">
+          <mxGeometry height="25" width="56" x="232" y="38" as="geometry" />
         </mxCell>
-        <mxCell id="spark-progress-link" edge="1" parent="1" style="noEdgeStyle=1;rounded=0;html=1;strokeColor=#9EACBC;strokeWidth=2;dashed=1;dashPattern=5 4;startArrow=none;endArrow=none;" value="">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1360" y="375" as="sourcePoint" />
-            <mxPoint x="1360" y="470" as="targetPoint" />
-          </mxGeometry>
+        <mxCell id="publish-label" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#43566C;fontSize=15;fontStyle=0;spacing=0;resizable=0;" value="Publish" vertex="1">
+          <mxGeometry height="22" width="68" x="226" y="87" as="geometry" />
         </mxCell>
-        <mxCell id="collector-state" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#F1F6FC;strokeColor=#9BB7D6;strokeWidth=2;align=center;verticalAlign=middle;spacing=8;" value="&lt;div style=&quot;font-size:22px;font-weight:bold;color:#1E3A5F;&quot;&gt;SSE Resume Position&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#43566C;margin-top:8px;&quot;&gt;Tracks the source position used when reconnecting.&lt;/div&gt;&lt;div style=&quot;font-size:16px;color:#64778B;margin-top:5px;&quot;&gt;In-memory by default&lt;/div&gt;" vertex="1">
-          <mxGeometry height="145" width="420" x="90" y="470" as="geometry" />
+        <mxCell id="read-label" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#43566C;fontSize=15;fontStyle=0;spacing=0;resizable=0;" value="Read" vertex="1">
+          <mxGeometry height="22" width="68" x="506" y="87" as="geometry" />
         </mxCell>
-        <mxCell id="kafka-state" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#F1F6FC;strokeColor=#9BB7D6;strokeWidth=2;align=center;verticalAlign=middle;spacing=8;" value="&lt;div style=&quot;font-size:22px;font-weight:bold;color:#1E3A5F;&quot;&gt;Kafka Partition Offset&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#43566C;margin-top:8px;&quot;&gt;Identifies each record&#39;s position within its partition.&lt;/div&gt;&lt;div style=&quot;font-size:16px;color:#64778B;margin-top:5px;&quot;&gt;One offset sequence per partition&lt;/div&gt;" vertex="1">
-          <mxGeometry height="145" width="420" x="620" y="470" as="geometry" />
-        </mxCell>
-        <mxCell id="spark-state" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=12;fillColor=#EFF7F1;strokeColor=#83B69A;strokeWidth=2;align=center;verticalAlign=middle;spacing=8;" value="&lt;div style=&quot;font-size:22px;font-weight:bold;color:#23503B;&quot;&gt;Spark Query Checkpoint&lt;/div&gt;&lt;div style=&quot;font-size:17px;color:#43566C;margin-top:8px;&quot;&gt;Stores read progress and processing state.&lt;/div&gt;&lt;div style=&quot;font-size:16px;color:#64778B;margin-top:5px;&quot;&gt;A separate checkpoint for each query&lt;/div&gt;" vertex="1">
-          <mxGeometry height="145" width="420" x="1150" y="470" as="geometry" />
-        </mxCell>
-        <mxCell id="section-notes" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=17;fontColor=#71869C;fontStyle=1;spacing=0;" value="IMPORTANT DISTINCTIONS" vertex="1">
-          <mxGeometry height="26" width="400" x="95" y="655" as="geometry" />
-        </mxCell>
-        <mxCell id="note-ack" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#FFF5DF;strokeColor=#D3AE56;strokeWidth=1.8;align=center;verticalAlign=middle;spacing=7;" value="&lt;div style=&quot;font-size:20px;font-weight:bold;color:#78581A;&quot;&gt;ACK ≠ Processing Complete&lt;/div&gt;&lt;div style=&quot;font-size:16px;color:#6B5A3A;margin-top:6px;&quot;&gt;Kafka acceptance does not mean Spark has finished processing.&lt;/div&gt;" vertex="1">
-          <mxGeometry height="112" width="420" x="90" y="695" as="geometry" />
-        </mxCell>
-        <mxCell id="note-backlog" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#FFF5DF;strokeColor=#D3AE56;strokeWidth=1.8;align=center;verticalAlign=middle;spacing=7;" value="&lt;div style=&quot;font-size:20px;font-weight:bold;color:#78581A;&quot;&gt;Backlog ≠ SSE Disconnection&lt;/div&gt;&lt;div style=&quot;font-size:16px;color:#6B5A3A;margin-top:6px;&quot;&gt;Kafka may hold unread records while the collector remains connected.&lt;/div&gt;" vertex="1">
-          <mxGeometry height="112" width="420" x="620" y="695" as="geometry" />
-        </mxCell>
-        <mxCell id="note-retention" parent="1" style="whiteSpace=wrap;html=1;fontFamily=Arial;rounded=1;arcSize=10;fillColor=#FFF5DF;strokeColor=#D3AE56;strokeWidth=1.8;align=center;verticalAlign=middle;spacing=7;" value="&lt;div style=&quot;font-size:20px;font-weight:bold;color:#78581A;&quot;&gt;Retention Limit&lt;/div&gt;&lt;div style=&quot;font-size:16px;color:#6B5A3A;margin-top:6px;&quot;&gt;After seven days, expired records are no longer available for replay from Kafka.&lt;/div&gt;" vertex="1">
-          <mxGeometry height="112" width="420" x="1150" y="695" as="geometry" />
+        <mxCell id="progress-state" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=#FFFFFF;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#43566C;fontSize=15;fontStyle=1;spacing=0;resizable=0;" value="PROGRESS STATE" vertex="1">
+          <mxGeometry height="23" width="180" x="310" y="160" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

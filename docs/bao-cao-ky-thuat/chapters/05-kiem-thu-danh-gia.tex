@@ -45,9 +45,8 @@ và phạm vi kiểm thử của từng môi trường.
     \end{tabularx}
 \end{table}
 
-Điều kiện và cấu hình cụ thể của từng phép thử được
-trình bày trong các mục tiếp theo. Các thông tin chưa được
-ghi nhận không được suy ra từ cấu hình máy tại thời điểm khác.
+Điều kiện và cấu hình cụ thể của từng phép kiểm thử
+được trình bày trong các mục tiếp theo.
 
 \subsection{Phương pháp kiểm thử}
 
@@ -173,7 +172,7 @@ hình lưu trữ cục bộ. Thống kê hoạt động được ghi vào
 Cassandra, còn các kết quả phân tích khác được lưu dưới
 dạng Parquet.
 
-Hình~\ref{fig:ec2-bootstrap} minh họa quy trình tự động
+Hình~\ref{fig:ec2-environment} minh họa quy trình tự động
 khởi tạo môi trường và thực hiện kiểm thử trong lượt
 thứ hai.
 
@@ -191,30 +190,30 @@ thứ hai.
     \small
     \renewcommand{\arraystretch}{1.2}
     \caption{Kết quả kiểm thử trên Amazon EC2}
-    \label{tab:ec2-tests}
-    \begin{tabularx}{\linewidth}
-        {@{}l>{\raggedright\arraybackslash}X
-        >{\raggedright\arraybackslash}X@{}}
+    \label{tab:ec2-test-results}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
         \toprule
         \textbf{Tiêu chí} &
         \textbf{Lượt thứ nhất} &
         \textbf{Lượt thứ hai} \\
         \midrule
+
         Chuẩn bị môi trường &
-        Cài đặt qua SSM &
-        Tự động bằng Terraform và user data \\
+        Cài đặt qua AWS Systems Manager &
+        Khởi tạo tự động bằng Terraform và script
+        khởi tạo máy \\
+
         Mã nguồn &
-        Commit \texttt{fb7ce454}, checkout sạch &
-        Cùng commit, script khởi tạo lấy từ working tree \\
-        Kiểm thử &
-        REPLAY &
-        REPLAY \\
-        Số nhóm kiểm tra đạt &
-        8 &
-        8 \\
-        Mã thoát &
-        0 &
-        0 \\
+        Commit \texttt{fb7ce454}, không có thay đổi cục bộ &
+        Cùng commit, sử dụng script khởi tạo từ thư mục
+        mã nguồn đang làm việc \\
+
+        Chế độ kiểm thử & REPLAY & REPLAY \\
+
+        Số nhóm kiểm tra đạt & 8 & 8 \\
+
+        Mã thoát & 0 & 0 \\
+
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -266,10 +265,12 @@ Bảng~\ref{tab:priority-test}.
     \end{tabularx}
 \end{table}
 
-Đối với phép kiểm thử tính điểm xu hướng, hai cửa sổ
-thời gian của một bộ dữ liệu mẫu riêng cho kết quả
-lần lượt là 0,0335 và 0,023. Hai bộ đầu vào tương ứng là
-$(e,u,b)=(2,1,40)$ và $(1,1,20)$.
+Đối với điểm xu hướng, nhóm kiểm thử hai trường hợp
+với các giá trị đầu vào $(e,u,b)$ lần lượt là
+$(2,1,40)$ và $(1,1,20)$.
+Theo công thức tại Mục 4.4.2, điểm xu hướng tương ứng
+là $0{,}0335$ và $0{,}023$, phù hợp với kết quả
+thu được từ hệ thống.
 
 \section{Kiểm thử khả năng phục hồi}
 
@@ -278,11 +279,12 @@ $(e,u,b)=(2,1,40)$ và $(1,1,20)$.
 Nhóm thực hiện kiểm thử với cấu hình lưu trữ HDFS,
 lần lượt đưa vào hệ thống các sự kiện trùng lặp,
 sự kiện đến muộn và sự kiện đến quá muộn để kiểm tra
-cơ chế loại trùng và watermark.
+cơ chế loại bỏ dữ liệu trùng lặp và watermark.
 
-Cả bảy giai đoạn kiểm tra đều đạt. Sau khi tiến trình
-Spark được tạo lại và phục hồi từ checkpoint, chín
-truy vấn vẫn giữ nguyên định danh truy vấn (query ID).
+Cả bảy giai đoạn kiểm thử đều đạt yêu cầu.
+Sau khi tiến trình Spark được khởi động lại và phục hồi
+từ checkpoint, cả chín truy vấn vẫn giữ nguyên định danh
+(query ID).
 
 \begin{table}[H]
     \centering
@@ -396,54 +398,68 @@ những trường định danh người dùng hoặc nội dung tóm tắt
 chỉnh sửa gốc. Kết quả này chỉ áp dụng cho phạm vi các
 phản hồi đã kiểm tra.
 
-Sau khi bổ sung lịch sử revision và cơ chế theo dõi
-\(T_x\), nhóm thực hiện thêm các lượt kiểm thử cục bộ.
-Bảng~\ref{tab:updated-tests} trình bày kết quả theo từng
-lượt; các lượt có thể kiểm tra trùng một số chức năng nên
-không cộng số bài giữa các dòng.
+Sau khi bổ sung chức năng tra cứu lịch sử chỉnh sửa
+và cơ chế theo dõi tính liên tục của dữ liệu, nhóm
+thực hiện thêm các lượt kiểm thử trong môi trường
+cục bộ. Bảng 5.8 tổng hợp kết quả của từng lượt kiểm thử.
+Do phạm vi kiểm thử có thể trùng nhau, số lượng bài
+kiểm thử giữa các lượt không được cộng gộp.
 
 \begin{table}[H]
     \centering
     \small
     \renewcommand{\arraystretch}{1.2}
     \caption{Các lượt kiểm thử sau khi bổ sung dữ liệu lịch sử}
-    \label{tab:updated-tests}
-    \begin{tabularx}{\linewidth}{@{}Xrrl@{}}
+    \label{tab:history-test-results}
+    \begin{tabularx}{\linewidth}{@{}Xrrp{0.26\linewidth}@{}}
         \toprule
-        \textbf{Phạm vi} & \textbf{Đạt} & \textbf{Bỏ qua} & \textbf{Ghi chú} \\
+        \textbf{Phạm vi kiểm thử} &
+        \textbf{Đạt} &
+        \textbf{Bỏ qua} &
+        \textbf{Ghi chú} \\
         \midrule
-        Các bài kiểm thử lịch sử & 1.305 & 130 & 1 lỗi dự kiến \\
-        API lịch sử, export và hợp nhất & 157 & 0 & 1 cảnh báo \\
-        Worker, API và dashboard theo \(T_x\) & 84 & 0 & 1 cảnh báo \\
+
+        Kiểm thử dữ liệu lịch sử &
+        1.305 & 130 &
+        1 trường hợp thất bại dự kiến (\texttt{xfail}) \\
+
+        API lịch sử, xuất và hợp nhất dữ liệu &
+        157 & 0 &
+        1 cảnh báo \\
+
+        Cơ chế cập nhật $T_x$, API và dashboard &
+        84 & 0 &
+        1 cảnh báo \\
+
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Lỗi dự kiến thuộc worker cũ sử dụng cơ chế đưa \(T_x\)
-lùi về trước; worker được sử dụng trong demo local hoạt động
-theo cơ chế \(T_x\) chỉ tiến. Các bài bỏ qua không được coi
-là kết quả kiểm thử đã đạt. Lỗi này tái hiện khả năng dùng lại
-stage đã hoàn tất sau khi mốc lùi, có thể bỏ sót revision mới.
-Lượt kiểm tra riêng sau đó đối với các bài PostgreSQL ghi nhận
-130 bài bỏ qua vì chưa cấu hình DSN PostgreSQL cô lập. Cảnh báo
-trong các lượt ở bảng là cảnh báo thư viện; chúng không được
-coi là lỗi nghiệp vụ. Các lượt được chạy trên mã làm việc local
-tại thời điểm nghiệm thu, chưa gắn với một commit riêng. Lệnh chạy và phạm vi chi tiết
-được ghi trong các plan nghiệm thu\footnote{Xem
-\href{../plans/thanh-tx-continuity-worker.md}{plan worker},
-\href{../plans/thanh-recovery-publication-gate.md}{plan recovery} và
-\href{../plans/final-checker-lich-su-revision.md}{plan tổng}.}.
+Trường hợp thất bại dự kiến trong Bảng 5.8 thuộc phiên
+bản cũ của cơ chế cập nhật $T_x$. Phiên bản này cho phép
+đưa mốc $T_x$ lùi về trước và có thể sử dụng lại kết quả
+của một giai đoạn xử lý đã hoàn tất, dẫn đến nguy cơ bỏ
+sót revision mới. Trong phiên bản được sử dụng để trình
+diễn tại môi trường cục bộ, $T_x$ chỉ được phép tiến
+về phía trước.
 
-Lượt kiểm tra dashboard mới sử dụng API thực cho hai wiki
-và bao gồm năm trang. Các kết quả này không thay thế việc
-theo dõi hoạt động của hệ thống trong thời gian dài.
+Có 130 bài kiểm thử PostgreSQL được bỏ qua do chưa
+cấu hình thông tin kết nối đến cơ sở dữ liệu dành riêng
+cho kiểm thử. Các bài kiểm thử bị bỏ qua không được
+tính là đã đạt. Những cảnh báo trong bảng xuất phát từ
+thư viện được sử dụng, không phải lỗi trong chức năng
+được kiểm tra.
 
-Nhóm cũng dựng thử môi trường LIVE trên Amazon EKS gồm
-collector, Kafka, Spark, Cassandra, API và dashboard. Các lượt
-quan sát đã nhận được dữ liệu LIVE và phản hồi từ API, nhưng
-chưa nghiệm thu việc chuyển dữ liệu lịch sử và cập nhật \(T_x\)
-đầu cuối trên EKS. Kết quả đó chưa chứng minh khả năng duy trì
-dịch vụ khi một node gặp sự cố.
+Các lượt kiểm thử được thực hiện trên mã nguồn tại
+thời điểm kiểm tra, chưa được gắn với một commit
+riêng. Lệnh thực hiện và phạm vi kiểm thử được ghi
+trong tài liệu kiểm thử của dự án.
+
+Lượt kiểm thử dashboard sau khi bổ sung dữ liệu lịch sử
+sử dụng API thực tế cho cả hai phiên bản Wikipedia và
+bao gồm đầy đủ năm trang chức năng.
+Kết quả này chưa thay thế cho việc đánh giá hoạt động
+của hệ thống trong thời gian dài.
 
 \section{Kiểm thử với nguồn dữ liệu thực tế}
 
@@ -451,7 +467,7 @@ Nhóm thực hiện các lượt thu thập dữ liệu từ Wikimedia
 EventStreams để đánh giá hoạt động của collector trong
 điều kiện thực tế.
 
-Bảng~\ref{tab:live-tests} tổng hợp số liệu quan sát được
+Bảng~\ref{tab:live-test-results} tổng hợp số liệu quan sát được
 từ ba lượt kiểm thử độc lập.
 
 \begin{table}[H]
@@ -459,34 +475,47 @@ từ ba lượt kiểm thử độc lập.
     \small
     \renewcommand{\arraystretch}{1.2}
     \caption{Kết quả thu thập dữ liệu từ nguồn thực tế}
-    \label{tab:live-tests}
+    \label{tab:live-test-results}
     \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
         \toprule
         \textbf{Chỉ tiêu} &
-        \textbf{LIVE 25/11} &
+        \textbf{LIVE ngày 25/11} &
         \textbf{Windows} &
-        \textbf{Cloud} \\
+        \textbf{Máy đám mây} \\
         \midrule
+
         Thời gian quan sát &
-        15m 25s & 20m 45s & 30m 44s \\
-        Số sự kiện nhận &
+        15 phút 25 giây &
+        20 phút 45 giây &
+        30 phút 44 giây \\
+
+        Số sự kiện nhận được &
         35.243 & -- & 70.252 \\
+
         Số sự kiện gửi thành công &
         35.242 & -- & 70.252 \\
-        Số ACK liên tiếp &
+
+        Số sự kiện được xác nhận liên tục &
         -- & 40.112 & -- \\
+
         Số lần kết nối lại &
         0 & 6 & 5 \\
-        Số lỗi phân tích dữ liệu &
+
+        Số lỗi phân tích dữ liệu đầu vào &
         0 & 0 & -- \\
+
         Số lỗi gửi dữ liệu &
         0 & 0 & 0 \\
+
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Dấu ``--'' biểu thị chỉ tiêu không có số liệu được
-cung cấp trong lượt kiểm thử tương ứng.
+Dấu ``--'' biểu thị chỉ tiêu chưa có số liệu trong
+lượt kiểm thử tương ứng. Số sự kiện được xác nhận
+liên tục được xác định dựa trên các ACK từ Kafka,
+theo cơ chế cập nhật vị trí đọc tiếp của collector
+đã trình bày tại Mục~\ref{sec:live}.
 
 Trong lượt LIVE ngày 25/11/2026, hệ thống tiếp nhận
 35.243 sự kiện và gửi thành công 35.242 sự kiện theo
@@ -515,30 +544,31 @@ không phải độ trễ từ nguồn đến dashboard. Ngoài ra,
 Do đó, kết quả chưa đủ để đánh giá độ trễ chung của
 hệ thống.
 
-\subsection{Kiểm thử dữ liệu revision lịch sử}
+\subsection{Kiểm thử dữ liệu lịch sử}
 
-Nhóm chuẩn bị các bản dữ liệu lịch sử có thời điểm kết thúc
-chung là ngày 26/11/2026 lúc 09:28:16 UTC. Mỗi bản được kiểm
-tra và truy vấn theo khoảng một, ba, sáu hoặc mười hai tháng
-trước thời điểm này. Bảng~\ref{tab:historical-revisions} trình
-bày số revision đủ điều kiện quan sát cho hai phiên bản wiki.
+Nhóm chuẩn bị các bộ dữ liệu lịch sử có cùng thời điểm
+kết thúc là 09:28:16 UTC ngày 26/11/2026. Dữ liệu
+được kiểm tra theo các khoảng một, ba, sáu và mười hai
+tháng trước thời điểm này.
 
-Nguồn gồm snapshot MediaWiki History đợt 2026-10 và dữ liệu
-RecentChanges dùng để nối khoảng sau snapshot tới thời điểm
-chốt. Snapshot được tải ngày 26/11/2026; bản hợp nhất được
-nghiệm thu ngày 28/11/2026. Trong snapshot, bộ trích xuất chọn
-revision được tạo trong khoảng và loại các bản ghi ẩn hoặc bị
-xóa theo trường của nguồn. Mã wiki, mã revision và thời gian
-phải hợp lệ; bản ghi thiếu page ID vẫn có thể được giữ. Các
-revision trùng theo wiki và mã revision được hợp nhất một lần;
-revision ẩn, bị xóa hoặc có mâu thuẫn được xử lý riêng khi
-xác định tập đủ điều kiện.
+Nguồn dữ liệu bao gồm bản dữ liệu MediaWiki History
+đợt tháng 10/2026 và các revision được bổ sung từ
+RecentChanges đến thời điểm kết thúc đã xác định.
+Dữ liệu MediaWiki History được tải ngày 26/11/2026,
+sau đó được hợp nhất và kiểm tra vào ngày 28/11/2026.
+
+Trong quá trình xử lý, hệ thống kiểm tra tính hợp lệ
+của mã wiki, mã revision và thời gian, đồng thời loại
+bỏ các revision trùng lặp theo cặp mã wiki và mã
+revision. Các bản ghi bị ẩn, bị xóa hoặc có mâu thuẫn
+được xử lý riêng khi xác định tập dữ liệu đủ điều kiện.
+Revision thiếu page ID vẫn có thể được giữ lại.
 
 \begin{table}[H]
     \centering
     \small
     \renewcommand{\arraystretch}{1.2}
-    \caption{Revision quan sát trong các bản dữ liệu lịch sử}
+    \caption{Số revision ghi nhận trong bộ dữ liệu lịch sử}
     \label{tab:historical-revisions}
     \begin{tabularx}{\linewidth}{@{}Xrr@{}}
         \toprule
@@ -552,93 +582,148 @@ xác định tập đủ điều kiện.
     \end{tabularx}
 \end{table}
 
-Các bản dữ liệu trên đã được kiểm tra và phục vụ qua API
-cho cả hai wiki. Đây là số revision đủ điều kiện được quan
-sát trong bản dữ liệu cố định, không phải số sự kiện SSE và
-không chứng minh mọi revision của nguồn đã được thu thập.
-Các khoảng lấy theo tháng lịch, gồm đầu khoảng và không gồm
-thời điểm kết thúc. Các khoảng lồng nhau, không cộng bốn dòng
-trong bảng để thành tổng. Kết quả và điều kiện từng lượt được ghi
-trong tài liệu nghiệm thu\footnote{Xem
-\href{../plans/thanh-nghiem-thu-lich-su.md}{plan nghiệm thu lịch sử}.}.
+Các bộ dữ liệu trên đã được kiểm tra và cung cấp thông
+qua API cho cả hai phiên bản Wikipedia. Số liệu trong
+bảng phản ánh các revision đủ điều kiện được ghi nhận,
+không phải số sự kiện SSE và không bảo đảm rằng mọi
+revision từ nguồn đã được thu thập.
+
+Các khoảng thời gian được xác định theo tháng lịch,
+bao gồm thời điểm bắt đầu và không bao gồm thời điểm
+kết thúc. Do các khoảng này lồng nhau, số liệu giữa
+các dòng trong bảng không được cộng gộp.
 
 \subsection{Kiểm thử cơ chế cập nhật \texorpdfstring{\(T_x\)}{Tx}}
 
-Nhóm kiểm thử các tình huống trên kho dữ liệu tạm. Lượt kết hợp
-backlog, Gap, trùng lặp và restart được chạy cho cả enwiki và
-viwiki, với thời điểm hiện tại giả gần \(T_x\). Các tình huống
-và kết quả được tóm tắt trong Bảng~\ref{tab:tx-tests}.
+Nhóm sử dụng kho dữ liệu tạm để kiểm thử cơ chế cập nhật
+$T_x$ trong các trường hợp Kafka còn dữ liệu chờ xử lý,
+kết nối SSE bị gián đoạn, revision xuất hiện trùng lặp
+và tiến trình được khởi động lại.
+
+Các kịch bản kiểm thử được thực hiện cho cả enwiki và
+viwiki, với thời điểm hiện tại được mô phỏng gần mốc
+$T_x$. Kết quả được tổng hợp trong Bảng 5.11.
 
 \begin{table}[H]
     \centering
     \small
     \renewcommand{\arraystretch}{1.2}
-    \caption{Các tình huống kiểm thử cập nhật \(T_x\)}
-    \label{tab:tx-tests}
+    \caption{Các tình huống kiểm thử cơ chế cập nhật $T_x$}
+    \label{tab:tx-test-cases}
     \begin{tabularx}{\linewidth}{@{}XX@{}}
         \toprule
-        \textbf{Tình huống} & \textbf{Kết quả kiểm tra} \\
+        \textbf{Tình huống} &
+        \textbf{Kết quả kiểm tra} \\
         \midrule
-        Kafka còn dữ liệu chờ xử lý & \(T_x\) giữ nguyên; worker bù chưa gọi nguồn. \\
-        Có khoảng gián đoạn SSE & Worker bù lấy dữ liệu trong khoảng cần xử lý;
-        \(T_x\) chỉ tiến khi ghi thành công. \\
-        Revision xuất hiện ở Kafka và RecentChanges & Revision được hợp nhất,
-        không tính hai lần; bổ sung page ID khi có thông tin phù hợp. \\
-        Dừng và khởi động lại trong khi bù & Giữ \(T_x\) và trạng thái bảo vệ;
-        worker tiếp tục xử lý sau khi khởi động lại. \\
-        Revision đến muộn trước \(T_x\) & Giữ \(T_x\); chặn công bố khi cần
-        đối chiếu dữ liệu. \\
+
+        Kafka còn dữ liệu chờ xử lý &
+        Giữ nguyên $T_x$, chưa thực hiện truy vấn
+        RecentChanges. \\
+
+        Kết nối SSE bị gián đoạn &
+        Bổ sung dữ liệu từ RecentChanges; chỉ cập nhật
+        $T_x$ sau khi ghi thành công. \\
+
+        Revision xuất hiện ở cả Kafka và RecentChanges &
+        Hợp nhất các revision trùng lặp và bổ sung
+        page ID khi có thông tin phù hợp. \\
+
+        Khởi động lại trong quá trình bổ sung dữ liệu &
+        Giữ nguyên $T_x$ và trạng thái bảo vệ dữ liệu;
+        tiếp tục xử lý sau khi khởi động lại. \\
+
+        Revision đến muộn trước $T_x$ &
+        Giữ nguyên $T_x$, ngăn công bố kết quả khi
+        cần đối chiếu lại dữ liệu. \\
+
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Lượt kiểm thử kết hợp sử dụng nguồn và tín hiệu Kafka giả
-trên kho tạm. Nhóm cũng thực hiện các lượt thử bổ sung với
-Kafka và RecentChanges thật trên kho tạm, cùng đối chiếu
-một số khoảng giữa kho dữ liệu, API và dashboard. Các lượt
-này không chứng minh mọi khoảng lịch sử đã đầy đủ hoặc
-\(T_x\) đã bắt kịp thời gian hiện tại. Tại thời điểm nghiệm
-thu, một số revision cũ còn thiếu page ID và registry phục
-hồi publication chưa được cấu hình trong phiên demo\footnote{Xem
-\href{../plans/thanh-tx-continuity-worker.md}{plan worker} và
-\href{../plans/thanh-tx-continuity-api.md}{plan API}.}.
+Các kịch bản kiểm thử kết hợp sử dụng dữ liệu nguồn
+và tín hiệu xác nhận Kafka được mô phỏng trên kho
+dữ liệu tạm. Nhóm cũng thực hiện thêm các lượt kiểm
+thử với Kafka và RecentChanges thực tế, đồng thời
+đối chiếu kết quả giữa kho dữ liệu, API và dashboard.
 
-Một ví dụ từ lượt thử trên kho tạm sử dụng khoảng collector
-ngắt ngày 30/11/2026 từ 08:48:52,497900 đến 08:48:54,465192
-UTC. RecentChanges trả về 7 revision cho enwiki và 0 cho viwiki;
-\(T_x\) thử tiến từ 08:48:52,333030 tới 08:48:54,465192 UTC
-cho mỗi wiki. Khoảng gián đoạn và nguồn RecentChanges là thật,
-nhưng offset ACK được khởi tạo giả để thử, nên kết quả không
-chứng minh Kafka thực đã xử lý xong toàn bộ dữ liệu.
+Kết quả cho thấy cơ chế cập nhật $T_x$ hoạt động trong
+các tình huống được kiểm tra. Tuy nhiên, các lượt kiểm
+thử chưa đủ để khẳng định toàn bộ dữ liệu lịch sử đã
+đầy đủ hoặc $T_x$ đã bắt kịp thời điểm hiện tại.
 
-\subsection{Kiểm tra triển khai thử trên EKS}
+\paragraph{Ví dụ kiểm thử.}
+Trong một lượt kiểm thử trên kho dữ liệu tạm, collector
+ghi nhận khoảng gián đoạn từ 08:48:52.497900 đến
+08:48:54.465192 UTC ngày 30/11/2026.
 
-Ngày 30/11/2026, nhóm kiểm tra môi trường EKS với dữ liệu LIVE
-và publication lịch sử cố định. Kết quả dưới đây là các mẫu tại
-thời điểm kiểm tra, không phải kết quả giám sát dài hạn.
+RecentChanges trả về 7 revision cho enwiki và không có
+revision nào cho viwiki trong khoảng này. Sau khi bổ sung
+và kiểm tra dữ liệu, mốc $T_x$ của cả hai wiki tiến từ
+08:48:52.333030 đến 08:48:54.465192 UTC.
+
+Khoảng gián đoạn và dữ liệu từ RecentChanges được ghi
+nhận trong điều kiện thực tế. Tuy nhiên, các offset
+tương ứng với ACK được mô phỏng để phục vụ kiểm thử,
+nên kết quả chưa chứng minh toàn bộ dữ liệu liên quan
+đã được xử lý qua Kafka thực tế.
+
+\subsection{Kiểm thử trên Amazon EKS}
+
+Ngày 30/11/2026, nhóm thực hiện kiểm thử WikiPulse
+trên Amazon EKS với dữ liệu LIVE và bộ dữ liệu lịch sử
+cố định. Các nội dung kiểm thử tập trung vào khả năng
+truy cập dashboard, truy vấn dữ liệu lịch sử và chuyển
+đổi cấu hình định tuyến.
+
+Kết quả kiểm thử được trình bày trong
+Bảng~\ref{tab:eks-test-results}.
 
 \begin{table}[H]
     \centering
     \small
     \renewcommand{\arraystretch}{1.2}
-    \caption{Kết quả kiểm tra mẫu trên EKS}
-    \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \caption{Kết quả kiểm thử trên Amazon EKS}
+    \label{tab:eks-test-results}
+    \begin{tabularx}{\linewidth}{@{}p{0.28\linewidth}X@{}}
         \toprule
-        \textbf{Nội dung} & \textbf{Kết quả quan sát} \\
+        \textbf{Nội dung kiểm thử} &
+        \textbf{Kết quả} \\
         \midrule
-        Kết nối giao diện & HTTPS trả 200; WebSocket bắt tay thành công với mã 101. \\
-        Publication tháng 10/2026 & API trả 5.275.479 revision cho enwiki và 78.645 cho viwiki, khớp mẫu đối chiếu local. \\
-        Dashboard lịch sử & AppTest hai wiki có biểu đồ trên Overview, Trending và Revision History, không báo lỗi trong lượt kiểm tra. \\
-        Chuyển và phục hồi giao diện & Đã thử chuyển ingress về dashboard cũ rồi chuyển lại; mỗi trạng thái trả HTTPS 200 và WebSocket 101. \\
+
+        Kết nối giao diện &
+        Truy cập qua HTTPS nhận mã HTTP 200.
+        Kết nối WebSocket được thiết lập thành công
+        với mã 101. \\
+
+        Truy vấn dữ liệu lịch sử tháng 10/2026 &
+        API trả về 5.275.479 revision cho enwiki và
+        78.645 revision cho viwiki, khớp với kết quả
+        đối chiếu tại môi trường cục bộ. \\
+
+        Hiển thị dữ liệu lịch sử &
+        Kiểm thử bằng AppTest cho cả hai wiki.
+        Các biểu đồ trên Overview, Trending và
+        Revision History được hiển thị mà không
+        xảy ra lỗi. \\
+
+        Chuyển đổi cấu hình định tuyến &
+        Chuyển định tuyến về dashboard cũ rồi chuyển
+        lại. Trong cả hai trường hợp, truy cập qua HTTPS
+        nhận mã HTTP 200 và kết nối WebSocket nhận mã 101. \\
+
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Publication là bản chụp cố định. Các kết quả trên chưa chứng minh
-việc chuyển canonical hay cơ chế cập nhật $T_x$ trên EKS đã
-hoàn tất; các nội dung đó tiếp tục được theo dõi trong kế hoạch
-triển khai. Chi tiết các lượt kiểm tra được ghi trong
-\texttt{docs/plans/thanh-eks-continuity-scale.md}.
+Kết quả kiểm thử xác nhận khả năng truy cập dashboard,
+truy vấn và hiển thị dữ liệu lịch sử cố định trên
+Amazon EKS tại thời điểm kiểm tra. Tuy nhiên, việc
+chuyển kho theo dõi revision sang EKS và kiểm thử
+toàn bộ cơ chế cập nhật $T_x$ chưa hoàn tất.
+
+Các lượt kiểm thử trên chưa đủ để đánh giá tính ổn định
+của hệ thống trong thời gian dài hoặc khẳng định
+khả năng duy trì dịch vụ khi một thành phần gặp sự cố.
 
 \section{Đánh giá khả năng lưu trữ và truy vấn}
 

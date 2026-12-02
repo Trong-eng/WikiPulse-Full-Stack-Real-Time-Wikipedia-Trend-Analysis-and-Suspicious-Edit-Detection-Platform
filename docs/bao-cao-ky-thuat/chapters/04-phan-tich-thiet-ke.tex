@@ -159,6 +159,7 @@ sự kiện liên quan đến cùng một trang vào cùng partition khi
 cấu hình phân vùng không thay đổi.
 
 \subsection{Thu thập dữ liệu trực tiếp (LIVE)}
+\label{sec:live}
 
 Trong chế độ LIVE, collector duy trì kết nối với Wikimedia 
 EventStreams thông qua giao thức SSE, tiếp nhận các sự kiện 
@@ -291,16 +292,6 @@ hệ thống giữ nguyên $T_x$ và tiếp tục kiểm tra.
     \caption{Quy trình kiểm tra và cập nhật mốc $T_x$}
     \label{fig:tx-continuity}
 \end{figure}
-
-\paragraph{Ví dụ kiểm thử.}
-Trong một lượt thử với viwiki ngày 30/11/2026, collector ghi
-nhận khoảng dừng từ 08:48:52.497900 đến 08:48:54.465192 UTC.
-Sau khi worker được khởi động lại, $T_x$ giữ tại
-08:48:52.333030 UTC trong lúc xử lý backlog và chờ nguồn.
-Lượt tiếp theo ghi nhận bù thành công và $T_x$ tiến đến
-08:48:54.465192 UTC, đúng cuối khoảng gián đoạn. Mẫu này chỉ
-minh họa một khoảng đã xử lý; không chứng minh mọi khoảng đã
-được đối soát hoặc $T_x$ đã bắt kịp thời gian hiện tại.
 
 \subsection{Phát lại dữ liệu (REPLAY)}
 
@@ -1121,7 +1112,7 @@ thành phần và vùng lưu trữ trong môi trường Docker Compose.
 \begin{figure}[H]
     \centering
     \includegraphics[width=\linewidth]
-        {so-do/design-docker-compose.pdf}
+        {so-do/design-deployment.pdf}
     \caption{Mô hình triển khai WikiPulse bằng Docker Compose}
     \label{fig:docker-deployment}
 \end{figure}
@@ -1172,8 +1163,8 @@ WikiPulse trên Amazon EKS.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\linewidth]
-        {so-do/design-eks.pdf}
+    \includegraphics[width=0.9\linewidth]
+        {so-do/eks-deployment.pdf}
     \caption{Mô hình triển khai WikiPulse trên Amazon EKS}
     \label{fig:eks-deployment}
 \end{figure}
