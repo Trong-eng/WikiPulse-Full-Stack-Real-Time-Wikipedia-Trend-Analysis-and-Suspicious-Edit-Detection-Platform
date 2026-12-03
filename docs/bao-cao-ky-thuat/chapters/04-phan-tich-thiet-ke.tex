@@ -27,7 +27,7 @@ Hệ thống cần đáp ứng các yêu cầu chức năng sau:
     \item Thống kê hoạt động chỉnh sửa theo thời gian và theo 
     từng phiên bản ngôn ngữ của Wikipedia.
 
-    \item Xem dữ liệu revision lịch sử và theo dõi phạm vi
+    \item Xem dữ liệu lịch sử và theo dõi phạm vi
     dữ liệu liên tục theo từng phiên bản Wikipedia.
 
     \item Phân tích và xếp hạng các trang dựa trên mức độ 
@@ -97,19 +97,20 @@ quá trình thu thập, xử lý, lưu trữ và trực quan hóa dữ liệu.
     lưu trữ kết quả phục vụ các truy vấn từ ứng dụng.
 
     \item \textbf{Trực quan hóa dữ liệu}: FastAPI cung cấp dữ liệu
-    từ Cassandra và các kho revision lịch sử cho dashboard được
+    từ Cassandra và các kho lịch sử cho dashboard được
     xây dựng bằng Streamlit.
 \end{itemize}
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\linewidth]{so-do/design-architecture.pdf}
+    \includegraphics[width=0.8\linewidth]{so-do/design-architecture.pdf}
     \caption{Kiến trúc tổng quan của hệ thống WikiPulse}
     \label{fig:kientruc}
 \end{figure}
 
+% Xem lại
 Hình trên mô tả luồng xử lý dữ liệu trực tiếp. Các nguồn
-revision lịch sử và kho continuity được trình bày ở phần sau.
+lịch sử và kho continuity được trình bày ở phần sau.
 
 Trong WikiPulse, dữ liệu tại tầng Bronze và Silver được tạo 
 bởi các truy vấn Spark đọc trực tiếp từ Kafka. Dữ liệu tại 
@@ -645,40 +646,174 @@ tại tầng Gold. Do các cửa sổ trượt có thể chồng lấn, không c
 trực tiếp kết quả của nhiều cửa sổ để tính tổng cho một khoảng thời gian dài hơn.
 
 \subsection{Tính điểm ưu tiên cho chỉnh sửa}
+\label{sec:risk-scoring}
 
-Để hỗ trợ người tuần tra lựa chọn những chỉnh sửa cần xem xét
-trước, WikiPulse tính điểm ưu tiên dựa trên các quy tắc được
-trình bày trong Bảng~\ref{tab:risk-score}.
+Để hỗ trợ người tuần tra lựa chọn những chỉnh sửa cần xem xét 
+trước, WikiPulse sử dụng phương pháp tính điểm dựa trên các 
+quy tắc định sẵn (V1). Nhóm đồng thời thử nghiệm phương pháp 
+tính điểm dựa trên mức thay đổi kích thước nội dung (V2) và 
+hai mô hình học máy để so sánh khả năng xếp hạng chỉnh sửa.
+
+\textbf{Phương pháp tính điểm V1.}
+Điểm ưu tiên của mỗi chỉnh sửa được tính bằng tổng điểm của 
+các điều kiện được thỏa mãn trong Bảng~\ref{tab:risk-score}.
 
 \begin{table}[H]
     \centering
     \small
     \renewcommand{\arraystretch}{1.2}
-    \caption{Các quy tắc tính điểm ưu tiên mặc định}
+    \caption{Các quy tắc tính điểm ưu tiên V1}
     \label{tab:risk-score}
     \begin{tabularx}{\linewidth}{@{}Xr@{}}
         \toprule
         \textbf{Điều kiện} & \textbf{Điểm cộng} \\
         \midrule
-        Xóa ít nhất 500 byte nội dung & 30 \\
-        Có dấu hiệu hoàn tác (quy tắc nhận diện tiếng Anh) & 20 \\
+        Kích thước revision giảm ít nhất 500 byte & 30 \\
+        Có dấu hiệu hoàn tác theo quy tắc nhận diện tiếng Anh & 20 \\
         Chỉnh sửa ẩn danh và không phải do bot thực hiện & 10 \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Điểm ưu tiên của mỗi chỉnh sửa được tính bằng tổng điểm của các 
-điều kiện mà chỉnh sửa đó thỏa mãn. Các điều kiện có thể đồng thời 
-được áp dụng và điểm được cộng dồn. Với ba quy tắc mặc định trong 
-Bảng ~\ref{tab:risk-score}, điểm tối đa là 60, gồm 30 điểm khi xóa ít nhất 500 byte 
-nội dung, 20 điểm khi có dấu hiệu hoàn tác và 10 điểm đối với chỉnh 
-sửa ẩn danh không phải bot. Hệ thống cũng áp dụng mức trần điểm theo c
-ấu hình (mặc định 100).
+Với ba quy tắc mặc định, điểm tối đa của một chỉnh sửa là 60. 
+Hệ thống cũng áp dụng mức trần điểm theo cấu hình, mặc định 
+là 100.
 
-Dấu hiệu hoàn tác được nhận diện từ phần đầu của tóm tắt chỉnh sửa, 
-không phân biệt chữ hoa và chữ thường, thông qua các mẫu như \texttt{revert}, 
-\texttt{undo revision} và \texttt{rollback}. Nếu không đủ thông tin để xác 
-định một điều kiện, hệ thống không cộng điểm cho điều kiện đó.
+Dấu hiệu hoàn tác được nhận diện từ phần đầu của tóm tắt 
+chỉnh sửa thông qua các mẫu như \texttt{revert}, 
+\texttt{undo revision} và \texttt{rollback}, không phân biệt 
+chữ hoa và chữ thường. Nếu không đủ thông tin để xác định 
+một điều kiện, hệ thống không cộng điểm cho điều kiện đó.
+
+\textbf{Phương pháp tính điểm V2.}
+Cùng một mức giảm kích thước có thể chiếm phần lớn nội dung 
+của một bài viết ngắn nhưng chỉ chiếm một phần nhỏ của bài 
+viết dài. Vì vậy, V2 kết hợp mức thay đổi tuyệt đối và tỷ lệ 
+thay đổi kích thước giữa hai revision.
+
+Gọi $L_0$ và $L_1$ lần lượt là kích thước revision trước và 
+sau khi chỉnh sửa, tính bằng byte. Mức thay đổi tuyệt đối $d$ 
+và tỷ lệ thay đổi $r$ được xác định như sau:
+
+\[
+    d = |L_1 - L_0|
+\]
+
+\[
+    r = \frac{d}{L_0} \times 100\%
+\]
+
+V2 chỉ xét các chỉnh sửa trong không gian tên bài viết 
+(\texttt{namespace 0}) có đủ thông tin kích thước, với 
+$L_0 > 0$ và $L_1 \geq 0$. Các chỉnh sửa không đủ dữ liệu 
+để tính điểm được ghi nhận riêng.
+
+Điểm ưu tiên được xác định theo các quy tắc trong 
+Bảng~\ref{tab:risk-score-v2}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \caption{Các quy tắc tính điểm ưu tiên V2}
+    \label{tab:risk-score-v2}
+    \begin{tabularx}{\linewidth}{@{}lXr@{}}
+        \toprule
+        \textbf{Thay đổi} & \textbf{Điều kiện} & \textbf{Điểm} \\
+        \midrule
+
+        Giảm &
+        $L_0 \geq 300$, $L_1 \leq 100$ và $r \geq 80\%$ &
+        70 \\
+
+        Giảm &
+        $d \geq 300$ và $r \geq 70\%$ &
+        55 \\
+
+        Giảm &
+        $(d \geq 500 \land r \geq 30\%)$ hoặc
+        $(d \geq 3\,000 \land r \geq 15\%)$ &
+        40 \\
+
+        Giảm &
+        $(d \geq 1\,000 \land r \geq 10\%)$ hoặc
+        $(d \geq 5\,000 \land r \geq 5\%)$ &
+        25 \\
+
+        Giảm &
+        $d \geq 20\,000$ &
+        15 \\
+
+        Tăng &
+        $d \geq 20\,000$ và $r \geq 10\%$ &
+        20 \\
+
+        Tăng &
+        $d \geq 5\,000$ và $r \geq 50\%$ &
+        15 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Khác với V1, V2 lấy điểm cao nhất trong các điều kiện 
+được thỏa mãn thay vì cộng dồn điểm. Chỉnh sửa đủ dữ liệu 
+nhưng không thỏa mãn điều kiện nào nhận 0 điểm.
+
+Các thông tin về chỉnh sửa ẩn danh, bot, chỉnh sửa nhỏ và 
+dấu hiệu hoàn tác được giữ lại để hỗ trợ việc xem xét chỉnh 
+sửa, nhưng không tham gia tính điểm V2. Trong quá trình 
+thử nghiệm, nhóm sử dụng ngưỡng 40 điểm để xác định số 
+lượng cảnh báo. Kết quả so sánh V1 và V2 được trình bày 
+tại Mục~\ref{sec:scoring-benchmark}.
+
+\textbf{Phương pháp học máy.}
+Nhóm thử nghiệm hai mô hình học máy trên dữ liệu lịch sử, 
+bao gồm Logistic Regression và Isolation Forest. Các mô 
+hình được huấn luyện riêng cho \texttt{enwiki} và 
+\texttt{viwiki}.
+
+Cả hai mô hình đều sử dụng các đặc trưng về kích thước 
+revision trước khi chỉnh sửa, số byte tăng hoặc giảm và 
+tỷ lệ thay đổi kích thước. Những đặc điểm riêng của từng 
+mô hình được trình bày trong Bảng~\ref{tab:scoring-ml-methods}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Các mô hình học máy được thử nghiệm}
+    \label{tab:scoring-ml-methods}
+    \begin{tabularx}{\linewidth}{@{}p{30mm}XX@{}}
+        \toprule
+        \textbf{Mô hình} &
+        \textbf{Phương pháp học} &
+        \textbf{Ý nghĩa của điểm} \\
+        \midrule
+
+        Logistic Regression &
+        Học có giám sát với nhãn khôi phục nội dung trong 
+        48 giờ. Sử dụng thêm thông tin về chỉnh sửa nhỏ, 
+        chỉnh sửa ẩn danh và dấu hiệu hoàn tác của lần 
+        chỉnh sửa đang xét. &
+        Mức độ dự đoán nội dung sẽ được khôi phục 
+        trong vòng 48 giờ. \\
+
+        Isolation Forest &
+        Học không giám sát từ các đặc trưng về 
+        kích thước revision. &
+        Mức độ bất thường của thay đổi kích thước 
+        so với dữ liệu huấn luyện. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+V2 và các mô hình học máy được thử nghiệm trong môi trường 
+cục bộ, chưa được tích hợp vào luồng xử lý trực tiếp. 
+Dashboard hiện sử dụng V1 để xếp hạng các chỉnh sửa cần 
+xem xét. Kết quả thử nghiệm học máy được trình bày tại 
+Mục~\ref{sec:scoring-ml}.
 
 \section{Lưu trữ và phục hồi}
 

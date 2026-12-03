@@ -1,4 +1,5 @@
-\chapter{Kiểm thử và đánh giá}\label{chap:danhgia}
+\chapter{Kiểm thử và đánh giá}
+\label{chap:danhgia}
 
 \section{Môi trường và phương pháp kiểm thử}
 
@@ -593,6 +594,270 @@ bao gồm thời điểm bắt đầu và không bao gồm thời điểm
 kết thúc. Do các khoảng này lồng nhau, số liệu giữa
 các dòng trong bảng không được cộng gộp.
 
+\subsection{Đánh giá khả năng ưu tiên chỉnh sửa}
+\label{sec:scoring-benchmark}
+
+Nhóm đánh giá các phương pháp tính điểm được trình bày tại
+Mục~\ref{sec:risk-scoring} dựa trên khả năng đưa những chỉnh sửa
+cần xem xét lên đầu danh sách. Các phương pháp được áp dụng
+trên cùng một tập dữ liệu và so sánh thông qua 20 chỉnh sửa
+có thứ hạng cao nhất (Top 20) trong mỗi cửa sổ 15 phút.
+
+\textbf{Chuẩn bị dữ liệu.}
+Nhóm sử dụng dữ liệu từ tầng Silver và MediaWiki History
+của Wikipedia tiếng Anh và tiếng Việt. Dữ liệu được lọc để
+chỉ giữ lại các chỉnh sửa trong không gian tên bài viết,
+loại bỏ hoạt động của bot và các bản ghi thiếu thông tin
+cần thiết để tính điểm.
+
+Ba tuần dữ liệu MediaWiki History dùng để so sánh V1 và V2
+gồm 1.985.884 chỉnh sửa trên \texttt{enwiki} và 33.118 chỉnh sửa
+trên \texttt{viwiki} sau khi lọc. Phạm vi các lượt đánh giá
+được trình bày trong Bảng~\ref{tab:scoring-eval-data}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Phạm vi dữ liệu đánh giá các phương pháp tính điểm}
+    \label{tab:scoring-eval-data}
+    \begin{tabularx}{\linewidth}{@{}p{32mm}Xc@{}}
+        \toprule
+        \textbf{Lượt đánh giá} &
+        \textbf{Khoảng thời gian (UTC)} &
+        \textbf{Số cửa sổ mỗi wiki} \\
+        \midrule
+
+        V1 và V2 (Silver) &
+        17:00 ngày 28/11 đến 17:00 ngày 29/11/2026 &
+        3 \\
+
+        V1 và V2 (History) &
+        Ba tuần bắt đầu vào các ngày 02/02, 01/06
+        và 05/10/2026 &
+        12 \\
+
+        Thử nghiệm học máy &
+        Từ ngày 19/10 đến trước ngày 26/10/2026 &
+        8 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Các tuần dữ liệu lịch sử bắt đầu lúc 00:00 UTC và kéo dài
+bảy ngày. Trong mỗi cửa sổ đánh giá, các chỉnh sửa được
+sắp xếp theo điểm giảm dần. Khi bằng điểm, thứ tự được xác
+định dựa trên thời gian chỉnh sửa và mã sự kiện để bảo đảm
+kết quả có thể lặp lại.
+
+\textbf{Phương pháp đánh giá.}
+Nhóm sử dụng hai tiêu chí để so sánh kết quả xếp hạng:
+
+\begin{itemize}
+    \item \textbf{Đánh giá nội dung:} xác định số chỉnh sửa
+    có dấu hiệu cần xem xét dựa trên phần nội dung thay đổi.
+
+    \item \textbf{Đối chiếu hoàn tác:} xác định số chỉnh sửa
+    bị hoàn tác trong vòng 48 giờ.
+\end{itemize}
+
+Quy trình đánh giá được minh họa trong
+Hình~\ref{fig:scoring-eval-flow}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth] {so-do/scoring-eval-flow.pdf}
+    \caption{Mô hình triển khai WikiPulse trên Amazon EKS}
+    \label{fig:scoring-eval-flow}
+\end{figure}
+
+
+Đối với đánh giá nội dung, nhóm hợp nhất các danh sách
+Top 20 và loại bỏ những mẫu trùng lặp. Trong hai lượt so sánh
+V1 và V2, mỗi cửa sổ được bổ sung năm mẫu nằm ngoài cả hai
+danh sách để mở rộng phạm vi đánh giá.
+
+Hai trợ lý AI được sử dụng để đánh giá đoạn trích nội dung
+trước và sau khi chỉnh sửa. Thông tin về điểm số, thứ hạng,
+phương pháp chọn mẫu và kết quả hoàn tác không được cung cấp
+trong quá trình gán nhãn.
+
+Các chỉnh sửa được phân thành ba nhóm:
+
+\begin{itemize}
+    \item \textit{Cần xem xét}: có dấu hiệu cụ thể cần kiểm tra,
+    chẳng hạn xóa nhiều nội dung mà chưa xác định được lý do.
+
+    \item \textit{Hợp lý}: có mục đích chỉnh sửa rõ ràng,
+    chẳng hạn sửa lỗi trình bày.
+
+    \item \textit{Chưa đủ căn cứ}: thiếu ngữ cảnh để đánh giá
+    hoặc có sự bất đồng giữa hai trợ lý AI.
+\end{itemize}
+
+Lượt đánh giá trên dữ liệu Silver gồm 199 mẫu khác nhau,
+với mức đồng thuận 26/30 mẫu được cả hai trợ lý đánh giá.
+Lượt đánh giá trên MediaWiki History gồm 813 mẫu, trong đó
+471 mẫu chưa đủ căn cứ và mức đồng thuận là 50/60 mẫu chung.
+
+Đối với tiêu chí hoàn tác, một chỉnh sửa được ghi nhận là
+đã hoàn tác nếu nội dung trước khi chỉnh sửa được khôi phục
+trong vòng 48 giờ. Nhóm sử dụng thông tin khôi phục nội dung
+có sẵn trong MediaWiki History hoặc truy vấn các revision
+tiếp theo qua API MediaWiki và đối chiếu mã SHA-1 đối với
+dữ liệu Silver.
+
+Hai tỷ lệ đánh giá được xác định như sau:
+
+\begin{itemize}
+    \item Tỷ lệ cần xem xét: số vị trí có nhãn
+    \textit{cần xem xét} chia cho tổng số vị trí Top 20.
+
+    \item Tỷ lệ hoàn tác: số vị trí được xác định là
+    đã hoàn tác chia cho số vị trí có đủ thông tin
+    để xác định trạng thái hoàn tác.
+\end{itemize}
+
+Các mẫu chưa đủ căn cứ vẫn được tính vào mẫu số của tỷ lệ
+cần xem xét. Khi so sánh hai phương pháp, nhóm xét thêm
+các trường hợp biên của những mẫu chưa đủ căn cứ thuộc
+riêng từng danh sách. Nếu khoảng chênh lệch có thể chứa
+giá trị 0, kết quả chưa đủ để khẳng định phương pháp nào
+có khả năng ưu tiên tốt hơn.
+
+\textbf{Kết quả so sánh V1 và V2.}
+Bảng~\ref{tab:scoring-top20} tổng hợp số chỉnh sửa được
+gán nhãn cần xem xét và số chỉnh sửa bị hoàn tác trong
+các danh sách Top 20 của hai phương pháp.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả so sánh V1 và V2}
+    \label{tab:scoring-top20}
+    \begin{tabularx}{\linewidth}{@{}Xlrrrr@{}}
+        \toprule
+        & & \multicolumn{2}{c}{\textbf{Cần xem xét}}
+          & \multicolumn{2}{c}{\textbf{Hoàn tác}} \\
+        \cmidrule(lr){3-4}
+        \cmidrule(lr){5-6}
+        \textbf{Tập dữ liệu} &
+        \textbf{Wiki} &
+        \textbf{V1} & \textbf{V2} &
+        \textbf{V1} & \textbf{V2} \\
+        \midrule
+
+        MediaWiki History &
+        enwiki & 28/240 & 14/240 & 55/240 & 28/240 \\
+
+        MediaWiki History &
+        viwiki & 8/240 & 7/240 & 9/240 & 7/240 \\
+
+        Silver &
+        enwiki & 22/60 & 9/60 & 12/59 & 6/59 \\
+
+        Silver &
+        viwiki & 4/60 & 2/60 & 1/60 & 1/60 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Các tỷ lệ trong bảng được tính trên những vị trí Top 20
+qua các cửa sổ đã chọn, không phụ thuộc vào ngưỡng cảnh báo.
+Đối với tiêu chí hoàn tác trên dữ liệu Silver của
+\texttt{enwiki}, mỗi phương pháp có một chỉnh sửa chưa
+xác định được trạng thái hoàn tác nên mẫu số là 59.
+
+\textbf{Nhận xét.}
+Trong các cửa sổ được đánh giá, V1 đưa nhiều chỉnh sửa
+được gán nhãn cần xem xét vào nhóm Top 20 hơn V2,
+đặc biệt trên \texttt{enwiki}.
+
+Một trường hợp đáng chú ý là chỉnh sửa làm giảm kích thước
+revision 8.543 byte, tương đương 2{,}30\% kích thước ban đầu,
+do xóa nhiều hàng trong một bảng. V1 cho 30 điểm trong khi
+V2 cho 0 điểm. Kết quả này cho thấy các điều kiện dựa trên
+tỷ lệ thay đổi có thể bỏ qua những chỉnh sửa đáng chú ý
+trên các bài viết có kích thước lớn.
+
+Tuy nhiên, kết quả so sánh vẫn chịu ảnh hưởng của số mẫu
+chưa đủ căn cứ và phạm vi các cửa sổ được chọn. Việc một
+chỉnh sửa bị hoàn tác cũng không đồng nghĩa với việc
+chỉnh sửa đó có dấu hiệu phá hoại.
+
+Do đó, kết quả hiện tại chưa đủ để khẳng định V1 có ưu thế
+trong mọi trường hợp hoặc xác định tỷ lệ chỉnh sửa đáng
+ngờ mà hệ thống có thể phát hiện trên toàn bộ luồng dữ liệu.
+
+\subsection{Thử nghiệm học máy}
+\label{sec:scoring-ml}
+
+Nhóm dùng hai tuần bắt đầu ngày 02/02 và 01/06/2026 từ MediaWiki
+History để huấn luyện hai phương pháp ở
+Bảng~\ref{tab:scoring-ml-methods}. Với Logistic Regression, nhóm
+chọn cấu hình có AP cao nhất khi dự báo hoàn tác trên tuần bắt
+đầu ngày 05/10. Isolation Forest học các thay đổi kích thước
+thường gặp trên hai tuần huấn luyện. Sau khi chốt mô hình, nhóm
+chấm điểm trên tập kiểm thử từ 19/10 đến trước 26/10/2026, theo
+giờ UTC. Tập này có 581.488 chỉnh sửa \texttt{enwiki} và
+9.713 chỉnh sửa \texttt{viwiki} sau khi lọc.
+
+Nhóm chọn trước tám cửa sổ 15 phút cho mỗi wiki. Lượt rà ban
+đầu gộp Top 20 của V1, V2 và Logistic Regression, thu được
+607 mẫu duy nhất. Hai trợ lý gán cùng nhãn cho 35 trong 40
+mẫu chung. Với Isolation Forest, nhóm giữ nhãn của các mẫu đã
+rà và bổ sung lượt rà ẩn điểm cho 85 mẫu \texttt{enwiki} và
+11 mẫu \texttt{viwiki} chưa có trong tập cũ. Hai trợ lý rà cả
+96 mẫu mới và đồng thuận ở 86 mẫu. Lượt bổ sung
+trộn thêm 24 mẫu đã rà, mỗi wiki 12 mẫu, để các trợ lý không biết mẫu
+nào thuộc nhóm mới. Nhãn gốc của các mẫu trộn thêm được giữ
+theo lượt trước. Tổng cộng, nhóm đã rà 703 mẫu duy nhất
+thuộc ít nhất một danh sách Top 20.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả rà nội dung và đối chiếu hoàn tác trên tuần kiểm thử mới}
+    \label{tab:scoring-ml-evaluation}
+    \begin{tabularx}{\linewidth}{@{}Xrrrrrr@{}}
+        \toprule
+        & \multicolumn{3}{c}{\texttt{enwiki}} & \multicolumn{3}{c}{\texttt{viwiki}} \\
+        \cmidrule(lr){2-4} \cmidrule(l){5-7}
+        \textbf{Phương pháp} & \textbf{Cần xem} & \textbf{Hoàn tác} & \textbf{AP}
+        & \textbf{Cần xem} & \textbf{Hoàn tác} & \textbf{AP} \\
+        \midrule
+        V1 & 40/160 & 26/160 & 0{,}15506 & 6/160 & 9/160 & 0{,}14167 \\
+        V2 & 33/160 & 18/160 & 0{,}06899 & 6/160 & 10/160 & 0{,}07908 \\
+        Logistic Regression & 31/160 & 58/160 & 0{,}21963 & 6/160 & 9/160 & 0{,}14269 \\
+        Isolation Forest & 28/160 & 20/160 & 0{,}07519 & 4/160 & 9/160 & 0{,}07029 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\textbf{Cách đọc bảng.}
+Hai cột \emph{Cần xem} và \emph{Hoàn tác} cùng xét các vị trí
+Top 20 của tám cửa sổ mỗi wiki. Cột AP xét toàn tuần kiểm thử.
+Trên \texttt{enwiki}, Logistic Regression có nhiều ca hoàn tác
+trong Top 20 hơn V1, lần lượt là 58 và 26. Lượt rà nội dung
+xác nhận 31 ca cần xem ở Logistic Regression và 40 ở V1.
+Trên \texttt{viwiki}, V1, V2 và Logistic Regression cùng có sáu ca cần
+xem xét. Một chỉnh sửa hợp lý có thể bị hoàn tác, nên nhóm
+dùng kết quả rà nội dung để đánh giá khả năng ưu tiên ca cần
+xem xét.
+
+Isolation Forest có 28 ca được gán nhãn cần xem xét
+ở \texttt{enwiki} và 4 ca ở \texttt{viwiki}. Hai danh
+sách còn lần lượt 57 và 64 ca chưa đủ căn cứ.
+So với V1, khoảng chênh lệch có thể nằm từ \(-69\) đến
+\(+27\) ca ở \texttt{enwiki} và từ \(-12\) đến
+\(+14\) ca ở \texttt{viwiki}. Isolation Forest có AP
+thấp hơn V1 ở cả hai wiki.
+
 \subsection{Kiểm thử cơ chế cập nhật \texorpdfstring{\(T_x\)}{Tx}}
 
 Nhóm sử dụng kho dữ liệu tạm để kiểm thử cơ chế cập nhật
@@ -602,7 +867,7 @@ và tiến trình được khởi động lại.
 
 Các kịch bản kiểm thử được thực hiện cho cả enwiki và
 viwiki, với thời điểm hiện tại được mô phỏng gần mốc
-$T_x$. Kết quả được tổng hợp trong Bảng 5.11.
+$T_x$. Kết quả được tổng hợp trong Bảng~\ref{tab:tx-test-cases}.
 
 \begin{table}[H]
     \centering

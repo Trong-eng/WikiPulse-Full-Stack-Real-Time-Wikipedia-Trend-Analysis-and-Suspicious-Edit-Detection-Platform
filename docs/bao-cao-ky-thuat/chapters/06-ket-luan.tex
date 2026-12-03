@@ -45,6 +45,17 @@ liệu luồng, phân tích hoạt động chỉnh sửa, truy vấn
 kết quả và phục hồi sau gián đoạn trong các điều kiện
 đã kiểm tra.
 
+Kết quả so sánh cho thấy V1 đưa nhiều chỉnh sửa được gán nhãn
+cần xem xét vào nhóm Top 20 hơn V2 trong các cửa sổ đánh giá
+(Mục~\ref{sec:scoring-benchmark}). Logistic Regression cho
+kết quả tốt hơn V1 khi xếp hạng các chỉnh sửa bị hoàn tác
+trên \texttt{enwiki} theo chỉ số Average Precision (AP),
+trong khi Isolation Forest có AP thấp hơn V1 trên cả hai
+wiki. Tuy nhiên, kết quả đánh giá nội dung chưa cho thấy
+ưu thế của các phương pháp thử nghiệm so với V1
+(Mục~\ref{sec:scoring-ml}). Vì vậy, nhóm tiếp tục sử dụng
+V1 trong phiên bản hiện tại của hệ thống.
+
 \section{Hạn chế}
 
 Bên cạnh những kết quả đạt được, hệ thống vẫn còn
@@ -64,10 +75,12 @@ một số hạn chế:
     hoàn toàn việc mất hoặc xử lý trùng lặp dữ liệu
     trên toàn bộ luồng xử lý.
 
-    \item Cơ chế tính điểm ưu tiên dựa trên các quy
-    tắc đơn giản, chưa đánh giá đầy đủ ngữ cảnh của
-    từng chỉnh sửa. Các quy tắc nhận diện dấu hiệu
-    hoàn tác chủ yếu dựa trên tiếng Anh.
+    \item Cơ chế tính điểm ưu tiên dựa trên các quy tắc định
+    sẵn, chưa đánh giá đầy đủ nội dung và ngữ cảnh của từng
+    chỉnh sửa. Quy tắc nhận diện dấu hiệu hoàn tác chủ yếu
+    dựa trên tiếng Anh. Bên cạnh đó, kết quả so sánh các
+    phương pháp tính điểm còn bị giới hạn bởi phạm vi dữ liệu
+    đánh giá và số lượng mẫu chưa đủ căn cứ để gán nhãn.
 
     \item Dữ liệu gốc tại tầng Bronze vẫn có thể chứa
     thông tin cá nhân. Hệ thống chưa triển khai cơ
@@ -108,9 +121,11 @@ theo các hướng sau:
     trong môi trường nhiều node.
 
     \item \textbf{Cải thiện khả năng đánh giá chỉnh sửa}:
-    bổ sung các quy tắc nhận diện phù hợp với nhiều
-    ngôn ngữ và nghiên cứu ứng dụng học máy để hỗ trợ
-    đánh giá nội dung chỉnh sửa.
+    bổ sung các đặc trưng về nội dung và ngữ cảnh chỉnh sửa,
+    mở rộng quy tắc nhận diện phù hợp với nhiều ngôn ngữ,
+    đồng thời tiếp tục nghiên cứu và đánh giá các phương pháp
+    học máy nhằm nâng cao khả năng ưu tiên những chỉnh sửa
+    cần xem xét.
 
     \item \textbf{Tăng cường bảo mật}:
     triển khai cơ chế xác thực, phân quyền và kiểm

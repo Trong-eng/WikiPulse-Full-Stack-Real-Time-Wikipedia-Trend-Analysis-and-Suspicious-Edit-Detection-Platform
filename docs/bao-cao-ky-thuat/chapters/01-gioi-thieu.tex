@@ -41,8 +41,8 @@ chức năng chính:
     \item Xếp hạng các bài viết dựa trên mức độ hoạt động chỉnh sửa 
     trong từng khoảng thời gian.
 
-    \item Phát hiện các chỉnh sửa có dấu hiệu đáng ngờ dựa trên 
-    các quy tắc định sẵn.
+    \item Tính điểm ưu tiên cho các chỉnh sửa có dấu hiệu đáng ngờ,
+    hỗ trợ người dùng lựa chọn những chỉnh sửa cần xem xét.
 
     \item Tra cứu lịch sử chỉnh sửa và theo dõi tính liên tục của dữ 
     liệu trên Wikipedia tiếng Anh và tiếng Việt.
@@ -52,13 +52,17 @@ chức năng chính:
 \end{itemize}
 
 Trong phạm vi đồ án, hệ thống tập trung xử lý dữ liệu từ Wikipedia 
-tiếng Anh và tiếng Việt, được triển khai và kiểm thử trên môi trường 
-một máy. Các chỉnh sửa đáng ngờ được xác định dựa trên tập quy tắc 
-định sẵn nhằm hỗ trợ người dùng kiểm tra, thay vì đưa ra kết luận 
-về hành vi phá hoại.
+tiếng Anh và tiếng Việt, được triển khai và kiểm thử trong môi trường 
+cục bộ và trên AWS.
 
-Hệ thống chưa tích hợp mô hình học máy, cơ chế xác thực, phân quyền 
-và tính sẵn sàng cao.
+Hệ thống sử dụng các quy tắc định sẵn để tính điểm ưu tiên cho từng 
+chỉnh sửa, thay vì đưa ra kết luận về hành vi phá hoại. Nhóm đồng thời 
+thử nghiệm và so sánh các phương pháp tính điểm dựa trên quy tắc và 
+học máy nhằm đánh giá khả năng ưu tiên những chỉnh sửa cần xem xét.
+
+Các mô hình học máy chưa được tích hợp vào luồng xử lý trực tiếp. 
+Hệ thống chưa triển khai cơ chế xác thực, phân quyền và chưa được 
+đánh giá đầy đủ về tính sẵn sàng cao.
 
 \section{Phân công công việc}
 

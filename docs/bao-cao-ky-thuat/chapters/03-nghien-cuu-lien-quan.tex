@@ -22,14 +22,18 @@ trong từng khoảng thời gian. Xu hướng trong WikiPulse được xác
 \section{Phương pháp đánh giá chỉnh sửa}
 
 Wikimedia đã phát triển các mô hình học máy nhằm hỗ trợ người 
-dùng xác định những chỉnh sửa cần kiểm tra. Trong đó, mô hình 
+dùng xác định những chỉnh sửa cần xem xét. Trong đó, mô hình 
 Multilingual Revert Risk sử dụng thông tin về nội dung chỉnh sửa 
 và các đặc trưng liên quan để dự đoán khả năng một chỉnh sửa 
 bị hoàn tác~\cite{wikimedia_revertrisk}.
 
-Thay vì sử dụng mô hình học máy, WikiPulse lựa chọn phương pháp 
-đánh giá dựa trên các quy tắc định sẵn, sử dụng những thông tin 
-có sẵn trong luồng sự kiện Wikipedia. Phương pháp này có ưu điểm 
-là dễ triển khai và dễ giải thích kết quả đánh giá. Tuy nhiên, 
-kết quả chỉ có ý nghĩa hỗ trợ người dùng xác định các chỉnh sửa 
-cần kiểm tra, không thay thế việc đánh giá nội dung thực tế.
+WikiPulse sử dụng phương pháp tính điểm dựa trên các quy tắc 
+định sẵn và những thông tin có sẵn trong luồng sự kiện Wikipedia. 
+Phương pháp này có ưu điểm là dễ triển khai và dễ giải thích 
+kết quả. Điểm số được sử dụng để xác định mức độ ưu tiên xem xét, 
+không thay thế việc đánh giá nội dung chỉnh sửa thực tế.
+
+Bên cạnh phương pháp hiện tại, nhóm thử nghiệm các phương pháp 
+tính điểm dựa trên quy tắc và học máy nhằm đánh giá khả năng 
+ưu tiên những chỉnh sửa cần xem xét. Các phương pháp được 
+trình bày tại Mục~\ref{sec:risk-scoring} và đánh giá tại Chương~\ref{chap:danhgia}.
