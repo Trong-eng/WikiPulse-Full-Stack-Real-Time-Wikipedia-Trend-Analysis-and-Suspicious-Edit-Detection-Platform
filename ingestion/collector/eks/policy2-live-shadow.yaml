@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: continuity-kafka-shadow
+  namespace: wikipulse
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: continuity-kafka-shadow}
+  template:
+    metadata:
+      labels: {app: continuity-kafka-shadow}
+    spec:
+      automountServiceAccountToken: false
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app.kubernetes.io/name: wikipulse-collector}
+              topologyKey: kubernetes.io/hostname
+      volumes:
+        - name: collector-ledger
+          persistentVolumeClaim: {claimName: collector-live-ledger, readOnly: true}
+      containers:
+        - name: enwiki
+          image: SHADOW_IMAGE_DIGEST
+          command: ["python", "-m", "ingestion.collector.app.history_pg_eks_shadow", "enwiki"]
+          env:
+            - name: PGUSER
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: username}}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: password}}
+          securityContext: {runAsNonRoot: true, runAsUser: 10000, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          resources:
+            requests: {cpu: 10m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 384Mi}
+          volumeMounts:
+            - {name: collector-ledger, mountPath: /var/lib/wikipulse/collector, readOnly: true}
+        - name: viwiki
+          image: SHADOW_IMAGE_DIGEST
+          command: ["python", "-m", "ingestion.collector.app.history_pg_eks_shadow", "viwiki"]
+          env:
+            - name: PGUSER
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: username}}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: password}}
+          securityContext: {runAsNonRoot: true, runAsUser: 10000, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          resources:
+            requests: {cpu: 10m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 384Mi}
+          volumeMounts:
+            - {name: collector-ledger, mountPath: /var/lib/wikipulse/collector, readOnly: true}

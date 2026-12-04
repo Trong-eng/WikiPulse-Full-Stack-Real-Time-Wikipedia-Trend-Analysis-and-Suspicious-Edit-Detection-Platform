@@ -1,0 +1,10 @@
+# Demo: thấp request CPU để phù hợp hai node hiện có; giữ nguyên CPU limit.
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests:
+              cpu: 50m
+              memory: 512Mi

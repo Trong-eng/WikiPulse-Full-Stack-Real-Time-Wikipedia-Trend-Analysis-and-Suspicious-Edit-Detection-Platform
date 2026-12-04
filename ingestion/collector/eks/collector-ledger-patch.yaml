@@ -1,0 +1,18 @@
+# Render COLLECTOR_IMAGE_DIGEST before applying this strategic-merge patch.
+spec:
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    spec:
+      volumes:
+        - name: collector-live-ledger
+          persistentVolumeClaim:
+            claimName: collector-live-ledger
+      containers:
+        - name: collector
+          image: COLLECTOR_IMAGE_DIGEST
+          args: ["--live-observations", "/var/lib/wikipulse/collector/observations.sqlite", "--ack-prefix-telemetry"]
+          volumeMounts:
+            - name: collector-live-ledger
+              mountPath: /var/lib/wikipulse/collector
