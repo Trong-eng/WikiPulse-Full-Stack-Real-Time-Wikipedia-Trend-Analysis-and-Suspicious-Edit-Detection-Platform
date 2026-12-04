@@ -25,6 +25,7 @@ from api.app.continuity import ContinuityReader
 from api.app.continuity import router as continuity_router
 from api.app.continuity import scope_router as continuity_scope_router
 from api.app.continuous_pages import router as continuous_pages_router
+from api.app.continuous_pages import serving_postgres
 from api.app.frozen_continuity import FrozenContinuityReader
 from api.app.frozen_continuity import router as frozen_continuity_router
 from api.app.history import HistoryStore
@@ -77,6 +78,7 @@ def create_app(
         configure_logging("api")
         application.state.history_store = HistoryStore()
         application.state.continuity_reader = ContinuityReader(settings.wiki_allowlist)
+        application.state.policy2_postgres = serving_postgres(settings.wiki_allowlist)
         application.state.frozen_continuity_reader = FrozenContinuityReader(settings.wiki_allowlist)
         store = store_factory(settings)
         application.state.activity_store = store

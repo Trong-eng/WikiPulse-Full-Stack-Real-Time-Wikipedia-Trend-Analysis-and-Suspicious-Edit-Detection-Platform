@@ -21,19 +21,35 @@ returns HTTP 503 and can recover when Cassandra returns.
 | `GET /api/v1/events/{event_id}` | — (404 `EVENT_NOT_FOUND` when absent) |
 | `GET /api/v2/trends` | `wiki`, `duration_minutes` 5/15/30/60, `window_start` optional, `namespace` optional, `limit` 1–100 |
 | `GET /api/v2/trends/page-activity` | `wiki`, 1–5 repeated `page_key`, UTC minute-aligned `start`/`end` ([start,end), at most 60 minutes) |
-| `GET /api/v2/history/continuous-pages-scope` | `wiki`; local policy-2 SQLite scope, T_x and generation |
+| `GET /api/v2/history/continuous-pages-scope` | `wiki`; policy-2 scope, T_x and generation |
 | `GET /api/v2/history/continuous-pages` | `wiki`, UTC `start`/`end` ([start,end), at most 24 calendar months), `limit` 1–100; observed page ranking |
+| `GET /api/v2/history/continuous-revisions` | `wiki`, UTC `start`/`end` ([start,end)), `period=minute/hour/day/week/month` (default day), at most 733 buckets |
 
 The v2 ranking filters namespace before Top-N and remains provisional. Page-activity returns only observed minute rows; missing rows are unknown, not zero. The backing minute table expires 24 hours after each write/upsert, not event time.
 
-The continuity page ranking uses `HISTORY_CONTINUITY_DATABASES` and reads canonical
-revisions, page IDs, T_x and generation in one SQLite snapshot. It returns observed,
+The continuity page ranking reads canonical revisions, page IDs, T_x and generation
+from one committed SQLite or PostgreSQL snapshot. It returns observed,
 indexed and missing-page-ID counts; only identified revisions enter the ranking.
 It does not claim that observations after T_x are complete. Conflicts, blocks, or
 fences protecting data before T_x return 503. A fence beginning at T_x does not
 block observed counts, because the unfinished interval is not represented as Full.
 Long ranges on large wikis can be slow: a direct 12-month enwiki benchmark exceeded
-one minute. PostgreSQL is not supported by these two endpoints.
+one minute.
+
+On EKS, provide `HISTORY_CONTINUITY_POLICY2_POSTGRES` through a Secret. Its value is
+a JSON object mapping each selected wiki to `{"dsn":"<reader DSN>","schema":"<wiki schema>"}`.
+Ohio selects both enwiki and viwiki. The map selects PostgreSQL per wiki on
+`continuous-pages-scope`, `continuous-pages` and `continuous-revisions` under
+`/api/v2/history`. The database role needs SELECT on the dashboard views in its
+own schema. Each request uses a repeatable, read-only transaction. An inaccessible
+database or an unsafe snapshot returns 503. A revisions query extending past T_x
+also returns 503 when the collector observations have not been synced within 120 seconds.
+Local wikis can still use `HISTORY_CONTINUITY_DATABASES`.
+
+Minute and hour buckets start on UTC boundaries. The first and last intervals
+may cover only part of a bucket. A Gap keeps its observed count and returns
+`revision_count: null`. Publication, frozen continuity and the v1 reader keep
+their existing periods.
 
 Suspicious edit score, bot and reason filters are applied before ranking and `limit`. The 5,000-row
 read capacity applies before these filters. Omitting either new filter preserves legacy behavior.

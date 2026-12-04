@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -13,6 +14,50 @@ START = datetime(2026, 11, 1, tzinfo=timezone.utc)
 TX = START + timedelta(minutes=1)
 END = START + timedelta(minutes=2)
 NOW = START + timedelta(minutes=3)
+
+
+def test_v2_postgres_selection_keeps_sqlite_and_gap_semantics(pages_client, monkeypatch, settings):
+    from api.app import continuous_pages
+    from api.app.main import create_app
+
+    monkeypatch.setenv('HISTORY_CONTINUITY_POLICY2_POSTGRES', json.dumps({
+        'viwiki': {'dsn': 'postgresql://reader@db/continuity', 'schema': 'wp_viwiki'},
+    }))
+    calls = []
+    read = SimpleNamespace(fence_end=None, ledger_fresh=True,
+                           count=lambda start, end: int(start <= TX.timestamp() + 10 < end),
+                           minutes=lambda start, end: [TX.timestamp()],
+                           gaps=lambda start, end: [(TX.timestamp() + 30, None)],
+                           pages=lambda start, end, limit: (2, 1, [(44, 1)]))
+
+    @contextmanager
+    def postgres_snapshot(selection, wiki):
+        calls.append((selection['schema'], wiki))
+        yield read, continuous_pages.PageScope(
+            wiki=wiki, scope_start=START, tx=TX, as_of=NOW, generation=19)
+
+    monkeypatch.setattr(continuous_pages, '_postgres_snapshot', postgres_snapshot, raising=False)
+    sqlite_client, _ = pages_client
+    store = sqlite_client.app.state.activity_store
+
+    with TestClient(create_app(settings, store_factory=lambda _: store)) as client:
+        root = '/api/v2/history'
+        params = {'wiki': 'viwiki', 'start': START.isoformat(), 'end': END.isoformat()}
+        scope = client.get(f'{root}/continuous-pages-scope', params={'wiki': 'viwiki'})
+        pages = client.get(f'{root}/continuous-pages', params=params)
+        revisions = client.get(f'{root}/continuous-revisions', params=params)
+        assert scope.status_code == pages.status_code == revisions.status_code == 200
+        assert scope.json()['generation'] == pages.json()['generation'] == revisions.json()['generation'] == 19
+        assert pages.json()['missing_page_id_count'] == 1
+        assert [part['status'] for part in revisions.json()['segments']] == ['full', 'data', 'gap']
+        assert revisions.json()['data'][0]['revision_count'] is None
+        assert revisions.json()['data'][0]['observed_revision_count'] == 1
+        assert client.get(f'{root}/continuous-pages-scope', params={'wiki': 'enwiki'}).status_code == 200
+        assert calls == [('wp_viwiki', 'viwiki')] * 3
+        read.ledger_fresh = False
+        unavailable = client.get(f'{root}/continuous-revisions', params=params)
+        assert unavailable.status_code == 503
+        assert unavailable.headers['cache-control'] == 'no-store'
 
 
 @pytest.fixture
@@ -151,6 +196,49 @@ def test_policy2_revisions_preserve_active_gap_while_showing_observations(pages_
     assert body['data'][0]['observed_revision_count'] == 4
     assert body['data'][0]['revision_count'] is None
     assert client.get('/api/v1/history/continuous-revisions', params=params).status_code == 503
+
+
+@pytest.mark.parametrize('period,step', [('minute', timedelta(minutes=1)), ('hour', timedelta(hours=1))])
+def test_policy2_subday_buckets_cross_midnight(pages_client, monkeypatch, period, step):
+    client, path = pages_client
+    midnight = START + timedelta(days=1)
+    lower = midnight - timedelta(seconds=20)
+    upper = midnight + timedelta(seconds=20)
+    with ContinuityStore(path) as store:
+        store.bootstrap('viwiki', lower, midnight, [
+            {'revision_id': 1, 'event_time': lower, 'page_id': 12},
+        ])
+        store.observe('viwiki', [
+            {'revision_id': 2, 'event_time': midnight, 'page_id': 34},
+            {'revision_id': 3, 'event_time': upper, 'page_id': 34},
+        ], 'sse')
+    monkeypatch.setitem(client.app.state.continuity_reader.paths, 'viwiki', path)
+    monkeypatch.setattr(continuity, 'utc_now', lambda: upper + timedelta(seconds=1))
+    params = {'wiki': 'viwiki', 'start': lower.isoformat(), 'end': upper.isoformat(), 'period': period}
+    response = client.get('/api/v2/history/continuous-revisions', params=params)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['revision_count'] == 2 and body['period'] == period
+    data = body['data']
+    def stamps(field):
+        return [datetime.fromisoformat(row[field]) for row in data]
+    assert stamps('bucket_start') == [midnight - step, midnight]
+    assert stamps('bucket_end') == [midnight, midnight + step]
+    assert stamps('interval_start') == [lower, midnight]
+    assert stamps('interval_end') == [midnight, upper]
+    assert [row['coverage'] for row in data] == ['full', 'data']
+    assert [row['revision_count'] for row in data] == [1, 1]
+    assert client.get('/api/v1/history/continuous-revisions', params=params).status_code == 422
+
+
+def test_policy2_hour_bucket_retains_gap_and_observed_count(pages_client):
+    client, _ = pages_client
+    params = {'wiki': 'enwiki', 'start': START.isoformat(), 'end': END.isoformat(), 'period': 'hour'}
+    response = client.get('/api/v2/history/continuous-revisions', params=params)
+    assert response.status_code == 200, response.text
+    row, = response.json()['data']
+    assert row['coverage'] == 'gap' and row['revision_count'] is None
+    assert row['observed_revision_count'] == 4
 
 
 def test_policy2_revisions_show_recorded_sse_gap_inside_minute_with_data(pages_client):

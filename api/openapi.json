@@ -2041,6 +2041,8 @@
           },
           "period": {
             "enum": [
+              "minute",
+              "hour",
               "day",
               "week",
               "month"
@@ -3954,6 +3956,8 @@
             "schema": {
               "default": "day",
               "enum": [
+                "minute",
+                "hour",
                 "day",
                 "week",
                 "month"
