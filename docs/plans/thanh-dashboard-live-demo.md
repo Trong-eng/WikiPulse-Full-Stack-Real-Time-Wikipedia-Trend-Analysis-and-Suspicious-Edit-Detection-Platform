@@ -23,6 +23,8 @@ Run Spark, checkpoint, keyspace và API demo cô lập; không thay đổi pipel
 
 ## Nhật ký
 
+- 2026-12-04 — Theo yêu cầu người dùng, dừng collector đang lặp restart do Kafka local đã dừng. Gỡ 7 container và network của stack Docker local `wikipulse-history-live`. Kiểm tra Docker xác nhận còn đủ các volume Kafka, Cassandra và trạng thái collector, không thay đổi container dự án khác.
+
 - 2026-11-28 — Bắt đầu triển khai plan LIVE theo yêu cầu; phân công subagent kiểm tra runtime, giao diện và offset.
 - 2026-11-28 — Review độc lập runtime/offset, UI và test; sửa lỗi lịch sử khi quay lại trang sau khi Streamlit dọn widget; giữ scope ưu tiên demo. API đầy đủ nạp lịch sử và phục vụ LIVE cùng dashboard 8506; đo 11 mẫu qua 603,7 giây. Chờ người dùng xem dashboard.
 
