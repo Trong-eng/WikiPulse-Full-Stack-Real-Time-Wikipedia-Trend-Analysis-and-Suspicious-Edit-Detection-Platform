@@ -12,17 +12,26 @@ EKS mới và toàn bộ hệ thống demo, worker bù, API/dashboard, chuyển 
 
 Thực hiện theo thứ tự dưới đây. Người viết code tự review và ghi evidence; không gọi subagent. Hạ tầng do Trọng sở hữu theo [plan hạ tầng](trong-eks-continuity.md). Các kết quả kiểm kê và publication đã có được giữ trong Nhật ký, không mặc định là bằng chứng trạng thái hiện tại.
 
-Plan con: [Pha 1 — triển khai thủ công](thanh-eks-trien-khai-thu-cong.md) · [Pha 2 — canonical PostgreSQL](thanh-eks-canonical-postgres.md) · [Pha 3 — worker và nguồn](thanh-eks-pha3-workers.md). Chỉ đánh dấu pha hoàn tất khi plan con có evidence đạt gate.
+Plan con: [Pha 1 — triển khai thủ công](thanh-eks-trien-khai-thu-cong.md) · [Pha 2 — canonical PostgreSQL](thanh-eks-canonical-postgres.md) · [Pha 3 — worker và nguồn](thanh-eks-pha3-workers.md) · [Pha 4 — shadow và cutover](thanh-eks-pha4-cutover.md) · [Pha 5 — nghiệm thu và vận hành](thanh-eks-pha5-van-hanh.md). Chỉ đánh dấu pha hoàn tất khi plan con có evidence đạt gate.
 
 - [x] **Pha 1 — Củng cố AWS và triển khai thủ công.** Evidence, lệnh và giới hạn tại [plan con](thanh-eks-trien-khai-thu-cong.md#kết-quả); publication vẫn là snapshot cố định.
 - [x] **Pha 2 — Contract và kho canonical.** Evidence, điều kiện và giới hạn tại [plan con](thanh-eks-canonical-postgres.md#kết-quả). Đã kiểm thử PostgreSQL cô lập và giữ committer fail-closed; chưa nối nguồn, worker hoặc cutover EKS.
-- [ ] **Pha 3 — Kafka, SSE và worker bù.** Tách worker Kafka và worker bù; chỉ gọi RecentChanges cho gap SSE đã ghi nhận hoặc khoảng ngoại lệ được phép, không gọi vì Kafka backlog. Định danh Kafka instance/topic/partition, kiểm retention, lưu revision và checkpoint nhất quán; không sao chép offset giữa cluster. Điều phối các khoảng bù độc lập, giới hạn request chung, hoàn tất pagination và dedup trước commit; chỉ tiến T_x qua khoảng liên tục đã xử lý, mỗi lần tối đa 5 phút theo contract hiện hành. Kiểm thử backlog, gap, xử lý lệch thứ tự, lease, restart và sự kiện trễ. **Gate:** kiểm thử chứng minh không đếm trùng hoặc nhảy qua khoảng chưa xử lý; thiếu thông tin giữ mốc.
-- [ ] **Pha 4 — Shadow và cutover.** Đối chiếu viwiki trước rồi enwiki: scope, T_x, số liệu, conflict, Kafka identity/offset và Full/Data/Gap. Backup nhất quán, xác nhận writer cũ đã dừng và quyền ghi được kiểm soát; kiểm source và retention, chạy shadow, thử rollback rồi mới cutover từng wiki. Nối API continuity sau khi các điều kiện đạt; lỗi không an toàn phải giữ fence hoặc trả lỗi phù hợp. **Gate:** từng wiki có bằng chứng đối chiếu, phục hồi và rollback; không có hai writer cùng ghi.
-- [ ] **Pha 5 — Nghiệm thu và vận hành.** Kiểm tra dashboard hai wiki, LIVE gần UTC, lịch sử ngày/tháng, T_x, Full/Data/Gap và trạng thái thiếu dữ liệu. Đo độ trễ, tốc độ bù, tài nguyên, lỗi nguồn và chi phí; kiểm tra restart, backup/restore, HTTPS/WebSocket và gateway khi node đổi. Chỉ cân nhắc HPA sau khi có metric và chứng minh an toàn. Ghi hướng dẫn vận hành, kết quả và giới hạn; bàn giao người dùng review. **Gate:** evidence tái hiện được và các điều kiện còn mở được nêu rõ trước khi đóng plan.
+- [x] **Pha 3 — Kafka, SSE và worker bù.** Tách worker Kafka và worker bù; chỉ gọi RecentChanges cho gap SSE đã ghi nhận hoặc khoảng ngoại lệ được phép, không gọi vì Kafka backlog. Định danh Kafka instance/topic/partition, kiểm retention, lưu revision và checkpoint nhất quán; không sao chép offset giữa cluster. Điều phối các khoảng bù độc lập, giới hạn request chung, hoàn tất pagination và dedup trước commit; chỉ tiến T_x qua khoảng liên tục đã xử lý, mỗi lần tối đa 5 phút theo contract hiện hành. Kiểm thử backlog, gap, xử lý lệch thứ tự, lease, restart và sự kiện trễ. **Gate:** kiểm thử chứng minh không đếm trùng hoặc nhảy qua khoảng chưa xử lý; thiếu thông tin giữ mốc.
+- [x] **Pha 4 — Shadow và cutover.** Viwiki và enwiki đang dùng continuity Ohio. Giữ Gap cũ từ T_x đến kết nối SSE đầu tiên, tự bù các khoảng ngắt ghi nhận sau đó. Kết quả phục hồi, worker, API và dashboard ở [plan con Pha 4](thanh-eks-pha4-cutover.md#kết-quả).
+- [x] **Pha 5 — Nghiệm thu và vận hành.** Đã nghiệm thu dashboard HTTPS cho hai wiki, LIVE, Full/Data/Gap, restart, phục hồi PostgreSQL tách biệt và tuyến gateway tới hai node hiện tại. Người dùng đã review dashboard Ohio. Số đo và giới hạn tại [plan con Pha 5](thanh-eks-pha5-van-hanh.md#kết-quả).
+
+### Triển khai lại demo ở Ohio
+
+- [x] **Hạ tầng.** Chốt SHA ứng viên. Dùng profile `default`, region `us-east-2`, EKS 1.35 standard support, node `m7i-flex.large` trong một AZ, Terraform state và kubeconfig riêng. Đọc Terraform plan một lượt để xác nhận đúng tài khoản, vùng và phạm vi tạo mới, rồi apply plan đã lưu.
+- [x] **LIVE.** Build và push image theo SHA vào ECR mới, ghim digest khi deploy. Khởi tạo topic Kafka và schema Cassandra trước khi bật collector/Spark. Kiểm tra dashboard qua đường nội bộ và xác nhận cửa sổ activity của enwiki, viwiki tiến qua hai lần đọc.
+- [x] **Lịch sử.** Dùng lại publication, manifest và checksum đã có. Chuyển các object cần dùng và lấy VersionId mới. Kiểm IRSA ngay trong pod `history-loader`: STS trả đúng role, đọc được object S3 đã ghim và PVC đã Bound. Nạp viwiki rồi enwiki. Đối chiếu một mẫu ngày hoặc tháng mỗi wiki trước khi chuyển dashboard sang API publication. Nếu nạp lịch sử còn chạy, tiếp tục mở HTTPS cho LIVE và ghi rõ wiki đang chờ.
+- [x] **HTTPS.** Khi LIVE hoạt động qua đường nội bộ, gửi một Elastic IP mới để cập nhật bản ghi A của `wikipulse.recruitai.io.vn`. Khi DNS đã đổi, cấp Let's Encrypt và mở dashboard qua HTTPS để kiểm tra kết nối Streamlit. Ghi một mục Nhật ký gồm SHA/digest, URL, lệnh kiểm tra ngắn và kết quả LIVE/lịch sử của hai wiki.
+
+HPA, thử tải, ảnh chụp, diễn tập phục hồi và nhập kho canonical để sau khi demo sẵn sàng. Pha 3–5 giữ các điều kiện an toàn trước khi chuyển T_x thật. Xem [plan triển khai thủ công](thanh-eks-trien-khai-thu-cong.md#cập-nhật-sau-done).
 
 ## Quyết định
 
-- EKS demo dùng profile `trong`, region `ap-southeast-1`, node `m7i-flex.large` trong một AZ, gateway EC2 với một Elastic IP và Let's Encrypt cho `wikipulse.recruitai.io.vn`. Gateway, DB và AZ đơn không phải HA.
+- Demo trước dùng `trong/ap-southeast-1`. Demo tiếp theo dùng `default/us-east-2`, node `m7i-flex.large` trong một AZ, gateway EC2 với một Elastic IP công khai cho dashboard và Let's Encrypt cho `wikipulse.recruitai.io.vn`. Gateway, DB và AZ đơn không phải HA.
 - T_x theo từng wiki chỉ tiến hoặc đứng yên; backlog Kafka không phải gap SSE. Các khoảng chưa đủ bằng chứng không được công bố full. Bản snapshot publication không đại diện continuity LIVE. Mỗi lần công bố T_x tối đa 5 phút theo contract hiện hành, kể cả khi xử lý trước nhiều job.
 - Khi có revision hoặc correction trước T_x, không tự lùi mốc; giữ bằng chứng và trạng thái an toàn, xử lý theo contract được cập nhật. Không bỏ qua conflict để tạo kết quả demo.
 - Scale worker Kafka và worker bù độc lập, giới hạn request nguồn chung; tăng pod không mặc định làm nguồn Wikimedia nhanh hơn. Không bật HPA trước khi có metric và bằng chứng an toàn.
@@ -32,6 +41,19 @@ Plan con: [Pha 1 — triển khai thủ công](thanh-eks-trien-khai-thu-cong.md)
 
 ## Nhật ký
 
+- 2026-12-04 — Người dùng xác nhận dashboard Ohio đạt yêu cầu. Đánh dấu Pha 5 DONE, xem [kết quả nghiệm thu](thanh-eks-pha5-van-hanh.md#kết-quả).
+
+- 2026-12-04 — Pha 5 bàn giao người dùng review. Nghiệm thu vận hành và phục hồi tách biệt cho hai wiki; xem [plan con Pha 5](thanh-eks-pha5-van-hanh.md#kết-quả).
+
+- 2026-12-04 — Hoàn tất destroy WikiPulse Singapore (`trong`, `ap-southeast-1`). Xóa 46 phiên bản S3 và 5 kho ECR, sau đó `terraform apply` xác nhận 46 tài nguyên nữa đã xóa. Dọn 6 volume PVC (341 GiB) và 8 snapshot EBS ngoài Terraform. AWS kiểm kê EKS, EC2 đang hoạt động, VPC, NAT, Elastic IP, ENI, S3, ECR, EBS, snapshot, Recycle Bin, load balancer và IAM dự án đều không còn tài nguyên đang tồn tại. Chỉ mục tag còn trả NAT đã `deleted` và EC2 đã `terminated`, đã đối chiếu bằng API trực tiếp. EKS Ohio (`default`, `us-east-2`) ACTIVE, HTTPS 200 và WebSocket 101. Lệnh và output kiểm kê lưu ở `artifacts/eks-singapore-teardown` tại worktree thao tác.
+
+- 2026-12-04 — Người dùng xác nhận xóa tài nguyên WikiPulse trên profile `trong` tại Singapore, kể cả phiên bản S3, EBS và snapshot. Plan destroy đã kiểm đúng account `343781771123` và dự kiến 51 tài nguyên Terraform. Ohio (`default`, account `904661793554`) chỉ kiểm tra đọc.
+
+- 2026-12-04 — Hoàn tất nhánh viwiki của Pha 4 trên Ohio theo phương án giữ Gap cũ. Dashboard HTTPS dùng continuity viwiki và worker tự bù các khoảng SSE đã ghi nhận. Dừng trước khi chuyển enwiki; xem [plan con Pha 4](thanh-eks-pha4-cutover.md#kết-quả).
+
+- 2026-12-04 — Pha 4: nạp viwiki từ 26/08 vào PostgreSQL shadow Ohio, đối chiếu 356.467 revision và T_x không đổi. Fence vẫn chặn vì 22 issue cũ và chưa đủ bằng chứng nối local với Ohio. Publication ba tháng của hai wiki và HTTPS đã kiểm lại. Xem [plan con Pha 4](thanh-eks-pha4-cutover.md).
+
+- 2026-12-04 — Chốt thứ tự dựng demo ở Ohio và kiểm IRSA ngay trong loader. Dùng lại kết quả kiểm thử lần trước, ghi kết quả cần thiết để bàn giao demo mới. Chưa apply Terraform.
 - 2026-12-01 — Pha 3: job Kafka shadow trên EKS đọc LIVE cho hai wiki bằng PostgreSQL tạm, checkpoint/restart đạt, T_x giả không đổi; collector/API/dashboard 1/1. Chưa có ledger collector bền hay committer tiến T_x, không cutover. Chi tiết và lỗi khởi động đã sửa tại [plan con](thanh-eks-pha3-workers.md#nhật-ký).
 - 2026-12-01 — Pha 3: probe Kafka Admin Linux kiểm identity/partition với broker thật cô lập, từ chối topic tạo lại; image thử build đạt. Probe chưa chứng thực nguồn hoặc loại trừ race, chưa nối runtime và committer. Chi tiết tại [plan con](thanh-eks-pha3-workers.md#nhật-ký).
 - 2026-12-01 — Pha 3: consumer PostgreSQL thử nghiệm đã xử lý record gốc, checkpoint và conflict; regression 320 passed, test Kafka thật với dữ liệu tổng hợp trên 2 partition cho hai wiki đạt. Chưa xác thực identity broker hoặc nối runtime/committer; không tiến T_x. Chi tiết tại [plan con](thanh-eks-pha3-workers.md#nhật-ký).
@@ -220,8 +242,10 @@ Plan con: [Pha 1 — triển khai thủ công](thanh-eks-trien-khai-thu-cong.md)
 - 2026-11-29 — Reviewer tái hiện prototype `invalidate_after_rewind` giữ mốc giữa phút, trái contract mục 5; fence vẫn chặn công bố, không có evidence sai lệch LIVE. Regression PostgreSQL synthetic RED 3 failed/22 passed; sửa lùi về `max(scope_start, floor(event_time/60)*60)`, từ chối kiểu không hợp lệ, giữ state/epoch/generation, vô hiệu job và fence trong một transaction. Test biên phút, scope lẻ, rollback khi ghi fence lỗi, lease cũ, giữ bounds fence và không ảnh hưởng wiki khác; reviewer độc lập kiểm code và chạy riêng. Bộ jobs/batch/egress/source-dispatcher/Kafka/API PG trên database synthetic: 106 passed, 1 warning; lần chạy trước sửa kỳ vọng cũ có 2 failed/103 passed, đã cập nhật theo contract. Chưa chạy writer trên EKS, chưa mở committer hay chứng minh handover; hai cluster Kafka trùng ID vẫn là blocker.
 - 2026-11-29 — Regression cạnh tranh identity lab: hai environment tranh cùng topic ID, một bên thành công, bên kia rollback toàn bộ; bộ lab + handover 46 passed, bộ identity/classifier/writer 139 passed. Lab cô lập với metadata synthetic, không chứng minh broker identity hay cho phép cutover.
 
+- 2026-12-01 — Pha 3 tiếp tục ACTIVE: job EKS shadow đã thử checkpoint/restart và tiến T_x với ACK/Gap giả trong PostgreSQL tạm; chưa bật writer hoặc cutover. Chi tiết, giới hạn và các bước còn lại tại [plan pha 3](thanh-eks-pha3-workers.md).
+
 ## Kết quả
 
-Đang thực hiện; chưa có evidence hoàn thành, không đánh DONE.
+Năm pha triển khai và nghiệm thu demo Ohio đã hoàn tất. Dashboard phục vụ LIVE và lịch sử cho enwiki và viwiki. Người dùng đã review giao diện công khai. Xem [kết quả Pha 5](thanh-eks-pha5-van-hanh.md#kết-quả).
 
-- 2026-12-01 — Pha 3 tiếp tục ACTIVE: job EKS shadow đã thử checkpoint/restart và tiến T_x với ACK/Gap giả trong PostgreSQL tạm; chưa bật writer hoặc cutover. Chi tiết, giới hạn và các bước còn lại tại [plan pha 3](thanh-eks-pha3-workers.md).
+Các hạng mục vận hành mở rộng như đo tải để quyết định scale worker, thử thay node và recovery registry được xem xét riêng. Phạm vi demo giữ kho lịch sử ba tháng.

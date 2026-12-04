@@ -1,5 +1,58 @@
 # EKS LIVE overlay — đang triển khai
 
+## Vận hành demo Ohio
+
+Demo đang dùng profile `default`, region `us-east-2` và cluster
+`wikipulse-demo`. Dashboard công khai qua [HTTPS](https://wikipulse.recruitai.io.vn/)
+và lấy dữ liệu LIVE của cả viwiki và enwiki. Kho lịch sử bắt đầu từ
+26/08/2026 09:28:16 UTC. Gap cũ giữ T_x ở đầu khoảng, còn Kafka và worker bù
+tiếp tục xử lý dữ liệu sau Gap. RecentChanges chỉ dùng cho khoảng ngắt SSE đã
+ghi nhận. Kết quả nghiệm thu tại [plan Pha 5](../../docs/plans/thanh-eks-pha5-van-hanh.md#kết-quả).
+
+### Kiểm tra nhanh
+
+Dùng kubeconfig Ohio và tunnel SSM đã mở. Kiểm cửa sổ LIVE, mốc T_x và
+Full/Data/Gap trên cả hai wiki.
+
+```powershell
+aws sts get-caller-identity --profile default --region us-east-2 --query Account --output text
+$k = @('--kubeconfig', 'artifacts/eks-ohio/kubeconfig', '--context', 'wikipulse-ohio', '-n', 'wikipulse')
+kubectl @k get nodes
+kubectl @k get deploy dashboard api enwiki-continuity enwiki-continuity-workers viwiki-continuity-workers spark collector
+kubectl @k get svc dashboard api private-publication-serving enwiki-continuity
+kubectl @k logs deployment/viwiki-continuity-workers -c repair --since=10m
+kubectl @k logs deployment/enwiki-continuity-workers -c repair --since=10m
+curl.exe -fsS https://wikipulse.recruitai.io.vn/_stcore/health
+```
+
+Gateway chuyển TCP tới hai node trên 32080/32443. Từ phiên SSM trên
+gateway, kiểm `systemctl is-active haproxy` và thử HTTPS từng IP backend với
+`curl --connect-to wikipulse.recruitai.io.vn:443:<node-ip>:32443 https://wikipulse.recruitai.io.vn/_stcore/health`.
+Dùng URL HTTPS khi review. Nếu node đổi IP, đối chiếu backend HAProxy với
+`kubectl get nodes -o wide` rồi xin duyệt thay đổi Terraform trước khi apply.
+
+### Triển khai, quay lui và phục hồi
+
+- `scripts/dev.ps1 -Component dashboard -Profile default -Region us-east-2 -Cluster wikipulse-demo -DryRun`
+  cho biết tên deployment theo component. Với dashboard, script đang chọn
+  `dashboard-private-v1-rootless`, còn Ohio đang phục vụ bằng `dashboard`.
+  Giữ rollout dashboard Ohio thủ công cho đến khi script hỗ trợ tên này.
+  `-Component api` chọn `api`. API continuity và publication có đường triển khai
+  riêng. Collector và Spark chỉ hỗ trợ `-BuildOnly`. Worker continuity cũng
+  có đường triển khai riêng.
+- Trước khi rollout, lưu image digest và cấu hình đang chạy của đúng deployment.
+  Khi có lỗi, xác nhận revision hiện tại rồi đưa deployment về digest và cấu hình
+  đã lưu. Kiểm `kubectl rollout status`, HTTPS và dữ liệu hai wiki. Nếu lỗi liên
+  quan canonical, kiểm T_x, Gap và checkpoint cùng một snapshot trước khi quyết
+  định khôi phục. Giữ PostgreSQL LIVE để đối chiếu.
+- Sao lưu mỗi schema wiki bằng `pg_dump -Fc --schema` từ snapshot chỉ đọc.
+  Dùng `pg_restore --exit-on-error --no-owner --no-privileges` vào PostgreSQL
+  thử tách biệt. So state, T_x, biên Gap, ba offset Kafka và số revision với
+  tổng đếm theo phút cho cùng một khoảng mẫu. Kiểm quyền riêng khi chuẩn bị
+  khôi phục vào một môi trường phục vụ.
+- Phần bên dưới ghi lại cấu hình overlay và script của demo ban đầu. Khi
+  vận hành Ohio, dùng workload và hướng dẫn ở mục này.
+
 ## Triển khai dashboard thủ công
 
 Từ repo trên Windows, sau khi cài Docker Desktop, AWS CLI, kubectl, Session
