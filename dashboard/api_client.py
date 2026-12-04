@@ -4,6 +4,7 @@ The client returns explicit states for the UI. It never fills missing activity
 with zeros, retries silently, or substitutes fixture data for an API response.
 """
 
+import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from math import isfinite
@@ -48,6 +49,12 @@ class APIClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.transport = transport
+
+    def _policy2_client(self, wiki, *, timeout=None):
+        internal = os.environ.get("DASHBOARD_ENWIKI_CONTINUITY_API_URL") if wiki == "enwiki" else None
+        if not internal and timeout is None:
+            return self
+        return APIClient(internal or self.base_url, timeout=timeout or self.timeout, transport=self.transport)
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> APIResult:
         try:
@@ -231,8 +238,21 @@ class APIClient:
                               period: str = 'day') -> APIResult:
         return self._get_continuity(wiki, start=start, end=end, period=period, policy_version=2)
 
+    def _hourly_client(self):
+        base_url = os.environ.get("DASHBOARD_HOURLY_API_URL")
+        return APIClient(base_url, timeout=self.timeout, transport=self.transport) if base_url else self
+
+    def get_hourly_overview(self, wiki: str, *, hours: int) -> APIResult:
+        return self._hourly_client()._get("/api/v2/hourly/overview", {"wiki": wiki, "hours": hours})
+
+    def get_hourly_trending(self, wiki: str, *, hours: int, namespace: int | None, limit: int) -> APIResult:
+        params = {"wiki": wiki, "hours": hours, "limit": limit}
+        if namespace is not None:
+            params["namespace"] = namespace
+        return self._hourly_client()._get("/api/v2/hourly/trending", params)
+
     def get_continuous_page_scope(self, wiki: str) -> APIResult:
-        result = self._get('/api/v2/history/continuous-pages-scope', {'wiki': wiki})
+        result = self._policy2_client(wiki)._get('/api/v2/history/continuous-pages-scope', {'wiki': wiki})
         if result.state != 'ok':
             return result
         try:
@@ -253,7 +273,7 @@ class APIClient:
                 raise ValueError('invalid limit')
         except (ValueError, TypeError, AttributeError, OverflowError):
             return APIResult('error', message='Khoảng xếp hạng không hợp lệ.')
-        client = APIClient(self.base_url, timeout=max(self.timeout, 180.0), transport=self.transport)
+        client = self._policy2_client(wiki, timeout=max(self.timeout, 180.0))
         result = client._get('/api/v2/history/continuous-pages', {
             'wiki': wiki, 'start': lower.isoformat(), 'end': upper.isoformat(), 'limit': limit})
         if result.state != 'ok':
@@ -311,9 +331,12 @@ class APIClient:
     def _get_continuity(self, wiki, *, start, end, period=None, policy_version=1) -> APIResult:
         from dashboard.history_contract import window
 
+        periods = ("day", "week", "month")
+        if policy_version == 2:
+            periods += ("minute", "hour")
         try:
             lower, upper = window(start, end)
-            if period is not None and period not in ("day", "week", "month"):
+            if period is not None and period not in periods:
                 raise ValueError("invalid period")
         except (ValueError, TypeError, AttributeError, OverflowError):
             return APIResult("error", message="Khoảng LIVE cần timezone, start < end và tối đa 24 tháng lịch.",
@@ -322,7 +345,8 @@ class APIClient:
         if period is not None:
             params["period"] = period
         route = "continuity" if period is None else "continuous-revisions"
-        result = self._get(f"/api/v{policy_version}/history/{route}", params)
+        client = self._policy2_client(wiki) if policy_version == 2 else self
+        result = client._get(f"/api/v{policy_version}/history/{route}", params)
         if result.state != "ok":
             messages = {
                 "HISTORY_NOT_FOUND": "Chưa có state continuity LIVE cho wiki này.",

@@ -8,6 +8,58 @@ from dashboard.tests.test_app import run_app
 pytest_plugins = ("dashboard.tests.test_app",)
 
 
+def test_wiki_override_only_routes_selected_wiki_to_continuity(server, monkeypatch):
+    monkeypatch.setenv("DASHBOARD_HISTORY_SOURCE", "publication")
+    monkeypatch.setenv("DASHBOARD_HISTORY_CONTINUITY_WIKIS", "viwiki")
+    calls = []
+
+    def unavailable(kind):
+        def load(self, wiki, *_args, **_kwargs):
+            calls.append((kind, wiki))
+            return APIResult("unavailable", status_code=503)
+        return load
+
+    monkeypatch.setattr(APIClient, "get_history_revisions", unavailable("publication"))
+    def scope(self, wiki):
+        calls.append(("continuity", wiki))
+        return APIResult("ok", {"scope_start": "2026-11-01T00:00:00Z", "tx": "2026-11-29T09:55:00Z",
+                                "as_of": "2026-11-29T10:00:00Z"})
+
+    monkeypatch.setattr(APIClient, "get_continuous_page_scope", scope)
+    monkeypatch.setattr(APIClient, "get_continuous_pages", unavailable("live-pages"))
+    monkeypatch.setattr(APIClient, "get_policy2_revisions", unavailable("live-revisions"))
+    app = run_app()
+    assert "Giờ" not in app.selectbox(key="overview_granularity").options
+    app.selectbox(key="overview_granularity").set_value("Ngày").run()
+    assert ("publication", "enwiki") in calls
+    assert ("continuity", "enwiki") not in calls
+
+    app.selectbox(key="wiki").set_value("viwiki").run()
+    app.button(key="refresh").click().run()
+    assert "Giờ" in app.selectbox(key="overview_granularity").options
+    assert ("continuity", "viwiki") in calls
+    assert ("publication", "viwiki") not in calls
+    monkeypatch.setattr(APIClient, "get_hourly_overview", unavailable("hourly"))
+    app.selectbox(key="overview_granularity").set_value("Giờ").run()
+    app.selectbox(key="wiki").set_value("enwiki").run()
+    app.button(key="refresh").click().run()
+    overview = app.selectbox(key="overview_granularity")
+    assert not app.exception and "Giờ" not in overview.options and overview.value in overview.options
+    app.selectbox(key="wiki").set_value("viwiki").run()
+    app.button(key="refresh").click().run()
+    calls.clear()
+    app.button(key="nav_Trending").click().run()
+    app.selectbox(key="trends_period").set_value("Tháng").run()
+    assert ("continuity", "viwiki") in calls
+    assert ("live-pages", "viwiki") in calls
+    assert ("publication", "viwiki") not in calls
+    calls.clear()
+    app.button(key="nav_Revision History").click().run()
+    assert ("live-revisions", "viwiki") in calls
+    assert ("publication", "viwiki") in calls
+    assert not app.exception
+
+
 @pytest.mark.parametrize("page,period", [("Overview", "Ngày"), ("Overview", "Tháng"),
                                         ("Trending", "Ngày"), ("Trending", "Tháng")])
 @pytest.mark.parametrize("wiki", ["enwiki", "viwiki"])

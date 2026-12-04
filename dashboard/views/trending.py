@@ -7,6 +7,7 @@ import altair as alt
 import streamlit as st
 
 from dashboard.api_client import APIClient, APIResult
+from dashboard.views.history_controls import hour_window, time_unit_selector
 from dashboard.views.live_freshness import render_freshness
 
 NAMESPACES = {"Tất cả": None, "Bài viết": 0, "Thảo luận": 1,
@@ -100,13 +101,14 @@ def _select_table_page(table_key: str, detail_key: str, keys: list[str]) -> None
 
 
 def _timeline(rows: list[dict], keys: list[str], titles: dict[str, str],
-              start: datetime, end: datetime) -> list[dict]:
+              start: datetime, end: datetime, *, step_minutes=1) -> list[dict]:
     by_key_time = {(r["page_key"], _utc(r["window_start"])): r["edit_count"] for r in rows}
     points = []
     for key in keys:
         segment = 0
-        for minute in range(int((end - start).total_seconds() // 60)):
-            when = start + timedelta(minutes=minute)
+        step = timedelta(minutes=step_minutes)
+        for index in range((end - start) // step):
+            when = start + index * step
             count = by_key_time.get((key, when))
             points.append({"time": when.isoformat(), "utc": when.strftime("%Y-%m-%d %H:%M UTC"),
                            "page_key": key, "title": titles[key], "count": count,
@@ -116,11 +118,12 @@ def _timeline(rows: list[dict], keys: list[str], titles: dict[str, str],
     return points
 
 
-def _timeline_chart(points: list[dict]) -> alt.Chart:
+def _timeline_chart(points: list[dict], *, hourly=False) -> alt.Chart:
     return (alt.Chart(alt.Data(values=points)).mark_line(point=True).encode(
         x=alt.X("time:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc"),
-                axis=alt.Axis(format="%H:%M")),
-        y=alt.Y("count:Q", title="Chỉnh sửa mỗi phút", scale=alt.Scale(zero=True)),
+                axis=alt.Axis(format="%d/%m %H:%M" if hourly else "%H:%M")),
+        y=alt.Y("count:Q", title="Chỉnh sửa mỗi giờ" if hourly else "Chỉnh sửa mỗi phút",
+                scale=alt.Scale(zero=True)),
         color=alt.Color("title:N", title="Trang", legend=alt.Legend(orient="bottom", columns=2, labelLimit=220)),
         detail="segment:N", order="time:T",
         tooltip=[alt.Tooltip("utc:N", title="Thời gian"),
@@ -131,12 +134,13 @@ def _timeline_chart(points: list[dict]) -> alt.Chart:
 def render(client: APIClient, wiki: str):
     st.title("Trending")
     st.write("Khám phá những trang Wikipedia đang có hoạt động chỉnh sửa nổi bật.")
-    period = st.selectbox("Đơn vị thời gian", ["Phút", "Ngày", "Tháng"], key="trends_period")
-    if period != "Phút":
+    period = time_unit_selector(wiki, key="trends_period")
+    if period in ("Ngày", "Tháng"):
         from dashboard.views.trending_history import render_history
 
         render_history(client, wiki, period)
         return
+    hourly = period == "Giờ"
     durations = [5, 15, 30, 60]
     limits = [10, 20, 50, 100]
     namespaces = list(NAMESPACES)
@@ -145,23 +149,30 @@ def render(client: APIClient, wiki: str):
     namespace_saved = st.session_state.get("trends_namespace_saved", "Tất cả")
     c1, c2, c3 = st.columns(3)
     with c1:
-        duration = st.selectbox("Khoảng tính xu hướng", durations,
-                                index=durations.index(duration_saved),
-                                format_func=lambda n: f"{n} phút", key="trends_duration")
+        if hourly:
+            duration = hour_window(key="trends_hours")
+        else:
+            duration = st.selectbox("Khoảng tính xu hướng", durations,
+                                    index=durations.index(duration_saved),
+                                    format_func=lambda n: f"{n} phút", key="trends_duration")
     with c2:
         limit = st.selectbox("Số trang hiển thị (Top-N)", limits, index=limits.index(limit_saved),
                              key=f"trends_limit_{wiki}")
     with c3:
         namespace_name = st.selectbox("Namespace", namespaces,
                                       index=namespaces.index(namespace_saved), key="trends_namespace")
-    st.session_state["trends_duration_saved"] = duration
+    if not hourly:
+        st.session_state["trends_duration_saved"] = duration
     st.session_state[f"trends_limit_saved_{wiki}"] = limit
     st.session_state["trends_namespace_saved"] = namespace_name
     namespace = NAMESPACES[namespace_name]
 
-    result = client.get_trends_v2(wiki, duration_minutes=duration, namespace=namespace, limit=limit)
+    if hourly:
+        result = client.get_hourly_trending(wiki, hours=duration, namespace=namespace, limit=limit)
+    else:
+        result = client.get_trends_v2(wiki, duration_minutes=duration, namespace=namespace, limit=limit)
     if result.state not in {"ok", "empty"}:
-        st.error(result.message)
+        st.warning(result.message) if hourly else st.error(result.message)
         return
     payload = result.payload
     rows = payload["data"]
@@ -170,17 +181,31 @@ def render(client: APIClient, wiki: str):
     if not rows:
         st.info(f"Chưa có dữ liệu xu hướng phù hợp cho {wiki}.")
         return
-    current_start = _utc(payload["window_start"])
-    current_end = window_end
-    previous_result = client.get_trends_v2(
-        wiki, duration_minutes=duration, namespace=namespace, limit=limit,
-        window_start=current_start - timedelta(minutes=1),
-    )
-    comparable = (previous_result.state in {"ok", "empty"} and previous_result.payload
-                  and previous_result.payload.get("window_start") is not None
-                  and previous_result.payload.get("pipeline_mode") == payload["pipeline_mode"])
-    previous = previous_result.payload["data"] if comparable else None
+    current_start, current_end = _utc(payload["window_start"]), window_end
+    previous = None
+    if not hourly:
+        previous_result = client.get_trends_v2(
+            wiki, duration_minutes=duration, namespace=namespace, limit=limit,
+            window_start=current_start - timedelta(minutes=1),
+        )
+        if (previous_result.state in {"ok", "empty"} and previous_result.payload
+                and previous_result.payload.get("window_start") is not None
+                and previous_result.payload.get("pipeline_mode") == payload["pipeline_mode"]):
+            previous = previous_result.payload["data"]
     changes = rank_changes(rows, previous)
+    unit = "giờ" if hourly else "phút"
+    step_minutes = 60 if hourly else 1
+    history_start = current_start if hourly else current_end - timedelta(minutes=30)
+
+    def load_history(page_keys):
+        if hourly:
+            per_page = payload["page_activity"]
+            return APIResult("ok", {"data": [row for key in page_keys for row in per_page.get(key, [])]})
+        return _matching_history_mode(
+            client.get_page_activity(wiki, page_keys, start=history_start, end=current_end),
+            payload["pipeline_mode"],
+        )
+
     top = rows[0]
     most = max(rows, key=lambda row: row["unique_editors"])
     left, right = st.columns(2)
@@ -189,7 +214,7 @@ def render(client: APIClient, wiki: str):
     right.metric("Nhiều biên tập viên nhất trong Top-N", most.get("page_title") or most["page_key"],
                  help=f"{most['unique_editors']} biên tập viên ước tính")
 
-    scope = f"{wiki}_{duration}_{namespace_name}"
+    scope = f"{wiki}_{duration}_{namespace_name}" if not hourly else f"{wiki}_{duration}h_{namespace_name}"
     keys = [r["page_key"] for r in rows]
     by_key = {r["page_key"]: r for r in rows}
     titles = {key: by_key[key].get("page_title") or key for key in keys}
@@ -220,7 +245,7 @@ def render(client: APIClient, wiki: str):
     st.altair_chart(scatter, use_container_width=True, key=scatter_key,
                     on_select=lambda: _select_chart_page(scatter_key, detail_key, set(keys)))
 
-    st.subheader("Diễn biến chỉnh sửa theo phút")
+    st.subheader(f"Diễn biến chỉnh sửa theo {unit}")
     pages_key = f"trends_pages_{scope}"
     saved_pages_key = f"trends_pages_saved_{scope}"
     if pages_key not in st.session_state:
@@ -232,17 +257,14 @@ def render(client: APIClient, wiki: str):
     st.session_state[saved_pages_key] = selected_pages
     history = None
     if selected_pages:
-        history_start = current_end - timedelta(minutes=30)
-        history = _matching_history_mode(
-            client.get_page_activity(wiki, selected_pages, start=history_start, end=current_end),
-            payload["pipeline_mode"],
-        )
+        history = load_history(selected_pages)
         if history.state in {"ok", "empty"}:
-            points = _timeline(history.payload["data"], selected_pages, titles, history_start, current_end)
+            points = _timeline(history.payload["data"], selected_pages, titles, history_start, current_end,
+                               step_minutes=step_minutes)
             if any(point["count"] is not None for point in points):
-                st.altair_chart(_timeline_chart(points), use_container_width=True, key=f"trends_history_{scope}")
+                st.altair_chart(_timeline_chart(points, hourly=hourly), use_container_width=True, key=f"trends_history_{scope}")
             else:
-                st.info("Chưa có dữ liệu chỉnh sửa theo phút cho các trang đã chọn.")
+                st.info(f"Chưa có dữ liệu chỉnh sửa theo {unit} cho các trang đã chọn.")
         else:
             st.error(history.message)
     else:
@@ -270,20 +292,16 @@ def render(client: APIClient, wiki: str):
     m2.metric("Chỉnh sửa", page["edit_count"])
     m3.metric("Biên tập viên ước tính", page["unique_editors"])
     m4.metric("Thay đổi nội dung", _size(page["abs_byte_delta"]))
-    st.write("Hoạt động chỉnh sửa theo phút")
-    detail_start = current_end - timedelta(minutes=30)
-    detail_result = (history if history is not None and chosen in selected_pages else
-                     _matching_history_mode(
-                         client.get_page_activity(wiki, [chosen], start=detail_start, end=current_end),
-                         payload["pipeline_mode"],
-                     ))
+    st.write(f"Hoạt động chỉnh sửa theo {unit}")
+    detail_result = history if history is not None and chosen in selected_pages else load_history([chosen])
     if detail_result.state in {"ok", "empty"}:
         detail_rows = [row for row in detail_result.payload["data"] if row["page_key"] == chosen]
-        detail_points = _timeline(detail_rows, [chosen], titles, detail_start, current_end)
+        detail_points = _timeline(detail_rows, [chosen], titles, history_start, current_end,
+                                  step_minutes=step_minutes)
         if any(point["count"] is not None for point in detail_points):
-            st.altair_chart(_timeline_chart(detail_points), use_container_width=True,
+            st.altair_chart(_timeline_chart(detail_points, hourly=hourly), use_container_width=True,
                             key=f"trends_detail_history_{scope}")
         else:
-            st.info("Chưa có dữ liệu chỉnh sửa theo phút cho trang này.")
+            st.info(f"Chưa có dữ liệu chỉnh sửa theo {unit} cho trang này.")
     else:
         st.error(detail_result.message)

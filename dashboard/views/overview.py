@@ -1,4 +1,3 @@
-import os
 from calendar import monthrange
 from datetime import datetime, time, timedelta, timezone
 
@@ -8,7 +7,7 @@ import streamlit as st
 from dashboard.api_client import APIClient
 from dashboard.history_contract import same_publication
 from dashboard.overview_aggregation import aggregate_activity, compare_summaries
-from dashboard.views.history_controls import date_range
+from dashboard.views.history_controls import date_range, history_uses_publication, hour_window, time_unit_selector
 from dashboard.views.live_freshness import render_freshness
 from dashboard.views.overview_charts import render_charts
 from dashboard.views.revision_history import _continuous_chart
@@ -79,7 +78,7 @@ def _period_details(rows):
 
 
 def _render_history(client, wiki, period):
-    if os.environ.get("DASHBOARD_HISTORY_SOURCE") == "publication":
+    if history_uses_publication(wiki):
         _render_publication(client, wiki, period)
         return
     result = client.get_continuous_page_scope(wiki)
@@ -91,9 +90,9 @@ def _render_history(client, wiki, period):
     if start >= end:
         st.info("Chưa có khoảng lịch sử để hiển thị.")
         return
+    scope_key = f"{wiki}_{start.isoformat()}_{period}"
     last_date = (end - timedelta(microseconds=1)).date()
     default_first = max(start.date(), last_date - timedelta(days=29)) if period == "day" else start.date()
-    scope_key = f"{wiki}_{start.isoformat()}_{period}"
     dates = date_range("Khoảng ngày (UTC)", default=(default_first, last_date),
                        minimum=start.date(), maximum=last_date, key=f"overview_history_range_{scope_key}")
     if not isinstance(dates, (list, tuple)) or len(dates) != 2:
@@ -136,7 +135,8 @@ def _render_history(client, wiki, period):
     else:
         st.info("Chưa biết số revision trong khoảng Gap.")
     st.subheader("Chi tiết kỳ")
-    st.dataframe(_period_details(payload['data']), hide_index=True, use_container_width=True)
+    st.dataframe(_period_details(payload['data']),
+                 hide_index=True, use_container_width=True)
 
 
 def _render_publication(client, wiki, period):
@@ -184,13 +184,61 @@ def _render_publication(client, wiki, period):
         st.info("Không có dữ liệu đã biết để vẽ trong khoảng đã chọn.")
 
 
+def _render_hourly(client, wiki):
+    hours = hour_window(key="overview_hours")
+    result = client.get_hourly_overview(wiki, hours=hours)
+    if result.state not in {"ok", "empty"}:
+        st.warning(result.message)
+        return
+    payload = result.payload
+    try:
+        start, end = _utc(payload["window_start"]), _utc(payload["window_end"])
+        summary = aggregate_activity(payload["data"], start, end, step_minutes=60)
+    except (KeyError, ValueError, TypeError):
+        st.error("Phản hồi hoạt động theo giờ không đúng định dạng.")
+        return
+    if not summary.observed_minutes:
+        st.info("Chưa có dữ liệu hoạt động theo giờ trong khoảng đã chọn.")
+        return
+    try:
+        previous = aggregate_activity(payload.get("previous_data", []),
+                                      start - (end - start), start, step_minutes=60)
+    except (KeyError, ValueError, TypeError):
+        changes = {}
+    else:
+        changes = compare_summaries(summary, previous)
+    _render_activity(summary, changes, hourly=True)
+
+
+def _render_activity(current, changes, *, hourly=False):
+    metrics = (
+        ("Tổng sự kiện", "event_count", current.totals["event_count"]),
+        ("Tổng chỉnh sửa", "edit_count", current.totals["edit_count"]),
+        ("Trang mới", "new_page_count", current.totals["new_page_count"]),
+        ("Sửa/giờ" if hourly else "Sửa/phút", "edits_per_observed_minute",
+         current.edits_per_observed_minute * (60 if hourly else 1)),
+    )
+    for column, (label, key, value) in zip(st.columns(4), metrics, strict=True):
+        delta = changes.get(key)
+        formatted = f"{value:.2f}" if key == "edits_per_observed_minute" else str(value)
+        zero_change = hourly and delta == 0
+        delta_label = f"{delta:+.1f}%" if delta is not None else None
+        if zero_change:
+            delta_label = "0.0%"
+        column.metric(label, formatted, delta=delta_label,
+                      delta_color="off" if zero_change else "normal", border=True)
+    render_charts(current, hourly=hourly)
+
+
 def render(client: APIClient, wiki: str):
     st.title("Overview")
     st.write("Theo dõi tổng quan hoạt động trên Wikipedia theo thời gian thực.")
-    granularity = st.selectbox("Đơn vị thời gian", ["Phút", "Ngày", "Tháng"],
-                               key="overview_granularity")
+    granularity = time_unit_selector(wiki, key="overview_granularity")
+    if granularity == "Giờ":
+        _render_hourly(client, wiki)
+        return
     if granularity != "Phút":
-        _render_history(client, wiki, "day" if granularity == "Ngày" else "month")
+        _render_history(client, wiki, {"Ngày": "day", "Tháng": "month"}[granularity])
         return
     minutes = st.selectbox(
         "Khoảng thời gian", [5, 15, 30, 60], index=2,
@@ -252,14 +300,4 @@ def render(client: APIClient, wiki: str):
         st.caption(f"Đã ghi nhận {current.observed_minutes}/{minutes} phút; dữ liệu có thể đang tích lũy hoặc còn thiếu.")
 
     changes = compare_summaries(current, previous)
-    metrics = (
-        ("Tổng sự kiện", "event_count", current.totals["event_count"]),
-        ("Tổng chỉnh sửa", "edit_count", current.totals["edit_count"]),
-        ("Trang mới", "new_page_count", current.totals["new_page_count"]),
-        ("Sửa/phút", "edits_per_observed_minute", current.edits_per_observed_minute),
-    )
-    for column, (label, key, value) in zip(st.columns(4), metrics, strict=True):
-        delta = changes[key]
-        formatted = f"{value:.2f}" if key == "edits_per_observed_minute" else str(value)
-        column.metric(label, formatted, delta=f"{delta:+.1f}%" if delta is not None else None, border=True)
-    render_charts(current)
+    _render_activity(current, changes)

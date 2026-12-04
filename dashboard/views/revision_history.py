@@ -9,6 +9,7 @@ import streamlit as st
 
 from dashboard.api_client import APIClient, APIResult
 from dashboard.history_contract import matching_coverage, publication_window, same_publication, utc
+from dashboard.views.history_controls import history_uses_publication
 
 
 def _unavailable(result):
@@ -90,70 +91,128 @@ def _recovery(client, wiki, start, end):
         st.info("Còn job khác ngoài 20 dòng hiển thị; đây không phải toàn bộ registry.")
 
 
-def _continuous_chart(rows, *, axis_title="Khoảng LIVE (UTC)"):
-    rows = [{**row, "partial": (utc(row["interval_start"]) != utc(row["bucket_start"])
+def _time_scale(domain):
+    if domain is None:
+        return alt.Scale(type="utc")
+    return alt.Scale(type="utc", domain=[int(stamp.timestamp() * 1000) for stamp in domain], nice=False)
+
+
+def _mark_tx(chart, tx, domain, axis_title):
+    if tx is None or not domain[0] <= utc(tx) <= domain[1]:
+        return chart
+    marker = (alt.Chart(alt.Data(values=[{"tx": int(utc(tx).timestamp() * 1000), "tx_label": tx}]))
+              .mark_rule(color="#162f53", strokeDash=[4, 3], strokeWidth=2)
+              .encode(x=alt.X("tx:T", title=axis_title),
+                      y=alt.value(0), y2=alt.value("height"),
+                      tooltip=[alt.Tooltip("tx_label:N", title="T_x (UTC)")]))
+    return chart + marker
+
+
+def _continuous_chart(rows, *, axis_title="Khoảng LIVE (UTC)", domain=None, tx=None, segments=()):
+    rows = [{**row, "display_count": ("—" if row["coverage"] == "gap" and not row["observed_revision_count"]
+                                      else f"{row['observed_revision_count']:,}"),
+             "partial": (utc(row["interval_start"]) != utc(row["bucket_start"])
                                  or utc(row["interval_end"]) != utc(row["bucket_end"]))
              if "bucket_start" in row and "bucket_end" in row else None}
             for row in rows]
-    return alt.Chart(alt.Data(values=rows)).mark_bar(orient="vertical").encode(
-        x=alt.X("interval_start:T", title=axis_title, scale=alt.Scale(type="utc")),
+    tooltip = [alt.Tooltip(field, type="nominal", title=label) for field, label in (
+        ("interval_start", "Bắt đầu UTC"), ("interval_end", "Kết thúc UTC"),
+        ("coverage", "Coverage"), ("display_count", "Revision quan sát"), ("partial", "Kỳ chưa trọn"))]
+    base = alt.Chart(alt.Data(values=rows)).encode(
+        x=alt.X("interval_start:T", title=axis_title, scale=_time_scale(domain),
+                axis=alt.Axis(offset=8, labelPadding=6, titlePadding=12)),
         x2="interval_end:T",
+    )
+    bars = base.mark_bar(orient="vertical").encode(
         y=alt.Y("observed_revision_count:Q", title="Revision quan sát", scale=alt.Scale(zero=True),
                 axis=alt.Axis(format="d", tickMinStep=1)),
         y2=alt.Y2(datum=0),
         color=alt.Color("coverage:N", title="Continuity của kỳ", legend=alt.Legend(orient="bottom", columns=3),
                         scale=alt.Scale(domain=["full", "data", "gap"],
                                         range=["#22815a", "#3478b5", "#d18a18"])),
-        tooltip=[alt.Tooltip(field, type="nominal") for field in (
-            "bucket_start", "bucket_end", "interval_start", "interval_end", "coverage")]
-        + [alt.Tooltip("observed_revision_count:Q", title="Revision quan sát", format="d"),
-           alt.Tooltip("partial:N", title="Kỳ chưa trọn")],
-    ).properties(height=300)
+        tooltip=tooltip,
+    )
+    if domain is None:
+        return bars.properties(height=300)
+    bands = (alt.Chart(alt.Data(values=[item for item in segments if item["status"] in ("full", "gap")]))
+             .mark_rect(opacity=0.13)
+             .encode(x=alt.X("start:T", title=axis_title, scale=_time_scale(domain),
+                             axis=alt.Axis(offset=8, labelPadding=6, titlePadding=12)),
+                     x2="end:T",
+                     color=alt.condition(alt.datum.status == "full", alt.value("#22815a"), alt.value("#d18a18")),
+                     tooltip=[alt.Tooltip("start:T", title="Bắt đầu UTC"),
+                              alt.Tooltip("end:T", title="Kết thúc UTC"),
+                              alt.Tooltip("status:N", title="Coverage")]))
+    bars = bars.transform_filter((alt.datum.coverage != "gap") | (alt.datum.observed_revision_count > 0))
+    return _mark_tx(bands + bars, tx, domain, axis_title).properties(height=300)
 
 
-def _timeline_chart(segments):
+def _timeline_chart(segments, *, domain=None, tx=None):
     """Plot the exact intervals supplied by the same continuity response."""
-    return (alt.Chart(alt.Data(values=segments)).mark_bar(size=36)
-            .encode(x=alt.X("start:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc")),
-                    x2="end:T", color=alt.Color("status:N", title="Coverage",
+    axis_title = "Thời gian (UTC)"
+    lane = alt.Y("lane:N", axis=None)
+    time_axis = alt.X("start:T", title=axis_title, scale=_time_scale(domain),
+                      axis=alt.Axis(orient="bottom", offset=12, labelPadding=8, titlePadding=12))
+    rows = [{**segment, "lane": "Continuity"} for segment in segments]
+    chart = (alt.Chart(alt.Data(values=rows)).mark_bar(size=28)
+            .encode(x=time_axis,
+                    x2="end:T", y=lane,
+                    color=alt.Color("status:N", title="Coverage",
                         legend=alt.Legend(orient="bottom", columns=3),
                         scale=alt.Scale(domain=["full", "data", "gap"],
                                         range=["#22815a", "#3478b5", "#d18a18"])),
                     tooltip=[alt.Tooltip("start:T", title="Bắt đầu UTC"),
                              alt.Tooltip("end:T", title="Kết thúc UTC"),
-                             alt.Tooltip("status:N", title="Trạng thái")])
-            .properties(height=90))
+                             alt.Tooltip("status:N", title="Trạng thái")]))
+    if tx is not None and domain is not None:
+        stamp = utc(tx)
+        lower, upper = domain
+        if lower <= stamp <= upper:
+            width = (upper - lower) / 360
+            left = stamp if stamp < upper else max(lower, stamp - width)
+            marker = (alt.Chart(alt.Data(values=[{"start": left.isoformat(),
+                                                  "end": min(upper, left + width).isoformat(),
+                                                  "tx": tx, "lane": "Continuity"}]))
+                      .mark_bar(size=28, color="#162f53")
+                      .encode(x=time_axis, x2="end:T", y=lane,
+                              tooltip=alt.Tooltip("tx:N", title="T_x (UTC)")))
+            chart += marker
+    return chart.properties(height=108).configure_axisX(offset=12, labelPadding=8, titlePadding=12)
 
 
-def _continuity(client, wiki, period):
+def _follow_window(scope):
+    scope_start, tx, end = (utc(scope[key]) for key in ("scope_start", "tx", "as_of"))
+    # One quarter of the lag before T_x occupies one fifth of the chart.
+    full_context = (end - tx) / 4
+    start = max(scope_start, min(tx - full_context, end - timedelta(hours=1)))
+    duration = end - start
+    period = "minute" if duration <= timedelta(hours=2) else "hour" if duration <= timedelta(days=14) else "day"
+    return start, end, period
+
+
+def _continuity_unavailable(result):
+    if result.status_code == 503:
+        st.warning("**Chưa thể tải dữ liệu continuity**\n\n"
+                   "API hiện trả về HTTP 503. Vì vậy, hệ thống chưa thể xác định mốc T_x, "
+                   "trạng thái continuity hoặc số revision đã ghi nhận. Vui lòng thử lại sau.")
+    else:
+        st.warning(f"**Chưa thể tải dữ liệu continuity**\n\n{result.message or 'Vui lòng thử lại sau.'}")
+
+
+def _continuity(client, wiki):
     st.subheader("Continuity LIVE")
     st.write("Theo dõi mốc dữ liệu liên tục gần nhất (T_x), trạng thái coverage và số revision đã ghi nhận.")
-    follow = st.checkbox("Theo dõi 60 phút LIVE gần nhất", value=True, key="continuity_follow")
-    end = datetime.now(timezone.utc)
-    start = end - timedelta(hours=1)
-    if not follow:
-        left, right = st.columns(2)
-        start_key, end_key = f"continuity_start_{wiki}", f"continuity_end_{wiki}"
-        start_saved, end_saved = f"{start_key}_saved", f"{end_key}_saved"
-        st.session_state.setdefault(start_key, st.session_state.get(start_saved, start.isoformat()))
-        st.session_state.setdefault(end_key, st.session_state.get(end_saved, end.isoformat()))
-        first = left.text_input("LIVE start UTC (bao gồm)", key=start_key)
-        last = right.text_input("LIVE end UTC (exclusive)", key=end_key)
-        st.session_state[start_saved], st.session_state[end_saved] = first, last
-        try:
-            start = datetime.fromisoformat(first.replace("Z", "+00:00"))
-            end = datetime.fromisoformat(last.replace("Z", "+00:00"))
-        except (ValueError, TypeError, OverflowError):
-            st.warning("LIVE · Chưa biết T_x và số revision: nhập start/end ISO có timezone.")
-            return
+    scope = client.get_continuous_page_scope(wiki)
+    if scope.state != "ok":
+        _continuity_unavailable(scope)
+        return
+    start, end, period = _follow_window(scope.payload)
+    if start >= end:
+        st.info("Chưa có khoảng LIVE để hiển thị.")
+        return
     result = client.get_policy2_revisions(wiki, start=start, end=end, period=period)
     if result.state != "ok":
-        if result.status_code == 503:
-            st.warning("**Chưa thể tải dữ liệu continuity**\n\n"
-                       "API hiện trả về HTTP 503. Vì vậy, hệ thống chưa thể xác định mốc T_x, "
-                       "trạng thái continuity hoặc số revision đã ghi nhận. Vui lòng thử lại sau.")
-        else:
-            st.warning(f"**Chưa thể tải dữ liệu continuity**\n\n{result.message or 'Vui lòng thử lại sau.'}")
+        _continuity_unavailable(result)
         return
     payload = result.payload
     st.metric("T_x · LIVE (UTC)", utc(payload["tx"]).strftime("%Y-%m-%d %H:%M:%S"))
@@ -162,17 +221,17 @@ def _continuity(client, wiki, period):
     observed.metric("Revision quan sát · LIVE", f"{payload['revision_count']:,}")
     if payload["conflict_count"]:
         st.warning("Kho LIVE có conflict; xem các segment thực tế, không suy ra toàn scope full.")
+    domain = (start, end)
+    tx = payload["tx"]
+    rows = payload["data"]
     st.subheader("Continuity Timeline")
-    st.altair_chart(_timeline_chart(payload["segments"]), use_container_width=True)
+    st.altair_chart(_timeline_chart(payload["segments"], domain=domain, tx=tx), use_container_width=True)
+    st.subheader("Revision quan sát theo thời gian")
+    st.altair_chart(_continuous_chart(rows, domain=domain, tx=tx, segments=payload["segments"]),
+                    use_container_width=True)
     st.dataframe(payload["segments"][:2000], hide_index=True, use_container_width=True)
     if len(payload["segments"]) > 2000:
-        st.info(f"Hiển thị 2.000/{len(payload['segments']):,} segments; thu hẹp khoảng để xem đủ.")
-    rows = payload["data"]
-    known = [row for row in rows if row["coverage"] == "full" or row["observed_revision_count"] > 0]
-    if known:
-        st.altair_chart(_continuous_chart(known), use_container_width=True)
-    else:
-        st.info("Chưa biết số revision của các kỳ gap; không vẽ cột 0.")
+        st.info(f"Hiển thị 2.000/{len(payload['segments']):,} segments.")
     st.dataframe([{**row, "revision_count": "Chưa biết" if row["revision_count"] is None
                    else str(row["revision_count"])} for row in rows],
                  hide_index=True, use_container_width=True)
@@ -251,16 +310,17 @@ def _frozen_continuity(client, wiki, period, raw):
 def render(client: APIClient, wiki: str) -> None:
     st.title("Revision History")
     st.write("Theo dõi dữ liệu revision, kiểm tra tính liên tục và xem các bản dữ liệu lịch sử đã được công bố.")
-    period = st.selectbox("Nhóm theo (UTC)", ["day", "week", "month"], key="history_period",
+    period = st.selectbox("Nhóm theo dữ liệu lịch sử (UTC)",
+                          ["day", "week", "month"], key="history_period",
                           format_func=lambda value: {"day": "Nhóm theo ngày", "week": "Nhóm theo tuần",
                                                      "month": "Nhóm theo tháng"}[value])
     continuity_tab, publication_tab = st.tabs(["Continuity", "Publication"])
     with continuity_tab:
         frozen = os.environ.get("DASHBOARD_FROZEN_WINDOWS")
-        if os.environ.get("DASHBOARD_HISTORY_SOURCE") == "publication":
+        if history_uses_publication(wiki):
             st.info("Chưa có trạng thái continuity LIVE trong nguồn publication cố định.")
         elif frozen is None:
-            _continuity(client, wiki, period)
+            _continuity(client, wiki)
         else:
             _frozen_continuity(client, wiki, period, frozen)
     with publication_tab:

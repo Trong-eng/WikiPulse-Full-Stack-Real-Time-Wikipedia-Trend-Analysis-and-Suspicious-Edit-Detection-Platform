@@ -109,7 +109,7 @@ settings = Settings.from_env()
 # Streamlit otherwise removes widget values when a page or mode is not rendered.
 _saved_filter_keys = {"overview_granularity", "overview_minutes", "overview_activity_metric",
                       "trends_period", "trends_duration", "trends_namespace", "history_period",
-                      "continuity_follow", "status_auto_refresh", "status_interval", "status_history_minutes"}
+                      "overview_hours", "trends_hours", "status_auto_refresh", "status_interval", "status_history_minutes"}
 _saved_filter_prefixes = ("trends_limit_", "trends_history_limit_", "suspicious_minutes_",
                           "suspicious_min_score_", "suspicious_signal_", "suspicious_limit_",
                           "suspicious_include_bots_", "suspicious_search_", "sidebar_auto_draft_")

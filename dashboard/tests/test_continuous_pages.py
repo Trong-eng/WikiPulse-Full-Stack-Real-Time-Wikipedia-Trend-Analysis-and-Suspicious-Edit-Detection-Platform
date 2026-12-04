@@ -41,6 +41,29 @@ def test_client_rejects_inconsistent_ranking_and_never_falls_back():
     assert client.get_continuous_pages('enwiki', start=START, end=END).state == 'error'
 
 
+def test_enwiki_policy2_routes_directly_and_keeps_publication_on_shared_api(monkeypatch):
+    monkeypatch.setenv('DASHBOARD_ENWIKI_CONTINUITY_API_URL', 'http://enwiki-continuity.test')
+    calls = []
+
+    def respond(request):
+        calls.append((request.url.host, request.url.path))
+        return httpx.Response(404, json={'detail': {'code': 'HISTORY_NOT_FOUND'}})
+
+    client = APIClient('http://shared.test', transport=httpx.MockTransport(respond))
+    client.get_continuous_page_scope('enwiki')
+    client.get_policy2_revisions('enwiki', start=START, end=END)
+    client.get_continuous_pages('enwiki', start=START, end=END)
+    client.get_continuous_page_scope('viwiki')
+    client.get_history_revisions('enwiki', period='month')
+    assert calls == [
+        ('enwiki-continuity.test', '/api/v2/history/continuous-pages-scope'),
+        ('enwiki-continuity.test', '/api/v2/history/continuous-revisions'),
+        ('enwiki-continuity.test', '/api/v2/history/continuous-pages'),
+        ('shared.test', '/api/v2/history/continuous-pages-scope'),
+        ('shared.test', '/api/v1/history/revisions'),
+    ]
+
+
 def test_client_reports_empty_ranking_without_discarding_observed_total():
     empty = {**pages(), 'indexed_revision_count': 0, 'missing_page_id_count': 4, 'data': []}
     client = APIClient('http://example.test', transport=httpx.MockTransport(

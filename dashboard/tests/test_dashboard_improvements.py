@@ -14,7 +14,7 @@ def test_timeline_uses_real_segment_boundaries_and_statuses():
         {"start": "2026-11-01T00:01:15Z", "end": "2026-11-01T00:03:00Z", "status": "gap"},
     ]
     spec = _timeline_chart(segments).to_dict()
-    assert spec["data"]["values"] == segments
+    assert spec["data"]["values"] == [{**segment, "lane": "Continuity"} for segment in segments]
     assert spec["encoding"]["x"]["field"] == "start"
     assert spec["encoding"]["x2"]["field"] == "end"
 

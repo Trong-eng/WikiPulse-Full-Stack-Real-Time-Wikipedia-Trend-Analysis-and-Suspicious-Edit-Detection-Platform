@@ -81,7 +81,7 @@ streamlit run dashboard/app.py
 - Overview, Trending và Suspicious Edits mặc định tự làm mới mỗi 60 giây, có thể tắt; Suspicious Edits tạm dừng khi chọn sự kiện và cho phép tiếp tục.
 - System Status mặc định tự kiểm tra mỗi 30 giây, có thể tắt hoặc chọn 10/30/60 giây; nút kiểm tra ngay thực hiện yêu cầu mới.
 - Các thay đổi Wikipedia hoặc tự cập nhật trong sidebar chỉ có hiệu lực khi nhấn **Apply changes**; nút bị vô hiệu nếu chưa có thay đổi. System Status có nút kiểm tra ngay riêng.
-- Revision History dùng nhịp làm mới của trang (60 giây khi bật tự làm mới) hoặc tương tác. Chế độ theo dõi tính lại 60 phút gần nhất mỗi lượt; không cache response/count/chart hoặc thay bằng dữ liệu cũ khi lỗi.
+- Revision History dùng nhịp làm mới của trang (60 giây khi bật tự làm mới) hoặc tương tác. Mỗi lượt tự tính lại khoảng hiển thị theo T_x và mốc thời gian của API.
 
 ## LIVE continuity của revision
 
@@ -93,6 +93,16 @@ History hiển thị publication và không yêu cầu continuity LIVE. Giá tr�
 là continuity hiện tại; không tự chuyển nguồn khi API lỗi. API cần cấu hình cả
 publication và page index theo wiki. Các revision thiếu page ID không thuộc bảng
 xếp hạng. Snapshot không tự tiến theo LIVE và không công bố T_x hoặc Full/Data/Gap.
+
+Khi triển khai từng wiki trên EKS, giữ `DASHBOARD_HISTORY_SOURCE=publication` và đặt
+`DASHBOARD_HISTORY_CONTINUITY_WIKIS=viwiki` để chuyển riêng viwiki sang continuity
+ở Overview, Trending và tab Continuity của Revision History. Tab Publication vẫn
+đọc bản đã công bố của wiki đó.
+
+Khi bật enwiki trên Ohio, dùng `DASHBOARD_HISTORY_CONTINUITY_WIKIS=viwiki,enwiki`
+và đặt `DASHBOARD_ENWIKI_CONTINUITY_API_URL` thành địa chỉ Service nội bộ của
+continuity enwiki. Chỉ ba truy vấn policy 2 của enwiki đi qua Service này. Dữ
+liệu phút, publication và các truy vấn viwiki tiếp tục dùng `DASHBOARD_API_URL`.
 
 ### Chế độ thử nghiệm ảnh chụp (opt-in)
 
@@ -118,18 +128,18 @@ continuity local, không tự ghép với continuity snapshot đóng băng. Trê
 và Revision History, legacy `unverified` hiển thị là `Không xác định`; đây chỉ là
 nhãn UI, không thay enum API hoặc gán Full.
 
-Revision History hiển thị **LIVE continuity — T_x hiện tại** trước phần publication đóng băng.
-Client hỗ trợ GET `/api/v1/history/continuity` và `/api/v1/history/continuous-revisions`;
-UI dùng một response `continuous-revisions` mỗi lượt để T_x, as_of, generation,
-segments và số đếm thuộc cùng snapshot, tránh ghép hai generation khác nhau.
+Revision History hiển thị **Continuity LIVE** trước phần publication lịch sử.
+UI lấy phạm vi từ `GET /api/v2/history/continuous-pages-scope`; số đếm,
+segments, mốc T_x và vạch trên hai biểu đồ lấy từ cùng phản hồi
+`GET /api/v2/history/continuous-revisions`.
 
 Trang mặc định tự cập nhật mỗi 60 giây, gồm mốc T_x và khoảng theo dõi LIVE.
 Có thể tắt **Tự động cập nhật mỗi phút**; lựa chọn được giữ khi đổi trang.
 
-- Mặc định theo dõi `[now UTC - 60 phút, now UTC)`. Bỏ chọn **Theo dõi 60 phút LIVE gần nhất** để nhập hai biên ISO có timezone theo wiki. Khoảng LIVE cho phép biên trong ngày, phải nằm trong `[scope_start, as_of)`, tối đa 24 tháng lịch. API giới hạn 100.000 segments và 733 calendar buckets, không cắt cụt response. Bảng UI hiển thị tối đa 2.000 segments và báo rõ nếu còn; thu hẹp khoảng để xem đủ.
-- T_x và lag lấy từ server; `as_of` là thời điểm server đọc state, không lấy thời điểm tải publication. Hiển thị `policy_version=1`, generation, scope_start, số khóa revision canonical quan sát trong khoảng và số conflicts toàn wiki.
+- Cửa sổ tự động kết thúc tại `as_of` và mở rộng trước `T_x` thêm một phần tư độ trễ để phần Full chiếm khoảng 20% trục thời gian. Giữ tối thiểu 60 phút khi phạm vi dữ liệu cho phép. Biểu đồ revision tự nhóm theo phút khi khoảng dài tối đa 2 giờ, theo giờ khi tối đa 14 ngày và theo ngày khi dài hơn. Các kỳ ngày/tuần/tháng thuộc phần lịch sử. API giới hạn 24 tháng lịch, 100.000 segments và 733 kỳ. Bảng hiển thị tối đa 2.000 segments.
+- T_x và độ trễ lấy từ server. `as_of` là thời điểm server đọc state. Tổng revision chỉ tính các khóa quan sát trong khoảng được hiển thị.
 - `full` là continuity theo policy của project trước T_x, không bảo đảm đủ tuyệt đối và không tương đương `verified`. Sau T_x, `data` là phút có revision quan sát, `gap` là phút chưa có quan sát, không chứng minh mất sự kiện. Segments chỉ bao phủ khoảng truy vấn. Coverage ngày/tuần/tháng có thể gom nhiều trạng thái; xem segments để biết biên T_x chính xác.
-- Bucket `gap` có `revision_count=null`: bảng ghi **Chưa biết**, biểu đồ bỏ cột đó, không vẽ 0. Bucket full với số revision thực bằng 0 vẫn giữ 0. Tổng canonical quan sát bằng 0 không chứng minh không có revision bị thiếu.
+- Bucket `gap` có `revision_count=null`: bảng ghi **Chưa biết**. Trong khoảng tự động, nền màu hổ phách đánh dấu kỳ có Gap, cột chỉ hiện nếu có revision quan sát. Bucket Full rỗng vẫn có số đếm hợp lệ bằng 0.
 - API 503, 404/thiếu state, timeout hoặc response sai contract hiển thị LIVE chưa biết và bỏ số liệu LIVE cũ; publication hợp lệ vẫn hiển thị riêng. API fail closed bằng 503 khi wiki có conflict chưa giải quyết. Coverage publication giữ nguyên enum `unverified`/`gap` và không được nâng thành full từ continuity/recovery.
 
 Nguồn của dashboard vẫn là `DASHBOARD_API_URL`. Người vận hành trỏ dashboard LIVE
@@ -151,10 +161,9 @@ Phần publication chỉ GET `/api/v1/history/revisions`, `/api/v1/history/cover
 
 ## Kiểm thử
 
-Overview và Trending có lựa chọn Phút/Ngày/Tháng. Phút dùng dữ liệu streaming;
-Ngày/Tháng dùng canonical continuity local. Trending lịch sử xếp hạng theo số revision có page ID;
+Overview và Trending có lựa chọn Phút/Giờ/Ngày/Tháng. Giờ dùng cùng bộ biểu đồ với Phút và có các khoảng 2, 4, 8, 16, 24 giờ, mặc định 2 giờ. API trả số liệu từ Silver theo mốc UTC đã tổng hợp, bỏ trống giờ chưa có quan sát. Overview so sánh với kỳ UTC liền trước có cùng độ dài khi đủ dòng giờ ở cả hai kỳ và giá trị gốc khác 0. `DASHBOARD_HOURLY_API_URL` trỏ tới API Giờ nếu dashboard đi qua một proxy riêng. Ngày và Tháng của Trending xếp hạng theo số revision có page ID;
 tên trang tra từ Wikipedia là tên hiện tại, không phải tên lịch sử. Nếu không tra được,
-dashboard hiển thị page ID. Publication đóng băng không tự nối tới LIVE.
+dashboard hiển thị page ID. Nguồn publication chỉ hiện các lựa chọn lịch sử Ngày/Tháng.
 
 Bộ test sử dụng `streamlit.testing.v1.AppTest` để kiểm tra logic render UI, bộ lọc, xử lý lỗi và phản hồi API mock mà không cần chạy cụm dịch vụ thật:
 

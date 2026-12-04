@@ -150,6 +150,10 @@ def publication_window(start, end, publication_start, publication_end):
 
 
 def _bucket_start(stamp, period):
+    if period == "minute":
+        return stamp.replace(second=0, microsecond=0)
+    if period == "hour":
+        return stamp.replace(minute=0, second=0, microsecond=0)
     midnight = stamp.replace(hour=0, minute=0, second=0, microsecond=0)
     if period == "week":
         return midnight - timedelta(days=midnight.weekday())
@@ -157,6 +161,10 @@ def _bucket_start(stamp, period):
 
 
 def _bucket_end(stamp, period):
+    if period == "minute":
+        return stamp + timedelta(minutes=1)
+    if period == "hour":
+        return stamp + timedelta(hours=1)
     if period == "month":
         return stamp.replace(year=stamp.year + (stamp.month == 12), month=stamp.month % 12 + 1)
     return stamp + timedelta(days=7 if period == "week" else 1)

@@ -1,6 +1,5 @@
 """Historical rankings from current continuity revisions with known page IDs."""
 
-import os
 from calendar import monthrange
 from datetime import datetime, time, timedelta, timezone
 from urllib.parse import quote
@@ -10,7 +9,7 @@ import httpx
 import streamlit as st
 
 from dashboard.history_contract import utc
-from dashboard.views.history_controls import date_range
+from dashboard.views.history_controls import date_range, history_uses_publication
 
 
 def _next_month(day):
@@ -68,7 +67,7 @@ def resolve_titles(wiki, page_ids):
 
 
 def render_history(client, wiki, period):
-    publication_mode = os.environ.get("DASHBOARD_HISTORY_SOURCE") == "publication"
+    publication_mode = history_uses_publication(wiki)
     scope = (client.get_history_revisions(wiki, period="day") if publication_mode
              else client.get_continuous_page_scope(wiki))
     if scope.state not in ({"ok", "empty"} if publication_mode else {"ok"}):
@@ -83,15 +82,12 @@ def render_history(client, wiki, period):
     last_day = (end - timedelta(microseconds=1)).date()
     default_start = (last_day - timedelta(days=29) if period == "Ngày"
                      else _previous_month(last_day.replace(day=1), 2))
-    default_start = max(first_day, default_start)
-    left, right = st.columns([3, 1])
+    left, limit_slot = st.columns([3, 1])
     with left:
         selected = date_range("Khoảng ngày (UTC)" if period == "Ngày" else "Khoảng tháng (UTC)",
-                              default=(default_start, last_day), minimum=first_day, maximum=last_day,
+                              default=(max(first_day, default_start), last_day),
+                              minimum=first_day, maximum=last_day,
                               key=f"trends_history_dates_{wiki}_{period}_{start.isoformat()}")
-    with right:
-        limit = st.selectbox("Số trang hiển thị (Top-N)", [10, 20, 50, 100], index=1,
-                             key=f"trends_history_limit_{wiki}")
     if not isinstance(selected, (tuple, list)) or len(selected) != 2:
         st.info("Chọn ngày bắt đầu và ngày kết thúc.")
         return
@@ -100,6 +96,8 @@ def render_history(client, wiki, period):
     except (TypeError, ValueError, OverflowError):
         st.warning("Khoảng thời gian không hợp lệ.")
         return
+    limit = limit_slot.selectbox("Số trang hiển thị (Top-N)", [10, 20, 50, 100], index=1,
+                                 key=f"trends_history_limit_{wiki}")
     result = (client.get_history_pages(wiki, start=lower, end=upper, limit=limit,
                                        expected_version=continuity["dataset_version"])
               if publication_mode else client.get_continuous_pages(wiki, start=lower, end=upper, limit=limit))

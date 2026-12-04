@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-MINUTE = timedelta(minutes=1)
 COUNT_FIELDS = (
     "event_count", "edit_count", "new_page_count", "anonymous_edit_count", "bot_edit_count"
 )
@@ -40,13 +39,15 @@ def _utc(value: datetime | str) -> datetime:
 
 
 def aggregate_activity(
-    rows: list[dict[str, Any]], start: datetime, end: datetime
+    rows: list[dict[str, Any]], start: datetime, end: datetime, *, step_minutes: int = 1
 ) -> ActivitySummary:
-    """Validate a bounded range and return one point per minute, using None for gaps."""
+    """Validate activity windows and keep missing periods as None."""
     start, end = _utc(start), _utc(end)
-    if (start.second or start.microsecond or end.second or end.microsecond or end <= start
-            or end - start > timedelta(minutes=120)):
-        raise ValueError("Range must be minute-aligned and span 1–120 minutes")
+    step = timedelta(minutes=step_minutes)
+    maximum = timedelta(minutes=120) if step_minutes == 1 else timedelta(hours=24)
+    if (step_minutes not in (1, 60) or not timedelta(0) < end - start <= maximum
+            or any(value.timestamp() % step.total_seconds() for value in (start, end))):
+        raise ValueError("Invalid activity window")
     indexed: dict[datetime, dict[str, Any]] = {}
     for row in rows:
         if not isinstance(row, dict):
@@ -56,7 +57,7 @@ def aggregate_activity(
             counts = {key: row[key] for key in COUNT_FIELDS}
         except KeyError as exc:
             raise ValueError("Incomplete activity row") from exc
-        if (window_start.second or window_start.microsecond or window_end != window_start + MINUTE
+        if (window_start.timestamp() % step.total_seconds() or window_end != window_start + step
                 or not start <= window_start < end or window_start in indexed):
             raise ValueError("Invalid, duplicate, or out-of-range window")
         if any(type(value) is not int or value < 0 for value in counts.values()):
@@ -66,9 +67,9 @@ def aggregate_activity(
             raise ValueError("Inconsistent activity counts")
         indexed[window_start] = {"window_start": window_start, **counts}
 
-    expected = int((end - start) / MINUTE)
+    expected = int((end - start) / step)
     points = [
-        indexed.get(start + i * MINUTE, {"window_start": start + i * MINUTE, **dict.fromkeys(COUNT_FIELDS)})
+        indexed.get(start + i * step, {"window_start": start + i * step, **dict.fromkeys(COUNT_FIELDS)})
         for i in range(expected)
     ]
     observed = len(indexed)
@@ -81,12 +82,13 @@ def aggregate_activity(
         edits = totals["edit_count"]
         new = totals["new_page_count"]
         other = events - edits - new
-        average = edits / observed
+        average = edits / (observed * step_minutes)
         anonymous = totals["anonymous_edit_count"] / edits * 100 if edits else None
         bot = totals["bot_edit_count"] / edits * 100 if edits else None
     else:
         other = average = anonymous = bot = None
-    return ActivitySummary(start, end, expected, observed, points, totals, other, average, anonymous, bot)
+    return ActivitySummary(start, end, expected * step_minutes, observed * step_minutes,
+                           points, totals, other, average, anonymous, bot)
 
 
 def compare_summaries(current: ActivitySummary, previous: ActivitySummary) -> dict[str, float | None]:

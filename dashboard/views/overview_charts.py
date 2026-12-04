@@ -10,8 +10,9 @@ ACTIVITY_OPTIONS = {
     "Sự kiện": "event_count",
     "Trang mới": "new_page_count",
 }
-_TIME = alt.X("time:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc"),
-              axis=alt.Axis(format="%H:%M"))
+def _time_axis(hourly):
+    return alt.X("time:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc"),
+                 axis=alt.Axis(format="%d/%m %H:%M" if hourly else "%H:%M"))
 
 
 def _series(summary: ActivitySummary, field: str, group: str) -> list[dict]:
@@ -33,7 +34,7 @@ def _series(summary: ActivitySummary, field: str, group: str) -> list[dict]:
     return result
 
 
-def build_activity_chart(summary: ActivitySummary, field: str) -> alt.Chart:
+def build_activity_chart(summary: ActivitySummary, field: str, *, hourly=False) -> alt.Chart:
     """Display one selected count series and preserve gaps between observed minutes."""
     if field not in ACTIVITY_OPTIONS.values():
         raise ValueError("Unknown activity metric")
@@ -43,7 +44,7 @@ def build_activity_chart(summary: ActivitySummary, field: str) -> alt.Chart:
         alt.Chart(alt.Data(values=_series(summary, field, "Hoạt động")))
         .mark_line(point=True, color="#1688ee")
         .encode(
-            x=_TIME,
+            x=_time_axis(hourly),
             y=alt.Y("value:Q", title=axis_label, scale=alt.Scale(zero=True)),
             detail=alt.Detail("segment:N"),
             order=alt.Order("time:T"),
@@ -107,7 +108,7 @@ def build_edit_breakdown_chart(summary: ActivitySummary) -> alt.Chart | None:
     )
 
 
-def build_group_trend_chart(summary: ActivitySummary) -> alt.Chart:
+def build_group_trend_chart(summary: ActivitySummary, *, hourly=False) -> alt.Chart:
     """Display both edit characteristics, splitting each line at missing minutes."""
     values = _series(summary, "bot_edit_count", "Bot")
     values += _series(summary, "anonymous_edit_count", "Ẩn danh")
@@ -115,7 +116,7 @@ def build_group_trend_chart(summary: ActivitySummary) -> alt.Chart:
         alt.Chart(alt.Data(values=values))
         .mark_line(point=True)
         .encode(
-            x=_TIME,
+            x=_time_axis(hourly),
             y=alt.Y("value:Q", title="Số chỉnh sửa", scale=alt.Scale(zero=True)),
             color=alt.Color("group:N", title=None,
                             scale=alt.Scale(domain=["Bot", "Ẩn danh"],
@@ -130,14 +131,14 @@ def build_group_trend_chart(summary: ActivitySummary) -> alt.Chart:
     )
 
 
-def render_charts(summary: ActivitySummary) -> None:
+def render_charts(summary: ActivitySummary, *, hourly=False) -> None:
     """Render four charts from exactly the selected observed activity windows."""
     st.subheader("Xu hướng hoạt động")
     metric = st.selectbox(
         "Chỉ số", list(ACTIVITY_OPTIONS), key="overview_activity_metric",
         label_visibility="collapsed",
     )
-    st.altair_chart(build_activity_chart(summary, ACTIVITY_OPTIONS[metric]), use_container_width=True)
+    st.altair_chart(build_activity_chart(summary, ACTIVITY_OPTIONS[metric], hourly=hourly), use_container_width=True)
 
     with st.container(key="overview_secondary"):
         left, right = st.columns(2)
@@ -158,4 +159,4 @@ def render_charts(summary: ActivitySummary) -> None:
                 st.altair_chart(edits, use_container_width=True)
 
     st.subheader("Xu hướng chỉnh sửa theo nhóm")
-    st.altair_chart(build_group_trend_chart(summary), use_container_width=True)
+    st.altair_chart(build_group_trend_chart(summary, hourly=hourly), use_container_width=True)

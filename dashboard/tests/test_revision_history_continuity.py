@@ -1,5 +1,6 @@
 """Synthetic HTTP and rendered-view checks for the separate LIVE continuity reader."""
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -26,7 +27,21 @@ def continuity_payload(period=None, *, start=START, end=END, wiki="enwiki"):
             {"start": observed_end.isoformat(), "end": end.isoformat(), "status": "gap"},
         ],
     }
-    if period:
+    if period == "minute":
+        step = timedelta(minutes=1)
+        stamp = start.replace(second=0, microsecond=0)
+        data = []
+        while stamp < end:
+            lower, upper = max(stamp, start), min(stamp + step, end)
+            coverage = "gap" if upper > observed_end else "data" if upper > tx else "full"
+            count = 3 if lower <= tx < upper else 0
+            data.append({"bucket_start": stamp.isoformat(), "bucket_end": (stamp + step).isoformat(),
+                         "interval_start": lower.isoformat(), "interval_end": upper.isoformat(),
+                         "revision_count": None if coverage == "gap" else count,
+                         "observed_revision_count": count, "coverage": coverage})
+            stamp += step
+        payload.update(period=period, data=data)
+    elif period:
         lower, upper = {"day": ("2026-11-28", "2026-11-29"),
                         "week": ("2026-11-23", "2026-11-30"),
                         "month": ("2026-11-01", "2026-12-01")}[period]
@@ -122,6 +137,10 @@ def live_view(monkeypatch):
 
     def serve(request):
         state["requests"].append(request)
+        if request.url.path.endswith("/continuous-pages-scope") and state["status"] == 200:
+            return httpx.Response(200, json={"wiki": request.url.params["wiki"],
+                "scope_start": "2026-11-01T00:00:00Z", "tx": (START + timedelta(minutes=19)).isoformat(),
+                "as_of": END.isoformat(), "policy_version": 2, "generation": 6})
         if request.url.path.endswith("/continuous-revisions") and state["status"] == 200:
             params = request.url.params
             payload = continuity_payload(params["period"], wiki=params["wiki"],
@@ -134,7 +153,8 @@ def live_view(monkeypatch):
                                lag_seconds=(datetime.fromisoformat(payload["as_of"])
                                             - datetime.fromisoformat(params["start"])).total_seconds(),
                                segments=[{"start": params["start"], "end": params["end"], "status": "gap"}])
-                payload["data"][0].update(coverage="gap", revision_count=None, observed_revision_count=0)
+                for row in payload["data"]:
+                    row.update(coverage="gap", revision_count=None, observed_revision_count=0)
             return httpx.Response(200, json=payload)
         return httpx.Response(state["status"] if state["status"] != 200 else 503,
                               json={"detail": {"code": "DEPENDENCY_UNAVAILABLE",
@@ -166,7 +186,20 @@ def test_live_continuity_survives_missing_frozen_publication(live_view):
     assert "Coverage của kỳ là full/data/gap" not in text(app)
     segments = next(table.value for table in app.dataframe if "status" in table.value.columns)
     assert list(segments["status"]) == ["full", "data", "gap"]
-    assert len(app.get("arrow_vega_lite_chart")) == 2  # interval timeline and revision counts
+    charts = app.get("arrow_vega_lite_chart")
+    assert len(charts) == 2
+    for chart, marker_type in zip(charts, ("bar", "rule"), strict=True):
+        layers = json.loads(chart.proto.spec)["layer"]
+        assert layers[-1]["mark"]["type"] == marker_type
+        tooltip = layers[-1]["encoding"]["tooltip"]
+        assert (tooltip[0] if isinstance(tooltip, list) else tooltip)["title"] == "T_x (UTC)"
+        assert layers[0]["encoding"]["x"]["axis"]["offset"] == (12 if marker_type == "bar" else 8)
+        assert layers[0]["encoding"]["x"]["scale"]["domain"] == [
+            int(START.timestamp() * 1000), int(END.timestamp() * 1000)
+        ]
+    bands = json.loads(charts[1].proto.spec)["layer"][0]["data"]["values"]
+    assert [band["status"] for band in bands] == ["full", "gap"]
+    assert bands[0]["end"] == segments.iloc[0]["end"]
     paths = [request.url.path for request in live_view["requests"]]
     assert paths.count("/api/v2/history/continuous-revisions") == 1
     assert "/api/v1/history/continuity" not in paths
@@ -186,9 +219,14 @@ def test_live_outage_removes_prior_counts_chart_and_tx(live_view):
 def test_gap_series_has_no_zero_bar(live_view):
     live_view["gap"] = True
     app = live_view["app"].run()
-    assert not app.exception and len(app.get("arrow_vega_lite_chart")) == 1  # timeline only
-    assert "Chưa biết" in text(app)
+    charts = app.get("arrow_vega_lite_chart")
+    assert not app.exception and len(charts) == 2
+    layers = json.loads(charts[1].proto.spec)["layer"]
+    assert layers[0]["mark"]["type"] == "rect"
+    assert "(datum.observed_revision_count > 0)" in layers[1]["transform"][0]["filter"]
     assert any("status" in table.value.columns for table in app.dataframe)
+    rows = next(table.value for table in app.dataframe if "revision_count" in table.value.columns)
+    assert set(rows["revision_count"]) == {"Chưa biết"}
 
 
 def test_period_and_wiki_query_current_live_source(live_view):
@@ -198,10 +236,12 @@ def test_period_and_wiki_query_current_live_source(live_view):
     assert not app.exception
     request = next(request for request in reversed(live_view["requests"])
                    if request.url.path.endswith("/continuous-revisions"))
-    assert request.url.params["period"] == "week" and request.url.params["wiki"] == "viwiki"
+    assert request.url.params["period"] == "minute" and request.url.params["wiki"] == "viwiki"
+    assert all(widget.key != "continuity_custom" for widget in app.checkbox)
+    assert any(header.value == "Revision quan sát theo thời gian" for header in app.subheader)
 
 
-@pytest.mark.parametrize("period", ["day", "week", "month"])
+@pytest.mark.parametrize("period", ["day", "week", "month", "minute", "hour"])
 def test_client_accepts_actual_api_store_and_conflict_fails_closed(tmp_path, monkeypatch, period):
     import json
     import logging
@@ -212,14 +252,19 @@ def test_client_accepts_actual_api_store_and_conflict_fails_closed(tmp_path, mon
     from api.app import continuity
     from api.app.main import create_app
     from ingestion.collector.app.history_continuity import ContinuityConflict, ContinuityStore
+    from ingestion.collector.app.history_monotonic_kafka import MonotonicKafkaWriter
 
     path = tmp_path / "continuity.sqlite"
     tx = START + timedelta(minutes=20)
     revision = {"revision_id": 1, "event_time": (START + timedelta(minutes=2)).isoformat(), "page_id": 7}
+    recent_revision = {"revision_id": 2, "event_time": (tx + timedelta(seconds=30)).isoformat(), "page_id": 7}
+    policy2 = period in {"minute", "hour"}
     with ContinuityStore(path) as store:
         store.bootstrap("enwiki", START, tx.isoformat(), [revision])
-        store.observe("enwiki", [{"revision_id": 2, "event_time": (tx + timedelta(seconds=30)).isoformat(),
-                                  "page_id": 7}], "sse")
+        store.observe("enwiki", [recent_revision], "sse")
+        if policy2:
+            store.initialize_kafka_offsets("raw", {0: (None, 0)})
+            MonotonicKafkaWriter.install(store, "enwiki", topic="raw", partitions=(0,))
     monkeypatch.setenv("HISTORY_CONTINUITY_DATABASES", json.dumps({"enwiki": str(path)}))
     monkeypatch.delenv("HISTORY_PUBLICATIONS", raising=False)
     monkeypatch.delenv("HISTORY_RECOVERY_DB", raising=False)
@@ -235,14 +280,15 @@ def test_client_accepts_actual_api_store_and_conflict_fails_closed(tmp_path, mon
                 return httpx.Response(response.status_code, json=response.json())
 
             client = APIClient("http://continuity.test", transport=httpx.MockTransport(serve))
-            result = client.get_continuous_revisions("enwiki", start=START, end=END, period=period)
+            read = client.get_policy2_revisions if policy2 else client.get_continuous_revisions
+            result = read("enwiki", start=START, end=END, period=period)
             assert result.state == "ok", result.message
             assert result.payload["revision_count"] == 2
             assert {segment["status"] for segment in result.payload["segments"]} == {"full", "data", "gap"}
             with ContinuityStore(path) as store:
                 with pytest.raises(ContinuityConflict):
-                    store.observe("enwiki", [{**revision, "page_id": 8}], "rc")
-            failed = client.get_continuous_revisions("enwiki", start=START, end=END, period=period)
+                    store.observe("enwiki", [{**(recent_revision if policy2 else revision), "page_id": 8}], "rc")
+            failed = read("enwiki", start=START, end=END, period=period)
             assert failed.state == "unavailable" and failed.status_code == 503
             assert failed.payload is None and "chưa biết" in failed.message
     finally:
