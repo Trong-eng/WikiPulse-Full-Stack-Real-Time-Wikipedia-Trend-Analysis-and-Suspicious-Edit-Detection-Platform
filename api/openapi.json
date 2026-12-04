@@ -4191,6 +4191,129 @@
         "summary": "Frozen Continuous Revisions"
       }
     },
+    "/api/v2/hourly/overview": {
+      "get": {
+        "description": "Return hourly activity for the selected and immediately preceding UTC windows.",
+        "operationId": "overview_api_v2_hourly_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overview"
+      }
+    },
+    "/api/v2/hourly/trending": {
+      "get": {
+        "operationId": "trending_api_v2_hourly_trending_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "wiki",
+            "required": true,
+            "schema": {
+              "title": "Wiki",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "title": "Hours",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Namespace"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trending"
+      }
+    },
     "/api/v2/trends": {
       "get": {
         "description": "Provisional full-partition ranking, filtered by namespace before Top-N.",

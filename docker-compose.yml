@@ -118,6 +118,21 @@ services:
       start_period: 90s
       retries: 6
 
+  hourly:
+    profiles: [hourly]
+    image: wikipulse-spark:0.1.0
+    build: {context: ., dockerfile: processing/spark/Dockerfile}
+    command: [python, -m, processing.spark.jobs.hourly_dashboard, --watch]
+    environment:
+      <<: *app-env
+      DATA_BASE_PATH: ${DATA_BASE_PATH:-file:///data/wikipulse}
+      SPARK_SCORING_PATH: ${SPARK_SCORING_PATH:-/workspace/config/scoring.yaml}
+      SPARK_MASTER: local[1]
+      PYSPARK_SUBMIT_ARGS: --driver-memory 512m pyspark-shell
+    volumes: [lake-data:/data:ro]
+    depends_on:
+      init-cassandra: {condition: service_completed_successfully}
+
   replay:
     image: wikipulse-replay:0.1.0
     build: {context: ., dockerfile: replay/Dockerfile}
@@ -134,6 +149,7 @@ services:
     environment:
       <<: *app-env
       DASHBOARD_API_URL: ${DASHBOARD_API_URL:-http://api:8000}
+      DASHBOARD_HOURLY_API_URL: ${DASHBOARD_HOURLY_API_URL:-}
     ports: ["127.0.0.1:${DASHBOARD_HOST_PORT:-8501}:8501"]
     depends_on:
       api: {condition: service_healthy}

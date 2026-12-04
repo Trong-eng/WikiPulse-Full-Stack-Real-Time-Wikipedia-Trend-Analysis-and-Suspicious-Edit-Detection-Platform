@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hourly-dashboard
+spec:
+  schedule: "5 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 600
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: spark
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: hourly
+              image: wikipulse-spark:0.1.0
+              command: [python, -m, processing.spark.jobs.hourly_dashboard]
+              envFrom:
+                - configMapRef:
+                    name: wikipulse-config
+              env:
+                - {name: RUN_ID, value: eks-live-demo}
+                - {name: DATA_BASE_PATH, value: 'file:///data/wikipulse'}
+                - {name: SPARK_MASTER, value: 'local[1]'}
+                - {name: PYSPARK_SUBMIT_ARGS, value: '--driver-memory 512m pyspark-shell'}
+              resources:
+                requests: {cpu: '25m', memory: 640Mi}
+                limits: {cpu: '1', memory: 1152Mi}
+              volumeMounts:
+                - {name: data, mountPath: /data, readOnly: true}
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: spark-data

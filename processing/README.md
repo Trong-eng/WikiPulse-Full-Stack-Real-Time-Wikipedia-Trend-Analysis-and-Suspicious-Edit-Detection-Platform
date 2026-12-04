@@ -20,6 +20,8 @@ preserve activity/CP0; four implement the week-two analytics outputs:
 | `trends_gold` | `<DATA_BASE_PATH>/<RUN_ID>/gold/trends` | native append Parquet, finalized |
 
 Every checkpoint is `<SPARK_CHECKPOINT_PATH>/<RUN_ID>/<query>`.
+The opt-in hourly dashboard job reads the committed Silver sink and publishes one aggregate per wiki to Cassandra. Run it locally with `docker compose --profile hourly up -d hourly` on the same LIVE run. It reads the most recent 24 hours from the existing Silver volume read-only. For Overview comparisons it retains up to another 24 hours of counts per wiki, with a counts-only Silver read when initializing that history. The Ohio CronJob runs at minute 05 UTC and is colocated with Spark on the existing EBS volume.
+
 Bronze and Silver are partitioned by `event_date/event_hour`; Gold uses
 `metric_date/metric_hour/wiki`. The Kafka source defaults to `earliest` for a new
 checkpoint, fails on offset loss, and limits each trigger to

@@ -25,6 +25,8 @@ returns HTTP 503 and can recover when Cassandra returns.
 | `GET /api/v2/history/continuous-pages` | `wiki`, UTC `start`/`end` ([start,end), at most 24 calendar months), `limit` 1–100; observed page ranking |
 | `GET /api/v2/history/continuous-revisions` | `wiki`, UTC `start`/`end` ([start,end)), `period=minute/hour/day/week/month` (default day), at most 733 buckets |
 
+Hourly charts use `GET /api/v2/hourly/overview` and `/api/v2/hourly/trending` with `wiki` and `hours=2|4|8|16|24`. Trending also accepts `namespace` and `limit` and returns per-page hourly points. The two endpoints use the same published Silver snapshot in Cassandra. Overview returns current hourly rows in `data` and the immediately preceding equal window in `previous_data`; unobserved hours are omitted in both.
+
 The v2 ranking filters namespace before Top-N and remains provisional. Page-activity returns only observed minute rows; missing rows are unknown, not zero. The backing minute table expires 24 hours after each write/upsert, not event time.
 
 The continuity page ranking reads canonical revisions, page IDs, T_x and generation

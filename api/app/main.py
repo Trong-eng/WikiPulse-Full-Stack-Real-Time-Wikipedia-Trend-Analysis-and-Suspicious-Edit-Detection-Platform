@@ -29,6 +29,7 @@ from api.app.continuous_pages import serving_postgres
 from api.app.frozen_continuity import FrozenContinuityReader
 from api.app.frozen_continuity import router as frozen_continuity_router
 from api.app.history import HistoryStore
+from api.app.hourly import router as hourly_router
 from api.app.history_models import (
     HistoryCoverage,
     HistoryPages,
@@ -97,6 +98,9 @@ def create_app(
     application.include_router(continuity_scope_router)
     application.include_router(continuous_pages_router)
     application.include_router(frozen_continuity_router)
+    application.state.hourly_wikis = settings.wiki_allowlist
+    application.state.hourly_mode = settings.pipeline_mode
+    application.include_router(hourly_router)
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

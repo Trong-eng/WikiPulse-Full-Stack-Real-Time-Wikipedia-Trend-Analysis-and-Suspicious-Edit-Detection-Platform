@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS __KEYSPACE__.wiki_activity_by_window (
     PRIMARY KEY ((wiki), window_start)
 ) WITH CLUSTERING ORDER BY (window_start DESC);
 
+-- Replace one committed Silver snapshot per wiki without exposing partial writes.
+CREATE TABLE IF NOT EXISTS __KEYSPACE__.hourly_dashboard_snapshot (
+    wiki text PRIMARY KEY,
+    payload text
+);
+
 -- New analytics are independent of the legacy 5-minute ranking tables.
 CREATE TABLE IF NOT EXISTS __KEYSPACE__.page_trends_by_duration (
     wiki text,

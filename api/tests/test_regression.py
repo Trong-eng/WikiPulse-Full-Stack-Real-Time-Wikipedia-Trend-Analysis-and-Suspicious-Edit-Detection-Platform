@@ -61,6 +61,7 @@ def test_cql_columns_match_the_store_models():
     tables = cql_columns()
     expected = {
         "wiki_activity_by_window": serving.ACTIVITY_FIELDS,
+        "hourly_dashboard_snapshot": ("wiki", "payload"),
         "page_trends_by_window": serving.TREND_FIELDS,
         "page_trends_by_duration": serving.TREND_V2_FIELDS,
         "trend_windows_by_duration": ("wiki", "duration_minutes", "window_start", "updated_at"),

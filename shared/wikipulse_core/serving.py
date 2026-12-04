@@ -1,5 +1,6 @@
 """Driver-side Cassandra serving contract: activity (v0.1), trends/suspicious/detail (v0.2)."""
 
+import json
 import re
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
@@ -263,6 +264,16 @@ class CassandraActivityStore:
             if query not in self._prepared:
                 self._prepared[query] = session.prepare(query)
             return self._prepared[query]
+
+    def upsert_hourly_snapshot(self, wiki: str, snapshot: dict) -> None:
+        payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        query = "INSERT INTO hourly_dashboard_snapshot (wiki, payload) VALUES (?, ?)"
+        self._connect().execute(self._statement(query), (wiki, payload))
+
+    def get_hourly_snapshot(self, wiki: str) -> dict | None:
+        query = "SELECT payload FROM hourly_dashboard_snapshot WHERE wiki = ?"
+        row = self._connect().execute(self._statement(query), (wiki,)).one()
+        return json.loads(row.payload) if row else None
 
     def upsert_activity(self, rows: Iterable[dict]) -> None:
         columns = ", ".join(ACTIVITY_FIELDS)

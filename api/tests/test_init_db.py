@@ -12,7 +12,7 @@ def test_schema_initialization_retries_readiness_and_creates_queryable_table(
     init_db.initialize_database(settings, max_attempts=3, retry_delay=0.1, sleep=waits.append)
     assert waits == [0.1, 0.1]
     statements = cassandra_boundary.schema_statements
-    assert len(statements) == 10
+    assert len(statements) == 11
     assert "CREATE KEYSPACE IF NOT EXISTS wikipulse" in statements[0]
     assert "PRIMARY KEY ((wiki), window_start)" in statements[1]
     assert "CLUSTERING ORDER BY (window_start DESC)" in statements[1]
