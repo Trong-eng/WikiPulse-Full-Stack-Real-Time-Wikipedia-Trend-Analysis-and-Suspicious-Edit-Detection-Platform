@@ -189,6 +189,43 @@ sau restart. Chỉ cập nhật metadata, không đổi số revision hoặc T_x
 API trả trang gắn với revision tại thời điểm tra, không khẳng định định danh trang
 chưa từng thay đổi trong lịch sử. Không commit queue hoặc payload LIVE vào repo.
 
+## Ledger collector trên EKS
+
+Collector EKS dùng PVC `collector-live-ledger` và ghi SSE/ACK vào
+`/var/lib/wikipulse/collector/observations.sqlite`. Manifest PVC và patch collector
+nằm trong `eks/collector-ledger-pvc.yaml` và `eks/collector-ledger-patch.yaml`;
+thay `COLLECTOR_IMAGE_DIGEST` bằng digest image đã build trước khi áp dụng patch.
+Chiến lược `Recreate` giữ một collector ghi ledger tại một thời điểm, nên rollout
+có gián đoạn ngắn. Không xóa PVC khi cập nhật hoặc khởi động lại collector. Ledger
+chỉ có quan sát từ lúc collector mới khởi động; không suy ra trạng thái trước đó.
+Collector ghi telemetry không tự nối worker PostgreSQL hay cho phép tiến T_x.
+PostgreSQL continuity của demo dùng `deploy/eks/postgres.yaml` và Secret
+`wikipulse-postgres`; trên cụm hai node hiện tại có thể áp dụng thêm
+`eks/continuity-postgres-demo-patch.yaml` để đặt CPU request 50m, giữ CPU limit.
+PVC PostgreSQL 100 GiB phát sinh chi phí lưu trữ và không được xóa khi cập nhật pod.
+
+Deployment `eks/policy2-live-shadow.yaml` chạy hai worker Kafka shadow riêng cho
+enwiki/viwiki, cùng đọc ledger trên PVC collector và ghi vào schema
+`wp_shadow_eks2_<wiki>` của PostgreSQL. Thay `SHADOW_IMAGE_DIGEST` bằng digest
+image continuity trước khi tạo. Pod được đặt cùng node collector vì PVC ledger
+ReadWriteOnce; rollout dùng `Recreate`. Mỗi worker khởi tạo shadow tại ACK hiện tại,
+lưu checkpoint riêng theo wiki và tiếp tục checkpoint đó sau restart. Biên khởi tạo
+chỉ dành cho shadow, không chứng minh lịch sử đã đủ. Worker chưa tiến T_x, chưa bù
+RecentChanges hoặc kết nối API; revision đến trước mốc tạo issue/fence như policy 2.
+Không dùng schema shadow để phục vụ hoặc thay canonical. Hai container hiện dùng
+Secret PostgreSQL chung; cần tách quyền trước khi đưa writer vào production.
+
+Job `eks/policy2-viwiki-import-job.yaml` và `eks/policy2-enwiki-import-job.yaml`
+nhập snapshot local đã ghim S3 version và SHA-256 vào schema shadow riêng. Trước
+khi tạo Job, thay `SHADOW_IMAGE_DIGEST` bằng image continuity có boto3; Job dùng
+service account `history-loader`, kiểm checksum trước nhập và giữ fence cùng offset
+local trong quarantine. Không dùng bản import để cutover khi chưa đối soát nguồn,
+Kafka và evidence; không xóa schema/PVC để chạy lại khi Job bị gián đoạn.
+Với snapshot được `history_eks_snapshot` kiểm tra tại local và được ghim SHA-256,
+importer shadow dùng trực tiếp file tải độc quyền sau khi đối chiếu hash, thay vì
+tạo thêm SQLite backup và chạy lại `quick_check`. Cách này không áp dụng cho file
+đang được writer sử dụng; importer vẫn kiểm schema, đếm và hash dữ liệu trước commit.
+
 ## Continuity worker riêng từng wiki
 
 **Phần lịch sử — không dùng cho cơ chế local hiện tại.** Các lệnh và mô tả

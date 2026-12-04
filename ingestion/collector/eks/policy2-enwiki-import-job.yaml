@@ -1,0 +1,38 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: continuity-enwiki-indexed-import
+  namespace: wikipulse
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 43200
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: history-loader
+      securityContext: {fsGroup: 10000}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 5Gi}
+      containers:
+        - name: importer
+          image: SHADOW_IMAGE_DIGEST
+          command: ["python", "-m", "ingestion.collector.app.history_pg_eks_migrate"]
+          env:
+            - {name: SNAPSHOT_WIKI, value: enwiki}
+            - {name: SNAPSHOT_KEY, value: history/staging/continuity-shadow-20261201/enwiki-c2ab2fa9f4b050dad77a939b5dff2e31e724812b6eaaa4930e7a98ef8701956e.sqlite}
+            - {name: SNAPSHOT_VERSION, value: AjBGw2nCeoln1.e0qnsXVESvSmilvuwG}
+            - {name: SNAPSHOT_SHA256, value: c2ab2fa9f4b050dad77a939b5dff2e31e724812b6eaaa4930e7a98ef8701956e}
+            - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+            - {name: TMPDIR, value: /scratch}
+            - name: PGUSER
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: username}}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: password}}
+          securityContext: {runAsNonRoot: true, runAsUser: 10000, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          resources:
+            requests: {cpu: 20m, memory: 192Mi}
+            limits: {cpu: "1", memory: 2Gi}
+          volumeMounts:
+            - {name: scratch, mountPath: /scratch}

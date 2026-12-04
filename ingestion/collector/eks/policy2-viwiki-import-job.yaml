@@ -1,0 +1,38 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: continuity-viwiki-shadow-import
+  namespace: wikipulse
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: history-loader
+      securityContext: {fsGroup: 10000}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 512Mi}
+      containers:
+        - name: importer
+          image: SHADOW_IMAGE_DIGEST
+          command: ["python", "-m", "ingestion.collector.app.history_pg_eks_migrate"]
+          env:
+            - {name: SNAPSHOT_WIKI, value: viwiki}
+            - {name: SNAPSHOT_KEY, value: history/staging/continuity-shadow-20261201/viwiki-3b7beb4dc276f38151f18e3bd60626b3f78060289fbe31b640ffcdea89e1d7a1.sqlite}
+            - {name: SNAPSHOT_VERSION, value: rhmrggty6_W_wQ1JqtzuAbb5z3l6JtGk}
+            - {name: SNAPSHOT_SHA256, value: 3b7beb4dc276f38151f18e3bd60626b3f78060289fbe31b640ffcdea89e1d7a1}
+            - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+            - {name: TMPDIR, value: /scratch}
+            - name: PGUSER
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: username}}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: wikipulse-postgres, key: password}}
+          securityContext: {runAsNonRoot: true, runAsUser: 10000, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          resources:
+            requests: {cpu: 20m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          volumeMounts:
+            - {name: scratch, mountPath: /scratch}

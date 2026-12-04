@@ -7,6 +7,7 @@ Each imported wiki remains fenced until a separate reconciliation is implemented
 import hashlib
 import json
 import math
+import re
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -61,26 +62,75 @@ def _encoded_row(row):
     return json.dumps(values, ensure_ascii=False, separators=(',', ':'))
 
 
-def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None, policy2=False):
+def sqlite_source_rows(db, table, columns, order, wiki):
+    """Read a single-wiki snapshot using its wiki-prefixed indexes."""
+    if table not in TABLES:
+        raise ValueError('invalid source table')
+    if table == 'offsets':
+        return db.execute(f'SELECT {columns} FROM {table} ORDER BY {order}')
+    first = db.execute(f'SELECT wiki FROM {table} ORDER BY wiki LIMIT 1').fetchone()
+    last = db.execute(f'SELECT wiki FROM {table} ORDER BY wiki DESC LIMIT 1').fetchone()
+    if (first and first[0] != wiki) or (last and last[0] != wiki):
+        raise ValueError('source contains another wiki')
+    return db.execute(f'SELECT {columns} FROM {table} WHERE wiki=? ORDER BY {order}', (wiki,))
+
+
+def validated_snapshot(path, expected_sha256):
+    """Check an isolated, already integrity-checked SQLite snapshot by pinned hash."""
+    path = Path(path)
+    if (not isinstance(expected_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', expected_sha256)
+            or not path.is_file() or any(part.is_symlink() for part in (path, *path.parents))):
+        raise ValueError('invalid verified snapshot')
+    if any(Path(str(path) + suffix).exists() for suffix in ('-wal', '-shm', '-journal')):
+        raise ValueError('snapshot has SQLite sidecar')
+    before = path.stat()
+    with path.open('rb') as stream:
+        actual = hashlib.file_digest(stream, 'sha256').hexdigest()
+    after = path.stat()
+    if actual != expected_sha256:
+        raise ValueError('snapshot checksum mismatch')
+    if ((before.st_size, before.st_mtime_ns, before.st_ctime_ns, before.st_ino)
+            != (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_ino)):
+        raise ValueError('snapshot changed during verification')
+    return path
+
+
+def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None, policy2=False,
+                   prechecked_snapshot_sha256=None):
     """Import one backup atomically, verifying counts and hashes before commit.
 
+    The prechecked mode is only for an exclusive shadow snapshot already checked
+    at capture; its pinned hash replaces another SQLite backup and quick_check.
     Offsets remain tagged with their original cluster; they are not AWS offsets.
     A new safety fence is inserted when the source has none. No API is exposed.
     """
-    path = Path(path).resolve()
+    path = Path(path)
+    if prechecked_snapshot_sha256 is not None:
+        schema = db.execute('SELECT current_schema()').fetchone()[0]
+        if not policy2 or not isinstance(schema, str) or not re.fullmatch(r'wp_shadow_[a-z0-9_]{1,53}', schema):
+            raise ValueError('prechecked snapshot requires policy 2 shadow')
+        path = validated_snapshot(path, prechecked_snapshot_sha256)
+        prechecked_stat = path.stat()
+    path = path.resolve()
     if (wiki not in {"enwiki", "viwiki"} or not isinstance(source_cluster, str)
             or not source_cluster.strip() or type(policy2) is not bool or not db.autocommit or not path.is_file()):
         raise ValueError("invalid migration parameters")
     with tempfile.TemporaryDirectory(prefix="wikipulse-migrate-", dir=backup_dir) as directory:
         backup_path = Path(directory) / "snapshot.sqlite"
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=10)) as source:
-            with closing(sqlite3.connect(backup_path)) as backup:
-                source.backup(backup)
-        with closing(sqlite3.connect(backup_path)) as backup:
+        if prechecked_snapshot_sha256 is None:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=10)) as source:
+                with closing(sqlite3.connect(backup_path)) as backup:
+                    source.backup(backup)
+        else:
+            backup_path = path
+        with closing(sqlite3.connect(backup_path.as_uri() + '?mode=ro', uri=True)) as backup:
             backup.execute("PRAGMA query_only=ON")
             if (backup.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
                     or backup.execute("PRAGMA user_version").fetchone()[0] != 2
-                    or backup.execute("PRAGMA quick_check").fetchone() != ("ok",)):
+                    or (prechecked_snapshot_sha256 is not None
+                        and backup.execute('PRAGMA journal_mode').fetchone() != ('delete',))
+                    or (prechecked_snapshot_sha256 is None
+                        and backup.execute("PRAGMA quick_check").fetchone() != ("ok",))):
                 raise ValueError("invalid source database")
             states = backup.execute("SELECT wiki,scope_start,tx,generation FROM state").fetchall()
             if len(states) != 1 or states[0][0] != wiki or not states[0][1] < states[0][2]:
@@ -104,12 +154,11 @@ def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None, policy2=F
                     raise ValueError("destination wiki has quarantined offsets")
                 for table, (columns, order) in TABLES.items():
                     sqlite_order = order.replace('COLLATE "C"', 'COLLATE BINARY')
+                    source_rows = sqlite_source_rows(backup, table, columns, sqlite_order, wiki)
                     if table == "offsets":
-                        source_rows = backup.execute(f"SELECT {columns} FROM offsets ORDER BY {sqlite_order}")
                         target_columns = ("wiki,source_cluster,topic,partition,next_offset" if policy2
                                           else "wiki,cluster_id,topic,partition,next_offset")
                     else:
-                        source_rows = backup.execute(f"SELECT {columns} FROM {table} ORDER BY {sqlite_order}")
                         target_columns = columns
                     digest, count = hashlib.sha256(), 0
                     target_table = 'offsets_quarantine' if policy2 and table == 'offsets' else table
@@ -203,4 +252,10 @@ def migrate_sqlite(path, db, *, wiki, source_cluster, backup_dir=None, policy2=F
                     if count != seen or digest.digest() != actual.digest():
                         raise ValueError('legacy evidence migration verification failed')
                     result['policy2_legacy_evidence'] = {'count': count, 'sha256': digest.hexdigest()}
+                if prechecked_snapshot_sha256 is not None:
+                    after = path.stat()
+                    if ((prechecked_stat.st_size, prechecked_stat.st_mtime_ns, prechecked_stat.st_ctime_ns,
+                         prechecked_stat.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_ino)
+                            or any(Path(str(path) + suffix).exists() for suffix in ('-wal', '-shm', '-journal'))):
+                        raise ValueError('snapshot changed during import')
             return result
