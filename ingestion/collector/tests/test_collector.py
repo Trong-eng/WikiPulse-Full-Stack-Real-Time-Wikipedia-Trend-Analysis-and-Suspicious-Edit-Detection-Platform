@@ -111,6 +111,40 @@ def test_telemetry_waits_for_fifo_ack_and_cursor_only_does_not_advance_offset():
     assert telemetry.records == [('a' * 32, 'a', 5), ('b' * 32, 'b', 6), ('c' * 32, 'c', None)]
 
 
+def test_batched_telemetry_buffers_only_contiguous_acks_on_the_collector(tmp_path):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from ingestion.collector.app.history_live_observations import LiveObservations
+
+    first, second = Future(), Future(done=True)
+    first.value = SimpleNamespace(topic='raw', partition=0, offset=5)
+    second.value = SimpleNamespace(topic='raw', partition=1, offset=6)
+    futures = iter((first, second))
+
+    class Producer:
+        def send(self, topic, *, key, value):
+            return next(futures)
+
+    clock = [0]
+    stamp = datetime.now(timezone.utc).isoformat()
+    with LiveObservations(tmp_path / 'ledger.sqlite', source='https://example.invalid/sse',
+                          broker='test:9092', topic='raw', run_id='test', ack_telemetry=True,
+                          ack_flush_seconds=5, clock=lambda: clock[0]) as ledger:
+        collector = Collector(Producer(), 'raw', observations=ledger)
+        collector._connection_epoch = ledger.begin_epoch()
+        collector.publish(SSEEvent('{}', 'a'), marker=('a' * 32, stamp))
+        collector.publish(SSEEvent('{}', 'b'), marker=('b' * 32, stamp))
+        clock[0] = 5
+        collector.poll()
+        assert ledger.db.execute('SELECT count(*) FROM ack_prefix').fetchone() == (0,)
+        first.is_done = True
+        collector.poll()
+        assert ledger.db.execute('SELECT marker,vector FROM ack_prefix').fetchall() == [
+            ('b' * 32, '{"0":6,"1":7}'),
+        ]
+
+
 def test_collector_counts_invalid_json_without_logging_payload():
     class Producer:
         def send(self, topic, *, key, value):

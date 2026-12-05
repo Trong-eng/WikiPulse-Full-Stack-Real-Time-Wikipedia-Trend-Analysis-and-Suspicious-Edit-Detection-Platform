@@ -12,7 +12,19 @@ spec:
       containers:
         - name: collector
           image: COLLECTOR_IMAGE_DIGEST
-          args: ["--live-observations", "/var/lib/wikipulse/collector/observations.sqlite", "--ack-prefix-telemetry"]
+          args:
+            - --live-observations
+            - /var/lib/wikipulse/collector/observations.sqlite
+            - --ack-prefix-telemetry
+            - --ack-prefix-flush-seconds
+            - "5"
+          env:
+            - name: COLLECTOR_ACK_PRUNE_ENWIKI
+              valueFrom:
+                secretKeyRef: {name: enwiki-continuity-reader, key: config, optional: true}
+            - name: COLLECTOR_ACK_PRUNE_VIWIKI
+              valueFrom:
+                secretKeyRef: {name: viwiki-continuity-reader, key: config, optional: true}
           volumeMounts:
             - name: collector-live-ledger
               mountPath: /var/lib/wikipulse/collector

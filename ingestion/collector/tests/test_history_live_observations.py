@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
 import sqlite3
 import subprocess
 import sys
@@ -10,6 +13,46 @@ from ingestion.collector.app import main as entrypoint
 from ingestion.collector.app.checkpoint import CheckpointError
 from ingestion.collector.app.collector import Collector, run_collector
 from ingestion.collector.app.history_live_observations import LiveObservations
+
+
+def test_batched_ack_writes_only_the_latest_contiguous_vector(tmp_path):
+    clock = [0]
+    stamp = datetime.now(timezone.utc)
+    path = tmp_path / 'batched.sqlite'
+    with LiveObservations(path, **IDENTITY, ack_telemetry=True,
+                          ack_flush_seconds=5, clock=lambda: clock[0]) as log:
+        epoch = log.begin_epoch()
+        log.observe('sse_connected')
+        log.record_ack_prefix(epoch, 'f' * 32, stamp.isoformat(), None, None)
+        clock[0] = 5
+        log.flush_ack_prefix()
+        assert log.db.execute('SELECT count(*) FROM ack_prefix').fetchone() == (0,)
+        for sequence, partition in [(1, 0), (2, 1), (3, 0)]:
+            log.record_ack_prefix(epoch, f'{sequence:032x}', stamp.isoformat(), None,
+                                  SimpleNamespace(topic=IDENTITY['topic'], partition=partition, offset=sequence))
+        log.flush_ack_prefix()
+        assert log.db.execute('SELECT marker,vector FROM ack_prefix').fetchall() == [
+            (f'{3:032x}', '{"0":4,"1":3}')]
+        log.flush_ack_prefix()
+        assert log.db.execute('SELECT count(*) FROM ack_prefix').fetchone() == (1,)
+
+
+def test_batched_ack_drains_on_orderly_close_but_not_after_restart(tmp_path):
+    path = tmp_path / 'terminal.sqlite'
+    stamp = datetime.now(timezone.utc).isoformat()
+    with LiveObservations(path, **IDENTITY, ack_telemetry=True, ack_flush_seconds=5) as log:
+        epoch = log.begin_epoch()
+        log.observe('sse_connected')
+        metadata = SimpleNamespace(topic=IDENTITY['topic'], partition=0, offset=9)
+        log.record_ack_prefix(epoch, 'a' * 32, stamp, None, metadata)
+        assert log.close_epoch_if_current(epoch, observation='sse_eof')
+        assert log.db.execute('SELECT marker FROM ack_prefix').fetchall() == [('a' * 32,)]
+        assert log.db.execute('SELECT kind FROM observations ORDER BY id DESC LIMIT 1').fetchone() == ('sse_eof',)
+        another = log.begin_epoch()
+        log.record_ack_prefix(another, 'b' * 32, stamp, None, metadata)
+    with LiveObservations(path, **IDENTITY, ack_telemetry=True, ack_flush_seconds=5) as log:
+        assert log.db.execute('SELECT marker FROM ack_prefix').fetchall() == [('a' * 32,)]
+        assert log.db.execute('SELECT current_epoch FROM epoch_state').fetchone() == (None,)
 
 
 def test_ack_transition_rejects_mutating_or_replaying_previous_marker():

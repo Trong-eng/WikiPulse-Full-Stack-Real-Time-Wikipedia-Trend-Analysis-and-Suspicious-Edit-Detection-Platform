@@ -195,6 +195,17 @@ Collector EKS dùng PVC `collector-live-ledger` và ghi SSE/ACK vào
 `/var/lib/wikipulse/collector/observations.sqlite`. Manifest PVC và patch collector
 nằm trong `eks/collector-ledger-pvc.yaml` và `eks/collector-ledger-patch.yaml`;
 thay `COLLECTOR_IMAGE_DIGEST` bằng digest image đã build trước khi áp dụng patch.
+PVC Ohio yêu cầu 5 GiB. `--ack-prefix-flush-seconds 5` lưu vector ACK liên tiếp
+tối đa một lần mỗi 5 giây khi có mốc mới và ghi mốc cuối khi đóng phiên có kiểm soát.
+Chế độ mặc định 0 ghi như trước. Ledger giữ schema v3.
+
+Image collector cần `psycopg[binary]==3.2.13` khi bật dọn ACK. Trên Ohio, cài
+`eks/collector-ack-prune-view.sql` với biến psql `ledger_schema` và `ledger_reader`
+cho từng schema. Cấu hình hai Secret reader qua `COLLECTOR_ACK_PRUNE_ENWIKI`
+và `COLLECTOR_ACK_PRUNE_VIWIKI`. Collector lấy giới hạn đã commit từ cả hai wiki,
+tự dọn từng lô tối đa 5.000 dòng mỗi phút. Dùng log `ack_prune` để kiểm tra.
+Sao lưu bằng SQLite online backup trước khi bật dọn lần đầu.
+
 Chiến lược `Recreate` giữ một collector ghi ledger tại một thời điểm, nên rollout
 có gián đoạn ngắn. Không xóa PVC khi cập nhật hoặc khởi động lại collector. Ledger
 chỉ có quan sát từ lúc collector mới khởi động; không suy ra trạng thái trước đó.

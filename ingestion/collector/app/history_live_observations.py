@@ -3,6 +3,7 @@ import hashlib
 import json
 import sqlite3
 import threading
+from time import monotonic
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -360,12 +361,20 @@ class LiveObservations:
     KINDS = {'start', 'restart', 'sse_connected', 'sse_eof', 'sse_transport_error', 'sse_reader_error',
              'sse_connect_error', 'kafka_publish_failed', 'collector_error', 'collector_stopped'}
 
-    def __init__(self, path, *, source, broker, topic, run_id, ack_telemetry=False):
-        if type(ack_telemetry) is not bool:
+    def __init__(self, path, *, source, broker, topic, run_id, ack_telemetry=False,
+                 ack_flush_seconds=0, clock=monotonic):
+        if (type(ack_telemetry) is not bool or type(ack_flush_seconds) is not int
+                or not 0 <= ack_flush_seconds <= 60 or (ack_flush_seconds and not ack_telemetry)):
             raise CheckpointError('invalid telemetry mode')
         self.ack_telemetry = ack_telemetry
+        self.ack_flush_seconds = ack_flush_seconds
+        self._clock = clock
+        self._ack_epoch = self._pending_ack = None
+        self._ack_vector = {}
+        self._last_ack_flush = clock()
         self.topic = topic
         identity = _identity(source, broker, topic, run_id)
+        self.identity = identity
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.is_symlink():
@@ -452,9 +461,22 @@ class LiveObservations:
                     self.db.execute('UPDATE epoch_state SET current_epoch=? WHERE id=1', (epoch,))
             except sqlite3.Error:
                 raise CheckpointError('epoch write failed') from None
+            self._ack_epoch = epoch
+            self._ack_vector = {}
+            self._pending_ack = None
+            self._last_ack_flush = self._clock()
         return epoch
 
     def close_epoch(self, epoch):
+        if not self.close_epoch_if_current(epoch):
+            raise CheckpointError('stale epoch')
+
+    def close_epoch_if_current(self, epoch, *, observation=None):
+        """Close this epoch and optionally persist its confirmed prefix and terminal signal together."""
+        if not isinstance(epoch, str) or not _valid_epoch(epoch):
+            raise CheckpointError('invalid epoch')
+        if observation is not None and observation not in self.KINDS:
+            raise CheckpointError('invalid observation')
         with self._mutex:
             if self.db is None:
                 raise CheckpointError('observations closed')
@@ -463,22 +485,14 @@ class LiveObservations:
                     changed = self.db.execute('UPDATE epoch_state SET current_epoch=NULL '
                                               'WHERE id=1 AND current_epoch=?', (epoch,)).rowcount
                     if changed != 1:
-                        raise CheckpointError('stale epoch')
-            except sqlite3.Error:
-                raise CheckpointError('epoch write failed') from None
-
-    def close_epoch_if_current(self, epoch):
-        """Invalidate only this connection; a stale reader cannot affect a newer epoch."""
-        if not isinstance(epoch, str) or not _valid_epoch(epoch):
-            raise CheckpointError('invalid epoch')
-        with self._mutex:
-            if self.db is None:
-                raise CheckpointError('observations closed')
-            try:
-                with self.db:
-                    changed = self.db.execute('UPDATE epoch_state SET current_epoch=NULL '
-                                              'WHERE id=1 AND current_epoch=?', (epoch,)).rowcount
-                    return changed == 1
+                        return False
+                    if observation in {'sse_eof', 'sse_transport_error', 'collector_stopped'} and self._pending_ack:
+                        self._insert_ack(self._pending_ack)
+                    if observation is not None:
+                        self.db.execute('INSERT INTO observations(kind,observed_at) VALUES(?,?)',
+                                        (observation, datetime.now(timezone.utc).isoformat()))
+                self._ack_epoch = self._pending_ack = None
+                return True
             except sqlite3.Error:
                 raise CheckpointError('epoch write failed') from None
 
@@ -524,6 +538,15 @@ class LiveObservations:
             try:
                 if self.db is None:
                     raise CheckpointError('observations closed')
+                digest = hashlib.sha256(cursor.encode('utf-8')).hexdigest() if cursor is not None else None
+                prefix = (epoch, marker, stamp.astimezone(timezone.utc).isoformat(), digest)
+                if self.ack_flush_seconds:
+                    if self._ack_epoch != epoch:
+                        raise CheckpointError('stale epoch')
+                    self._advance_vector(self._ack_vector, metadata)
+                    if self._ack_vector:
+                        self._pending_ack = (*prefix, self._ack_vector)
+                    return
                 with self.db:
                     self.db.execute('BEGIN IMMEDIATE')
                     if self.db.execute('SELECT current_epoch FROM epoch_state WHERE id=1').fetchone() != (epoch,):
@@ -531,19 +554,70 @@ class LiveObservations:
                     last = self.db.execute('SELECT vector FROM ack_prefix WHERE epoch=? ORDER BY rowid DESC LIMIT 1',
                                            (epoch,)).fetchone()
                     vector = json.loads(last[0]) if last else {}
-                    if metadata is not None:
-                        partition = str(metadata.partition)
-                        offset = metadata.offset + 1
-                        if offset <= vector.get(partition, -1):
-                            raise CheckpointError('nonmonotonic acknowledgement')
-                        vector[partition] = offset
-                    digest = hashlib.sha256(cursor.encode('utf-8')).hexdigest() if cursor is not None else None
-                    self.db.execute('INSERT INTO ack_prefix VALUES(?,?,?,?,?,?)',
-                                    (epoch, marker, stamp.astimezone(timezone.utc).isoformat(),
-                                     datetime.now(timezone.utc).isoformat(), digest,
-                                     json.dumps(vector, sort_keys=True, separators=(',', ':'))))
+                    self._advance_vector(vector, metadata)
+                    self._insert_ack((*prefix, vector))
             except (sqlite3.Error, ValueError, TypeError):
                 raise CheckpointError('acknowledgement telemetry unavailable') from None
+
+    @staticmethod
+    def _advance_vector(vector, metadata):
+        if metadata is not None:
+            partition = str(metadata.partition)
+            offset = metadata.offset + 1
+            if offset <= vector.get(partition, -1):
+                raise CheckpointError('nonmonotonic acknowledgement')
+            vector[partition] = offset
+
+    def _insert_ack(self, pending):
+        epoch, marker, marker_at, digest, vector = pending
+        self.db.execute('INSERT INTO ack_prefix VALUES(?,?,?,?,?,?)',
+                        (epoch, marker, marker_at, datetime.now(timezone.utc).isoformat(), digest,
+                         json.dumps(vector, sort_keys=True, separators=(',', ':'))))
+
+    def flush_ack_prefix(self):
+        with self._mutex:
+            now = self._clock()
+            if self._pending_ack is None or now - self._last_ack_flush < self.ack_flush_seconds:
+                return
+            try:
+                with self.db:
+                    self.db.execute('BEGIN IMMEDIATE')
+                    if self.db.execute('SELECT current_epoch FROM epoch_state WHERE id=1').fetchone() != (self._ack_epoch,):
+                        raise CheckpointError('stale epoch')
+                    self._insert_ack(self._pending_ack)
+            except sqlite3.Error:
+                raise CheckpointError('acknowledgement telemetry unavailable') from None
+            self._last_ack_flush = now
+            self._pending_ack = None
+
+    def prune_ack_prefix(self, boundary, *, after=0):
+        """Delete an already consumed prefix in a bounded batch, retaining epoch boundaries."""
+        with self._mutex, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            candidate = self.db.execute(
+                'SELECT recorded_at FROM ack_prefix WHERE rowid>? ORDER BY rowid LIMIT 1', (after,)).fetchone()
+            if candidate is None or datetime.fromisoformat(candidate[0]) >= boundary.before:
+                return 0, 0, 0
+            rows = self.db.execute('''
+                SELECT a.rowid, a.epoch, a.recorded_at, a.vector,
+                       (SELECT b.epoch FROM ack_prefix b WHERE b.rowid<a.rowid ORDER BY b.rowid DESC LIMIT 1),
+                       (SELECT b.epoch FROM ack_prefix b WHERE b.rowid>a.rowid ORDER BY b.rowid LIMIT 1)
+                FROM ack_prefix a WHERE a.rowid>? ORDER BY a.rowid LIMIT 5000
+            ''', (after,)).fetchall()
+            expired = []
+            for rowid, epoch, recorded_at, raw, previous, following in rows:
+                if epoch != previous or epoch != following or rowid in boundary.pinned:
+                    continue
+                if datetime.fromisoformat(recorded_at) >= boundary.before:
+                    continue
+                vector = json.loads(raw)
+                if (type(vector) is dict and vector.keys() == boundary.offsets.keys()
+                        and all(type(offset) is int and 0 <= offset <= boundary.offsets[part]
+                                for part, offset in vector.items())):
+                    expired.append((rowid,))
+            if expired:
+                self.db.executemany('DELETE FROM ack_prefix WHERE rowid=?', expired)
+        return rows[-1][0] if rows else 0, len(rows), len(expired)
 
     def observe(self, kind):
         if kind not in self.KINDS:

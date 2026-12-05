@@ -1,6 +1,7 @@
 """Điểm vào collector LIVE của Thành."""
 
 import argparse
+import json
 import logging
 import os
 import signal
@@ -21,6 +22,7 @@ from ingestion.collector.app.collector import (
     PublishFailure,
     run_collector,
 )
+from ingestion.collector.app.history_ack_retention import AckRetention
 from ingestion.collector.app.history_live_observations import LiveObservations
 from ingestion.collector.app.recording import Recorder, RecordingError
 
@@ -49,10 +51,15 @@ def main(argv=()):
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--live-observations", type=Path)
     parser.add_argument("--ack-prefix-telemetry", action="store_true")
+    parser.add_argument("--ack-prefix-flush-seconds", type=int, choices=range(61), default=0,
+                        metavar="0..60")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return int(exc.code)
+    if args.ack_prefix_flush_seconds and not args.ack_prefix_telemetry:
+        logger.error('ack_batch_requires_telemetry')
+        return 2
     if args.ack_prefix_telemetry and args.live_observations is None:
         logger.error('telemetry_requires_observations')
         return 2
@@ -92,7 +99,8 @@ def main(argv=()):
         observations = (LiveObservations(args.live_observations, source=url,
                                          broker=settings.kafka_bootstrap_servers,
                                          topic=settings.kafka_raw_topic, run_id=settings.run_id,
-                                         ack_telemetry=args.ack_prefix_telemetry)
+                                         ack_telemetry=args.ack_prefix_telemetry,
+                                         ack_flush_seconds=args.ack_prefix_flush_seconds)
                         if args.live_observations is not None else None)
     except CheckpointError:
         if checkpoint is not None:
@@ -123,8 +131,15 @@ def main(argv=()):
             if observations is not None:
                 observations.close()
         return 2
+    retention = None
+    proofs = (os.getenv("COLLECTOR_ACK_PRUNE_ENWIKI"), os.getenv("COLLECTOR_ACK_PRUNE_VIWIKI"))
+    if args.ack_prefix_flush_seconds and all(proofs):
+        try:
+            retention = AckRetention(observations, *(json.loads(proof) for proof in proofs))
+        except ValueError:
+            logger.warning("ack_prune skipped=invalid_configuration")
     collector = Collector(producer, settings.kafka_raw_topic, recorder=recorder,
-                          checkpoint=checkpoint, observations=observations)
+                          checkpoint=checkpoint, observations=observations, retention=retention)
     result = 0
     try:
         with requests.Session() as session:

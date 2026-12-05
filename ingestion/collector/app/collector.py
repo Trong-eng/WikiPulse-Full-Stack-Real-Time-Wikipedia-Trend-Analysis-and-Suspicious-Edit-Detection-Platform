@@ -86,7 +86,7 @@ class Counters:
 
 
 class Collector:
-    def __init__(self, producer, topic, recorder=None, checkpoint=None, observations=None):
+    def __init__(self, producer, topic, recorder=None, checkpoint=None, observations=None, retention=None):
         self.producer = producer
         self.topic = topic
         self.acks = AckTracker()
@@ -94,6 +94,7 @@ class Collector:
         self.recorder = recorder
         self.checkpoint = checkpoint
         self.observations = observations
+        self.retention = retention
         self._connection_epoch = None
         self._saved_published = 0
         self._checkpoint_at = time.monotonic() if checkpoint is not None else 0
@@ -155,6 +156,8 @@ class Collector:
             raise
         finally:
             self.counters.published = self.acks.published
+        if getattr(self.observations, 'ack_flush_seconds', 0):
+            self.observations.flush_ack_prefix()
         self.save_checkpoint()
 
     def save_checkpoint(self, *, force=False):
@@ -228,10 +231,13 @@ def consume_connection(response, collector, stop):
                 try:
                     with reader_lifecycle:
                         try:
-                            if (connection_epoch is not None
-                                    and collector.observations.close_epoch_if_current(connection_epoch)):
+                            batched = getattr(collector.observations, 'ack_flush_seconds', 0)
+                            close = collector.observations.close_epoch_if_current
+                            options = {'observation': end_reason} if batched else {}
+                            if connection_epoch is not None and close(connection_epoch, **options):
                                 epoch_closed.set()
-                                collector.observations.observe(end_reason)
+                                if not batched:
+                                    collector.observations.observe(end_reason)
                             elif getattr(collector.observations, 'ack_telemetry', False):
                                 raise CheckpointError('stale observation epoch')
                         except BaseException:
@@ -294,6 +300,8 @@ def report_counters(collector, stopped, stop=None):
     while not stopped.wait(30):
         try:
             collector.log_counters()
+            if collector.retention is not None:
+                collector.retention.tick()
             if collector.checkpoint is not None:
                 collector.checkpoint.heartbeat()
         except CheckpointError:
@@ -388,7 +396,10 @@ def _run_collector(collector, session, url, stop, *, wait=None):
         finally:
             try:
                 if collector.observations is not None and connection_epoch is not None:
-                    collector.observations.close_epoch_if_current(connection_epoch)
+                    if getattr(collector.observations, 'ack_flush_seconds', 0) and stop.is_set():
+                        collector.observations.close_epoch_if_current(connection_epoch, observation='collector_stopped')
+                    else:
+                        collector.observations.close_epoch_if_current(connection_epoch)
             finally:
                 collector._connection_epoch = None
                 try:
