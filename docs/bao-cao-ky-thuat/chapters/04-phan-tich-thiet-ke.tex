@@ -193,6 +193,21 @@ cũng hỗ trợ lưu checkpoint bền vững khi được cấu hình.
 Checkpoint và kết nối lại không bảo đảm tránh hoàn toàn dữ liệu
 trùng lặp hoặc bỏ sót sự kiện khi xảy ra gián đoạn.
 
+Trên EKS, collector giữ các vị trí đã được Kafka xác nhận
+theo từng phân vùng. Khi có mốc mới, collector ghi mốc tổng
+hợp vào SQLite theo chu kỳ 5 giây. Nếu kết nối được đóng có
+kiểm soát, collector lưu mốc cuối đã xác nhận. Tiến độ xử lý
+trong PostgreSQL của cả hai wiki được dùng để xác định các
+mốc cũ đủ điều kiện dọn. Các mốc đầu và cuối phiên cùng các
+mốc còn cần cho việc phục hồi được giữ lại.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/eks-ack-ledger.pdf}
+    \caption{Ghi và dọn mốc ACK của collector trên EKS}
+    \label{fig:eks-ack-ledger}
+\end{figure}
+
 \subsection{Dữ liệu lịch sử và theo dõi tính liên tục}
 
 WikiPulse kết hợp dữ liệu lịch sử từ MediaWiki History với dữ
@@ -222,7 +237,7 @@ tham gia quá trình đối chiếu này.
 Trong một số trường hợp, nguồn dữ liệu không cung cấp page ID 
 hoặc dữ liệu lịch sử chưa được bổ sung thông tin này. Các revision 
 thiếu page ID vẫn được tính vào tổng số revision quan sát, nhưng 
-không được sử dụng để xếp hạng trang theo ngày hoặc tháng.
+không được sử dụng để xếp hạng lịch sử theo ngày hoặc tháng.
 
 \begin{figure}[H]
     \centering
@@ -273,18 +288,22 @@ của dữ liệu.
 \end{figure}
 
 Trong quá trình cập nhật, một tiến trình đọc dữ liệu từ Kafka,
-còn tiến trình khác bổ sung dữ liệu từ RecentChanges. Tiến
-trình bổ sung chỉ xử lý các khoảng gián đoạn đã được ghi nhận
-hoặc các khoảng được phép đối soát một lần. Trước khi thực
-hiện, tiến trình này chờ cho đến khi dữ liệu Kafka đã được
-xử lý đến mốc ACK cần đối chiếu.
+còn tiến trình khác bổ sung dữ liệu từ RecentChanges. Trước đây,
+tiến trình bổ sung chọn khoảng dựa trên dấu vết gián đoạn SSE.
+Khi thiếu dấu vết này, một Gap cũ có thể nằm ngoài phạm vi bù
+và giữ $T_x$ ở đầu Gap. Cơ chế hiện tại bắt đầu từ Gap tại $T_x$,
+kể cả khi chưa biết nguyên nhân gây gián đoạn.
 
-Nếu SSE vẫn hoạt động và dữ liệu đã được xử lý đến mốc ACK
-tương ứng, $T_x$ có thể tiến đến mốc an toàn tiếp theo. Đối
-với các khoảng gián đoạn, $T_x$ chỉ được cập nhật sau khi
-dữ liệu bổ sung đã được ghi và kiểm tra thành công. Nếu còn
-dữ liệu chờ xử lý, thiếu thông tin hoặc phát hiện xung đột,
-hệ thống giữ nguyên $T_x$ và tiếp tục kiểm tra.
+Khi $T_x$ chạm Gap, hệ thống truy vấn đoạn $[T_x, t_{\text{kết}})$.
+Biên kết thúc là mốc sớm nhất giữa cuối Gap, $T_x$ cộng 5 phút
+và thời điểm hiện tại trừ 2 phút. Tiến trình Kafka vẫn tiếp tục
+ghi dữ liệu. Các bản ghi từ hai nguồn được hợp nhất theo cặp mã
+wiki và mã revision. Nếu đã đọc đủ các trang và kết quả hợp lệ,
+hệ thống ghi dữ liệu và tiến $T_x$ trong cùng giao dịch PostgreSQL.
+Điều này cũng áp dụng khi đoạn đã kiểm tra có 0 revision. Khi
+truy vấn bị lỗi, còn trang chưa đọc hoặc có xung đột, hệ thống giữ
+nguyên $T_x$. Với dữ liệu LIVE bên ngoài Gap, hệ thống tiếp tục
+kiểm tra tiến độ xử lý Kafka trước khi tiến mốc.
 
 \begin{figure}[H]
     \centering
@@ -835,7 +854,7 @@ WikiPulse sử dụng các hình thức lưu trữ cho những mục
 
     \item \textbf{Kho revision}: SQLite lưu các revision và mốc
     $T_x$ riêng cho từng wiki trong môi trường cục bộ. Bản chạy
-    trên Amazon EKS tại Ohio sử dụng PostgreSQL. Bộ dữ liệu lịch
+    trên Amazon EKS sử dụng PostgreSQL. Bộ dữ liệu lịch
     sử cố định được lưu riêng dưới dạng Parquet để phục vụ tra cứu.
 \end{itemize}
 
@@ -1022,11 +1041,14 @@ truy vấn và trả về kết quả dưới dạng JSON.
     \end{tabularx}
 \end{table}
 
-Các API phục vụ số liệu LIVE theo phút truy vấn kết quả từ
-Cassandra. Các truy vấn lịch sử sử dụng kho theo dõi revision
-hoặc bộ dữ liệu lịch sử cố định lưu dưới dạng Parquet. Kho
-theo dõi revision dùng SQLite trong môi trường cục bộ và
-PostgreSQL trên EKS Ohio.
+Các API phục vụ số liệu LIVE theo phút và giờ đọc kết quả từ
+Cassandra. Trên Amazon EKS, tác vụ Spark theo lịch tổng hợp
+số liệu theo giờ từ lớp Silver rồi ghi kết quả vào Cassandra.
+Overview đọc số liệu của khoảng đã chọn và kỳ liền trước.
+Trending đọc thứ hạng và số lượt chỉnh sửa theo từng giờ.
+Các truy vấn lịch sử sử dụng kho theo dõi revision hoặc bộ dữ
+liệu lịch sử cố định lưu dưới dạng Parquet. Kho theo dõi revision
+dùng SQLite trong môi trường cục bộ và PostgreSQL trên Amazon EKS.
 
 \begin{table}[H]
     \centering
@@ -1065,16 +1087,11 @@ PostgreSQL trên EKS Ohio.
     \end{tabularx}
 \end{table}
 
-Khi truy vấn dữ liệu theo ngày hoặc tháng, trang Overview
-hiển thị số revision được ghi nhận cùng trạng thái dữ liệu
-của từng khoảng thời gian. Trang Trending xếp hạng các trang
-dựa trên số revision có page ID. Trang Revision History
-hiển thị riêng dữ liệu từ kho theo dõi revision và bộ dữ liệu
-lịch sử cố định.
-
-Số liệu hoạt động theo phút và số revision lịch sử được
-thống kê độc lập, không cộng gộp ngay cả khi các khoảng
-thời gian giao nhau.
+Ở chế độ Ngày hoặc Tháng, trang Overview hiển thị số
+revision quan sát cùng trạng thái dữ liệu của từng kỳ.
+Trang Trending xếp hạng các trang theo số revision có page ID.
+Trang Revision History hiển thị riêng dữ liệu từ kho theo dõi
+revision và bộ dữ liệu lịch sử cố định.
 
 \begin{figure}[H]
     \centering
@@ -1082,6 +1099,10 @@ thời gian giao nhau.
     \caption{Nguồn dữ liệu phục vụ các trang dashboard}
     \label{fig:dashboard-sources}
 \end{figure}
+
+Trong bản đang vận hành, chế độ Giờ của Overview và Trending
+đọc kết quả Spark tổng hợp từ Silver và lưu trong Cassandra,
+cùng nguồn phục vụ với chế độ Phút.
 
 \subsection{Xử lý truy vấn và lỗi}
 
@@ -1143,29 +1164,92 @@ nằm ngoài phạm vi của phiên bản hiện tại.
 
 Dashboard được xây dựng bằng Streamlit, cho phép người
 dùng theo dõi hoạt động chỉnh sửa Wikipedia thông qua
-năm trang chức năng.
+năm trang chức năng. Tên tài khoản trong các ảnh minh họa
+được thay bằng tên giả.
 
 \paragraph{Overview.}
 Cung cấp các chỉ số tổng quan về hoạt động của phiên bản
 Wikipedia được lựa chọn, bao gồm số sự kiện, số lượt
 chỉnh sửa, số trang mới và biểu đồ hoạt động theo thời gian.
+Chế độ Giờ dùng cùng bộ biểu đồ với chế độ Phút và nhóm
+số liệu theo từng giờ UTC. Bốn chỉ số đầu trang gồm tổng sự kiện,
+tổng chỉnh sửa, trang mới và số lượt sửa trung bình trên mỗi giờ
+có dữ liệu. Mỗi chỉ số có thể hiển thị phần trăm thay đổi so với
+kỳ liền trước cùng độ dài. Phần trăm chỉ xuất hiện khi cả hai kỳ
+đều có dữ liệu cho từng giờ và giá trị kỳ trước khác 0.
 
-% Chèn ảnh giao diện Overview tại đây.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{overview_minute.png}
+    \caption{Overview theo phút với các chỉ số và biểu đồ xu hướng hoạt động}
+    \label{fig:overview-minute}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{overview_minute_2.png}
+    \caption{Cơ cấu hoạt động và đặc điểm chỉnh sửa trên Overview}
+    \label{fig:overview-minute-breakdown}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{overview_day.png}
+    \caption{Số revision quan sát và trạng thái dữ liệu trên Overview theo ngày}
+    \label{fig:overview-day}
+\end{figure}
 
 \paragraph{Trending.}
 Hiển thị danh sách các trang có hoạt động chỉnh sửa nổi bật.
-Khi xem dữ liệu theo phút, các trang được xếp hạng theo điểm
-xu hướng. Khi xem dữ liệu theo ngày hoặc tháng, thứ hạng
-được xác định dựa trên số revision có mã trang.
+Ở chế độ Phút và Giờ, các trang được xếp hạng theo điểm
+xu hướng. Người dùng có thể lọc theo namespace, chọn số
+trang hiển thị và xem biểu đồ chỉnh sửa của từng trang.
+Ở chế độ Ngày và Tháng, thứ hạng dựa trên số revision
+có page ID.
 
-% Chèn ảnh giao diện Trending tại đây.
+Ở chế độ Giờ, Overview và Trending có các lựa chọn 2, 4,
+8, 16 và 24 giờ, mặc định là 2 giờ. Khoảng chọn kết thúc
+ở mốc giờ UTC mới nhất mà tác vụ tổng hợp đã công bố.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{trending_minute_report.png}
+    \caption{Xếp hạng các trang nổi bật theo điểm xu hướng}
+    \label{fig:trending-minute}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{trending_minute_2.png}
+    \caption{Mức độ tham gia và diễn biến chỉnh sửa theo phút}
+    \label{fig:trending-minute-activity}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{trending_minute_3_report.png}
+    \caption{Bảng xếp hạng và chi tiết trang trên Trending}
+    \label{fig:trending-minute-detail}
+\end{figure}
 
 \paragraph{Suspicious Edits.}
 Hiển thị danh sách các chỉnh sửa cần ưu tiên xem xét,
 điểm ưu tiên và các dấu hiệu được sử dụng để tính điểm.
 Người dùng có thể xem thông tin chi tiết của từng sự kiện.
 
-% Chèn ảnh giao diện Suspicious Edits tại đây.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{suspicious_edit.png}
+    \caption{Bộ lọc và phân bố điểm trên trang Suspicious Edits}
+    \label{fig:suspicious-edits-filters}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{suspicious_edit_2_report.png}
+    \caption{Danh sách chỉnh sửa cần ưu tiên xem xét}
+    \label{fig:suspicious-edits-list}
+\end{figure}
 
 \paragraph{System Status.}
 Hiển thị trạng thái hoạt động của API và Cassandra, giúp
@@ -1173,10 +1257,31 @@ người dùng kiểm tra tình trạng dịch vụ khi dashboard không
 thể truy xuất dữ liệu.
 
 \paragraph{Revision History.}
-Hiển thị số revision ghi nhận theo ngày, tuần hoặc tháng,
-kèm theo mốc $T_x$ và các trạng thái dữ liệu Full, Data,
-Gap. Bộ dữ liệu lịch sử cố định được trình bày riêng với
-dữ liệu đang được cập nhật trong kho theo dõi revision.
+Thẻ \textit{Continuity LIVE} hiển thị mốc $T_x$, độ trễ và
+số revision quan sát. Hai biểu đồ \textit{Continuity Timeline}
+và \textit{Revision quan sát theo thời gian} dùng chung trục UTC
+và cùng đánh dấu $T_x$. Biểu đồ thứ nhất thể hiện các đoạn
+Full, Data và Gap. Biểu đồ thứ hai đếm revision đã ghi nhận
+trong từng kỳ.
+
+Khoảng hiển thị được chọn tự động và kéo dài đến thời điểm
+API đọc trạng thái. Hệ thống lấy toàn bộ phần sau $T_x$ và
+thêm về trước $T_x$ một đoạn bằng một phần tư độ trễ. Với
+khoảng đủ dài và kho có đủ dữ liệu về trước, vùng Full chiếm
+khoảng 20\% chiều ngang. Khi cần, hệ thống mở rộng về trước
+để đủ 60 phút, trong giới hạn của kho. Số revision được nhóm
+theo phút khi khoảng hiển thị không quá 2 giờ, theo giờ khi
+không quá 14 ngày và theo ngày với khoảng dài hơn.
+
+Thẻ \textit{Publication} hiển thị bộ dữ liệu lịch sử cố định.
+Người dùng có thể chọn khoảng UTC và nhóm theo ngày, tuần hoặc tháng.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{revision_history_with_gap.png}
+    \caption{Hai biểu đồ Continuity LIVE hiển thị Full, Data, Gap và mốc $T_x$}
+    \label{fig:revision-history-live}
+\end{figure}
 
 \begin{table}[H]
     \centering
@@ -1191,11 +1296,11 @@ dữ liệu đang được cập nhật trong kho theo dõi revision.
         \textbf{Thông tin chính} \\
         \midrule
 
-        Overview & Phút, ngày, tháng &
-        Thống kê hoạt động chỉnh sửa và số revision ghi nhận \\
+        Overview & Phút, giờ, ngày, tháng &
+        Phút, giờ: chỉ số hoạt động. Ngày, tháng: số revision và trạng thái dữ liệu. \\
 
-        Trending & Phút, ngày, tháng &
-        Xếp hạng các trang theo điểm xu hướng hoặc số revision \\
+        Trending & Phút, giờ, ngày, tháng &
+        Phút, giờ: xếp hạng theo điểm xu hướng. Ngày, tháng: xếp hạng theo số revision. \\
 
         Suspicious Edits & 1, 5, 10, 15 phút &
         Danh sách các chỉnh sửa cần ưu tiên xem xét \\
@@ -1203,7 +1308,7 @@ dữ liệu đang được cập nhật trong kho theo dõi revision.
         System Status & 15, 30, 60 phút &
         Trạng thái dịch vụ và lịch sử kiểm tra trong phiên \\
 
-        Revision History & Ngày, tuần, tháng &
+        Revision History & Continuity tự chọn khoảng. Publication chọn khoảng và nhóm theo ngày, tuần, tháng. &
         Số revision và trạng thái dữ liệu theo thời gian \\
 
         \bottomrule
@@ -1225,17 +1330,12 @@ Dashboard phân biệt kết quả truy vấn rỗng với lỗi truy
 xuất. Dữ liệu không có không được tự động chuyển thành
 giá trị 0.
 
-Trên EKS Ohio, chế độ ngày và tháng của Overview và Trending
-đọc kho theo dõi revision. Trang Revision History hiển thị kho
-này ở thẻ Continuity và bộ dữ liệu cố định ở thẻ Publication.
-
 \section{Triển khai hệ thống}
 
 WikiPulse được triển khai bằng Docker Compose để phục vụ
 phát triển, kiểm thử và vận hành trong môi trường cục bộ.
-Bên cạnh đó, nhóm triển khai thử nghiệm hệ thống trên
-Amazon EKS nhằm đánh giá khả năng vận hành trong môi trường
-Kubernetes.
+Nhóm vận hành hệ thống ở chế độ LIVE trên Amazon EKS để cung
+cấp số liệu phân tích và dữ liệu lịch sử qua dashboard.
 
 \subsection{Triển khai bằng Docker Compose}
 
@@ -1291,10 +1391,10 @@ các container được khởi động lại.
 
 \subsection{Triển khai trên Amazon EKS}
 
-Nhóm triển khai thử nghiệm WikiPulse ở chế độ LIVE trên
-Amazon EKS tại Ohio (\texttt{us-east-2}). Các thành phần xử
-lý dữ liệu và dịch vụ ứng dụng chạy trong cụm Kubernetes.
-Bản demo chạy trên hai máy chủ trong cùng một vùng sẵn sàng.
+WikiPulse vận hành ở chế độ LIVE trên Amazon EKS. Các thành
+phần thu thập, xử lý, lưu trữ và cung cấp dữ liệu chạy trong
+cụm Kubernetes. Cấu hình được kiểm thử sử dụng hai máy chủ
+trong cùng một vùng sẵn sàng.
 
 Hình~\ref{fig:eks-deployment} minh họa kiến trúc triển khai
 WikiPulse trên Amazon EKS.
@@ -1318,19 +1418,13 @@ EventStreams và gửi vào Kafka. Spark xử lý dữ liệu trước
 khi ghi kết quả vào Cassandra. API truy vấn Cassandra
 thông qua CQL để cung cấp kết quả cho dashboard.
 
-Với mỗi wiki, một tiến trình đọc Kafka, ghi revision và lưu vị trí
-đã đọc trong PostgreSQL. Tiến trình bổ sung chỉ gọi RecentChanges cho
-khoảng gián đoạn SSE đã được ghi nhận, sau khi tiến trình đọc Kafka
-xử lý đến vị trí cần kiểm tra. API đọc PostgreSQL để trả số revision,
-mốc $T_x$ và các trạng thái Full, Data, Gap. Bộ dữ liệu lịch sử cố
-định vẫn được phục vụ từ Parquet ở thẻ Publication.
-
-Kho theo dõi revision của hai wiki có dữ liệu từ ngày 26/08/2026.
-Trong bản demo, khoảng từ 13:00 UTC ngày 30/11 đến 04:23 UTC ngày
-04/12/2026 được giữ ở trạng thái Gap. Vì khoảng này còn chưa được
-xác nhận, $T_x$ dừng ở đầu Gap. Sau khi SSE kết nối lại tại Ohio,
-hệ thống tiếp tục ghi nhận các revision mới và có thể hiển thị
-các khoảng Data sau Gap.
+Collector lưu nhật ký kết nối và mốc ACK trong SQLite trên một
+ổ EBS riêng. Với mỗi wiki, một tiến trình đọc Kafka, ghi revision
+và lưu vị trí đã đọc trong PostgreSQL. Khi $T_x$ chạm Gap, tiến trình
+bổ sung gọi RecentChanges từ đúng $T_x$ theo quy trình ở
+Hình~\ref{fig:tx-continuity}. API đọc PostgreSQL để trả số
+revision, mốc $T_x$ và các trạng thái Full, Data, Gap. Bộ dữ
+liệu lịch sử cố định vẫn được phục vụ từ Parquet ở thẻ Publication.
 
 Các vùng lưu trữ bền vững được gắn qua Persistent Volume
 Claim (PVC) để giữ dữ liệu và vị trí đọc khi pod khởi động lại.

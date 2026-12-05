@@ -47,6 +47,11 @@ liệu luồng, phân tích hoạt động chỉnh sửa, truy vấn
 kết quả và phục hồi sau gián đoạn trong các điều kiện
 đã kiểm tra.
 
+Trên Amazon EKS, lượt kiểm thử xác nhận cả hai wiki có thể
+bổ sung dữ liệu từ đúng $T_x$ trong khi vẫn tiếp tục xử lý
+sự kiện mới từ Kafka. Kết quả được trình bày trong
+Bảng~\ref{tab:eks-tx-first-batches}.
+
 Kết quả so sánh cho thấy V1 đưa nhiều chỉnh sửa được gán nhãn
 cần xem xét vào nhóm Top 20 hơn V2 trong các cửa sổ đánh giá
 (Mục~\ref{sec:scoring-benchmark}). Logistic Regression cho
@@ -94,6 +99,11 @@ một số hạn chế:
     revision thiếu page ID làm hạn chế khả năng xếp hạng
     trang theo ngày hoặc tháng.
 
+    \item Cơ chế ghi mốc ACK theo lô mới được đo trong
+    15 phút trên Amazon EKS. Cần theo dõi thêm dung lượng
+    nhật ký khi $T_x$ chậm trong thời gian dài và các mốc
+    cũ vẫn cần cho quá trình phục hồi.
+
     \item Các phép kiểm thử hiệu năng và khả năng
     phục hồi mới được thực hiện trong phạm vi giới
     hạn, chưa đánh giá đầy đủ khả năng đáp ứng của
@@ -109,12 +119,19 @@ theo các hướng sau:
     \item \textbf{Nâng cao khả năng phục hồi}:
     hoàn thiện cơ chế lưu checkpoint bền vững và
     cải thiện quá trình khôi phục dữ liệu khi xảy ra
-    gián đoạn.
+    gián đoạn. Bổ sung cảnh báo dung lượng ổ lưu nhật ký
+    để nhóm có thể xử lý trước khi collector dừng.
 
     \item \textbf{Hoàn thiện chức năng dữ liệu lịch sử}:
     bổ sung thông tin còn thiếu trong các revision,
     hoàn thiện cơ chế phục hồi bộ dữ liệu lịch sử
     và đánh giá khả năng cập nhật mốc $T_x$.
+
+    \item Thử lưu trữ dài hạn các tệp Parquet trên
+    \textbf{Amazon S3} để giảm dung lượng EBS cần dành
+    cho Spark. Đối chiếu số bản ghi sau khi di chuyển
+    và kiểm tra khả năng đọc lại, phục hồi khi việc ghi
+    lên S3 bị gián đoạn.
 
     \item \textbf{Nâng cao khả năng mở rộng và tính sẵn sàng}:
     mở rộng triển khai trên Amazon EKS, nghiên cứu cơ chế

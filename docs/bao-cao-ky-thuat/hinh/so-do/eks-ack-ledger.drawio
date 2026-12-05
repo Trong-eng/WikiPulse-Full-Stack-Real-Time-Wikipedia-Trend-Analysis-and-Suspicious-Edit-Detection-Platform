@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="eks-ack-ledger-page" name="ACK ledger">
+    <mxGraphModel dx="766" dy="202" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="766" pageHeight="202" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="kafka" value="&lt;div style=&quot;font-size:18px;font-weight:bold;line-height:1.2;&quot;&gt;Apache Kafka&lt;/div&gt;&lt;div style=&quot;font-size:15px;font-weight:normal;line-height:1.2;&quot;&gt;Send ACK&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.8;fontColor=#1E3A5F;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="14" y="14" width="218" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="collector" value="&lt;div style=&quot;font-size:18px;font-weight:bold;line-height:1.2;&quot;&gt;Collector&lt;/div&gt;&lt;div style=&quot;font-size:15px;font-weight:normal;line-height:1.2;&quot;&gt;Track contiguous ACKs&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.8;fontColor=#1E3A5F;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="274" y="14" width="218" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="sqlite" value="&lt;div style=&quot;font-size:18px;font-weight:bold;line-height:1.2;&quot;&gt;SQLite&lt;/div&gt;&lt;div style=&quot;font-size:15px;font-weight:normal;line-height:1.2;&quot;&gt;Save position every 5 s&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.8;fontColor=#74551B;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="534" y="14" width="218" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="postgres" value="&lt;div style=&quot;font-size:18px;font-weight:bold;line-height:1.2;&quot;&gt;PostgreSQL&lt;/div&gt;&lt;div style=&quot;font-size:15px;font-weight:normal;line-height:1.2;&quot;&gt;Progress for both wikis&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.8;fontColor=#74551B;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="274" y="124" width="218" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="cleanup" value="&lt;div style=&quot;font-size:18px;font-weight:bold;line-height:1.2;&quot;&gt;Collector&lt;/div&gt;&lt;div style=&quot;font-size:15px;font-weight:normal;line-height:1.2;&quot;&gt;Prune eligible ACK entries&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.8;fontColor=#1E3A5F;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="534" y="124" width="218" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="kafka" target="collector">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="collector" target="sqlite">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="sqlite" target="cleanup">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;endSize=7;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="postgres" target="cleanup">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

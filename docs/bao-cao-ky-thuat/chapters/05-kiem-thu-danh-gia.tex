@@ -668,7 +668,7 @@ Hình~\ref{fig:scoring-eval-flow}.
 \begin{figure}[H]
     \centering
     \includegraphics[width=\linewidth] {so-do/scoring-eval-flow.pdf}
-    \caption{Mô hình triển khai WikiPulse trên Amazon EKS}
+    \caption{Quy trình đánh giá khả năng ưu tiên chỉnh sửa}
     \label{fig:scoring-eval-flow}
 \end{figure}
 
@@ -862,7 +862,7 @@ thấp hơn V1 ở cả hai wiki.
 
 Nhóm sử dụng kho dữ liệu tạm để kiểm thử cơ chế cập nhật
 $T_x$ trong các trường hợp Kafka còn dữ liệu chờ xử lý,
-kết nối SSE bị gián đoạn, revision xuất hiện trùng lặp
+đoạn tại $T_x$ là Gap, revision xuất hiện trùng lặp
 và tiến trình được khởi động lại.
 
 Các kịch bản kiểm thử được thực hiện cho cả enwiki và
@@ -881,21 +881,23 @@ $T_x$. Kết quả được tổng hợp trong Bảng~\ref{tab:tx-test-cases}.
         \textbf{Kết quả kiểm tra} \\
         \midrule
 
-        Kafka còn dữ liệu chờ xử lý &
+        Kafka còn dữ liệu chờ xử lý và đoạn tại $T_x$ chưa được gắn Gap &
         Giữ nguyên $T_x$, chưa thực hiện truy vấn
         RecentChanges. \\
 
-        Kết nối SSE bị gián đoạn &
-        Bổ sung dữ liệu từ RecentChanges; chỉ cập nhật
-        $T_x$ sau khi ghi thành công. \\
+        $T_x$ chạm Gap, kể cả khi thiếu dấu vết SSE &
+        Gọi RecentChanges từ đúng $T_x$. Mốc tiến sau khi lấy đủ
+        các trang và ghi kết quả thành công. \\
+
+        RecentChanges trả 0 revision sau khi đọc đủ đoạn &
+        Ghi nhận đoạn đã được kiểm tra và tiến $T_x$ đến cuối đoạn. \\
 
         Revision xuất hiện ở cả Kafka và RecentChanges &
         Hợp nhất các revision trùng lặp và bổ sung
         page ID khi có thông tin phù hợp. \\
 
-        Khởi động lại trong quá trình bổ sung dữ liệu &
-        Giữ nguyên $T_x$ và trạng thái bảo vệ dữ liệu;
-        tiếp tục xử lý sau khi khởi động lại. \\
+        Lỗi giữa các trang hoặc khởi động lại tiến trình &
+        Giữ nguyên $T_x$ và tiếp tục từ vị trí phân trang đã lưu. \\
 
         Revision đến muộn trước $T_x$ &
         Giữ nguyên $T_x$, ngăn công bố kết quả khi
@@ -982,16 +984,16 @@ Bảng~\ref{tab:eks-test-results}.
 
 Lượt kiểm thử ngày 30/11 xác nhận khả năng truy cập dashboard
 và truy vấn bộ dữ liệu lịch sử cố định. Ngày 04/12/2026,
-nhóm nghiệm thu bản demo Ohio sau khi đưa kho theo dõi revision
-của enwiki và viwiki vào sử dụng. Bảng~\ref{tab:ohio-test-results}
-trình bày cách kiểm tra và kết quả.
+nhóm nghiệm thu vận hành LIVE trên Amazon EKS sau khi đưa kho
+theo dõi revision của enwiki và viwiki vào sử dụng.
+Bảng~\ref{tab:eks-live-test-results} trình bày cách kiểm tra và kết quả.
 
 \begin{table}[H]
     \centering
     \small
     \renewcommand{\arraystretch}{1.2}
-    \caption{Kết quả nghiệm thu bản demo EKS Ohio ngày 04/12/2026}
-    \label{tab:ohio-test-results}
+    \caption{Kết quả nghiệm thu LIVE trên Amazon EKS ngày 04/12/2026}
+    \label{tab:eks-live-test-results}
     \begin{tabularx}{\linewidth}{@{}
         >{\raggedright\arraybackslash}p{0.17\linewidth}
         >{\raggedright\arraybackslash}p{0.31\linewidth}
@@ -1014,7 +1016,7 @@ trình bày cách kiểm tra và kết quả.
         Chênh lệch từ 4{,}08 đến 4{,}41 giây. Cả hai wiki tiếp tục
         xử lý được các bản ghi mới từ Kafka. \\
 
-        Trạng thái dữ liệu &
+        Trạng thái dữ liệu trước khi cập nhật cơ chế bù Gap &
         Truy vấn quanh $T_x$ và sau thời điểm SSE kết nối lại. &
         API trả Full trước $T_x$, Gap ở khoảng cũ và Data tại
         khoảng có revision mới. $T_x$ giữ ở đầu Gap cũ. \\
@@ -1043,6 +1045,131 @@ với enwiki và 0{,}49 giây với viwiki. Các số liệu trên mô tả
 kết quả tại thời điểm kiểm tra. Phép thử phục hồi tập trung vào
 dữ liệu và tiến độ xử lý. Việc phục hồi quyền truy cập và duy
 trì dịch vụ khi thay máy chủ chưa được kiểm thử trong lượt này.
+
+\paragraph{Kiểm thử bổ sung dữ liệu tại $T_x$.}
+Kho theo dõi revision của hai wiki có dữ liệu từ ngày
+26/08/2026. Khi chuyển môi trường, khoảng từ 13:00 UTC ngày
+30/11 đến 04:23 UTC ngày 04/12/2026 được ghi nhận là Gap.
+Trước lượt thử, $T_x$ của hai wiki dừng ở đầu khoảng này.
+
+Ngày 04/12/2026, nhóm triển khai cơ chế bù lần lượt cho viwiki
+và enwiki. Cả hai tiến trình gọi RecentChanges từ đúng $T_x$
+và xử lý hai đoạn 5 phút liên tiếp.
+Đoạn đầu kết thúc lúc 13:05:24.695841 UTC ngày 30/11/2026.
+Bảng~\ref{tab:eks-tx-first-batches} trình bày mốc trước khi bù
+và sau khi ghi thành công hai đoạn đầu.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Mốc $T_x$ trước và sau khi bù hai đoạn đầu}
+    \label{tab:eks-tx-first-batches}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Wiki} & \textbf{Trước khi bù} & \textbf{Sau hai đoạn} \\
+        \midrule
+        viwiki & 13:00:24.695841 & 13:10:24.695841 \\
+        enwiki & 13:00:24.695841 & 13:10:24.695841 \\
+        \bottomrule
+    \end{tabularx}
+    \par\smallskip
+    \footnotesize Các mốc trong bảng tính theo UTC ngày 30/11/2026.
+\end{table}
+
+Sau khi tiến mốc, API của cả hai wiki trả HTTP 200. Revision History
+hiển thị phần đã xử lý từ 13:00:24.695841 đến 13:10:24.695841 UTC là
+Full và phần Gap còn lại bắt đầu từ $T_x$ mới. Trong thời gian này,
+vị trí đọc của Kafka tiếp tục tiến ở cả ba phân vùng.
+
+\paragraph{Kiểm thử chế độ giờ và khoảng hiển thị Revision History.}
+Ngày 04/12/2026, nhóm kiểm tra enwiki và viwiki trên Amazon EKS
+qua API mà dashboard sử dụng và qua giao diện HTTPS. Kết quả
+so sánh theo giờ dưới đây dựa trên số liệu Spark công bố đến
+16:00 UTC.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kiểm thử theo giờ và Revision History trên Amazon EKS}
+    \label{tab:eks-hourly-dashboard}
+    \begin{tabularx}{\linewidth}{@{}p{0.28\linewidth}X@{}}
+        \toprule
+        \textbf{Nội dung kiểm thử} & \textbf{Kết quả cho enwiki và viwiki} \\
+        \midrule
+        Overview theo giờ &
+        Hai wiki có 13 giờ quan sát. Hai kỳ đủ dữ liệu ở các
+        lựa chọn 2 và 4 giờ. Ở lựa chọn 8 giờ, kỳ trước chỉ
+        có 5 giờ dữ liệu. Với 16 và 24 giờ, kỳ trước chưa có
+        dữ liệu. Giao diện ẩn phần trăm khi thiếu dữ liệu để
+        so sánh. \\
+        Trending theo giờ &
+        API trả xếp hạng theo điểm xu hướng. Giao diện dùng
+        cùng loại biểu đồ với chế độ Phút, với số lượt sửa
+        của trang được nhóm theo giờ UTC. \\
+        Revision History &
+        Cả hai biểu đồ có dữ liệu và đánh dấu $T_x$ trên cùng
+        trục UTC. Vùng Full xuất hiện trước $T_x$. Khoảng xem
+        tự mở rộng đến tối thiểu 60 phút khi phạm vi kho cho phép. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Ở lần kiểm tra ngày 05/12/2026, API Overview công bố số liệu
+đến 04:00 UTC. Cả hai wiki có dữ liệu ở 1 trong 2 giờ của kỳ
+đang xem, nên giao diện không hiện phần trăm ở lựa chọn 2 giờ.
+API Trending trả bảng xếp hạng cho cả năm lựa chọn. API
+Continuity LIVE trả 32 kỳ theo giờ cùng các đoạn trạng thái và
+mốc $T_x$ cho mỗi wiki.
+
+\paragraph{Khôi phục thu thập LIVE khi ổ lưu nhật ký đầy.}
+Ngày 05/12/2026, collector trên Amazon EKS dừng thu thập dữ
+liệu sau khi ổ lưu nhật ký 1~GiB đầy. Collector khi đó ghi
+một dòng SQLite cho mỗi ACK của Kafka. Số mốc đã lên khoảng
+2,6 triệu sau gần 22 giờ. Khi SQLite không thể ghi thêm,
+collector liên tục khởi động lại. Overview và Trending ở
+chế độ phút thiếu dữ liệu mới cho cả \texttt{enwiki} và
+\texttt{viwiki}.
+
+Nhóm mở rộng ổ hiện có lên 5~GiB và khởi động lại collector
+để hệ thống tệp nhận dung lượng mới. Hai tiến trình đọc
+Kafka tiếp tục từ vị trí đã lưu trong PostgreSQL. Khi
+$T_x$ chạm Gap, tiến trình bổ sung truy vấn RecentChanges
+từ đúng mốc đó. Trong lượt kiểm tra, hai tiến trình vẫn
+đang đọc dữ liệu tồn trong Kafka và $T_x$ giữ nguyên.
+
+Collector chuyển sang ghi mốc mỗi 5 giây
+(Hình~\ref{fig:eks-ack-ledger}). Bảng~\ref{tab:eks-collector-ledger}
+trình bày kết quả đo và lượt dọn đầu.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả khôi phục collector và kiểm tra nhật ký ACK}
+    \label{tab:eks-collector-ledger}
+    \begin{tabularx}{\linewidth}{@{}p{0.29\linewidth}X@{}}
+        \toprule
+        \textbf{Nội dung kiểm tra} & \textbf{Kết quả ghi nhận} \\
+        \midrule
+        Dung lượng ổ lưu nhật ký &
+        Ổ đã đầy ở mức yêu cầu 1~GiB. Sau khi tăng yêu cầu
+        lên 5~GiB, mức sử dụng hệ thống tệp là 20\%. \\
+        Dữ liệu phút &
+        Đến 04:28 UTC, Overview trả 21 dòng cho enwiki và 17 dòng
+        cho viwiki trong khoảng 30 phút. Trending trong khoảng
+        5 phút trả lần lượt 10 và 8 trang. Trình duyệt hiển thị
+        biểu đồ của cả hai wiki. \\
+        Tần suất ghi ACK &
+        Nhật ký ghi 171 mốc trong khoảng từ 04:12 đến 04:27 UTC,
+        với chu kỳ ghi định kỳ 5 giây khi có mốc mới. \\
+        Dọn mốc cũ &
+        Kiểm thử cục bộ xác nhận chỉ bỏ các mốc đủ điều kiện.
+        Lượt dọn đầu giữ nguyên nhật ký vì giới hạn
+        dọn của hai wiki còn trước mốc ACK đầu tiên. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 \section{Đánh giá khả năng lưu trữ và truy vấn}
 
