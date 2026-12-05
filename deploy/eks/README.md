@@ -6,8 +6,8 @@ Demo đang dùng profile `default`, region `us-east-2` và cluster
 `wikipulse-demo`. Dashboard công khai qua [HTTPS](https://wikipulse.recruitai.io.vn/)
 và lấy dữ liệu LIVE của cả viwiki và enwiki. Kho lịch sử bắt đầu từ
 26/08/2026 09:28:16 UTC. Gap cũ giữ T_x ở đầu khoảng, còn Kafka và worker bù
-tiếp tục xử lý dữ liệu sau Gap. RecentChanges chỉ dùng cho khoảng ngắt SSE đã
-ghi nhận. Kết quả nghiệm thu tại [plan Pha 5](../../docs/plans/thanh-eks-pha5-van-hanh.md#kết-quả).
+tiếp tục xử lý dữ liệu sau Gap. Khi T_x chạm Gap, worker gọi RecentChanges từ
+đúng T_x. Kết quả nghiệm thu tại [plan Pha 5](../../docs/plans/thanh-eks-pha5-van-hanh.md#kết-quả).
 
 ### Kiểm tra nhanh
 
@@ -32,6 +32,12 @@ Dùng URL HTTPS khi review. Nếu node đổi IP, đối chiếu backend HAProxy
 `kubectl get nodes -o wide` rồi xin duyệt thay đổi Terraform trước khi apply.
 
 ### Triển khai, quay lui và phục hồi
+
+- Khi collector báo `observations_unavailable`, kiểm tra filesystem tại
+  `/var/lib/wikipulse/collector`. Ohio dùng PVC `collector-live-ledger` 5 GiB.
+  Nếu PVC đang `FileSystemResizePending` và collector lỗi, khởi động lại riêng
+  deployment collector để mount lại, rồi kiểm ACK và các cửa sổ Phút của hai wiki.
+  Xem [plan khôi phục](../../docs/plans/thanh-eks-khoi-phuc-live-ledger.md).
 
 - `scripts/dev.ps1 -Component dashboard -Profile default -Region us-east-2 -Cluster wikipulse-demo -DryRun`
   cho biết tên deployment theo component. Với dashboard, script đang chọn

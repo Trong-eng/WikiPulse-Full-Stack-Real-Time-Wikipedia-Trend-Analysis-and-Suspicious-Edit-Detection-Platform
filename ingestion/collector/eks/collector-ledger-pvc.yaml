@@ -9,4 +9,4 @@ spec:
   accessModes: [ReadWriteOnce]
   storageClassName: gp3-wikipulse
   resources:
-    requests: {storage: 1Gi}
+    requests: {storage: 5Gi}
