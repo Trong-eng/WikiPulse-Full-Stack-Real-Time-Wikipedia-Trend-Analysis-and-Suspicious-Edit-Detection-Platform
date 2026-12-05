@@ -833,10 +833,10 @@ WikiPulse sử dụng các hình thức lưu trữ cho những mục
     còn lưu kết quả xu hướng, điểm ưu tiên và chi tiết
     sự kiện.
 
-    \item \textbf{Kho revision}: Trong môi trường local, 
-    SQLite lưu các revision và mốc $T_x$ riêng cho từng wiki. 
-    Bộ dữ liệu lịch sử cố định được lưu riêng dưới dạng Parquet 
-    để phục vụ tra cứu.
+    \item \textbf{Kho revision}: SQLite lưu các revision và mốc
+    $T_x$ riêng cho từng wiki trong môi trường cục bộ. Bản chạy
+    trên Amazon EKS tại Ohio sử dụng PostgreSQL. Bộ dữ liệu lịch
+    sử cố định được lưu riêng dưới dạng Parquet để phục vụ tra cứu.
 \end{itemize}
 
 Dữ liệu Parquet được tổ chức theo các thư mục ngày và giờ
@@ -1022,10 +1022,11 @@ truy vấn và trả về kết quả dưới dạng JSON.
     \end{tabularx}
 \end{table}
 
-Các API phục vụ dữ liệu LIVE truy vấn kết quả từ Cassandra.
-Đối với dữ liệu lịch sử, hệ thống sử dụng hai nguồn:
-kho theo dõi revision được lưu trữ bằng SQLite và bộ dữ liệu
-lịch sử cố định được lưu dưới dạng Parquet.
+Các API phục vụ số liệu LIVE theo phút truy vấn kết quả từ
+Cassandra. Các truy vấn lịch sử sử dụng kho theo dõi revision
+hoặc bộ dữ liệu lịch sử cố định lưu dưới dạng Parquet. Kho
+theo dõi revision dùng SQLite trong môi trường cục bộ và
+PostgreSQL trên EKS Ohio.
 
 \begin{table}[H]
     \centering
@@ -1033,7 +1034,7 @@ lịch sử cố định được lưu dưới dạng Parquet.
     \renewcommand{\arraystretch}{1.2}
     \caption{Các API truy vấn dữ liệu lịch sử}
     \label{tab:history-endpoints}
-    \begin{tabularx}{\linewidth}{@{}p{0.27\linewidth}Xl@{}}
+    \begin{tabularx}{\linewidth}{@{}p{0.25\linewidth}Xp{0.24\linewidth}@{}}
         \toprule
         \textbf{Chức năng} &
         \textbf{Đường dẫn và tham số chính} &
@@ -1044,13 +1045,15 @@ lịch sử cố định được lưu dưới dạng Parquet.
         \path{/api/v2/history/continuous-revisions}
         \newline
         \texttt{wiki, start, end, period} &
-        SQLite \\
+        SQLite (cục bộ)\newline
+        PostgreSQL (EKS) \\
 
         Xếp hạng trang &
         \path{/api/v2/history/continuous-pages}
         \newline
         \texttt{wiki, start, end, limit} &
-        SQLite \\
+        SQLite (cục bộ)\newline
+        PostgreSQL (EKS) \\
 
         Thống kê revision từ dữ liệu cố định &
         \path{/api/v1/history/revisions}
@@ -1222,9 +1225,9 @@ Dashboard phân biệt kết quả truy vấn rỗng với lỗi truy
 xuất. Dữ liệu không có không được tự động chuyển thành
 giá trị 0.
 
-Trong cấu hình triển khai trên EKS, dữ liệu lịch sử
-được phục vụ từ publication đã công bố, còn dữ liệu
-theo phút được lấy từ nguồn LIVE.
+Trên EKS Ohio, chế độ ngày và tháng của Overview và Trending
+đọc kho theo dõi revision. Trang Revision History hiển thị kho
+này ở thẻ Continuity và bộ dữ liệu cố định ở thẻ Publication.
 
 \section{Triển khai hệ thống}
 
@@ -1289,9 +1292,9 @@ các container được khởi động lại.
 \subsection{Triển khai trên Amazon EKS}
 
 Nhóm triển khai thử nghiệm WikiPulse ở chế độ LIVE trên
-Amazon EKS. Các thành phần xử lý dữ liệu và dịch vụ ứng
-dụng được triển khai trong cụm Kubernetes, kết hợp với
-cơ chế định tuyến và lưu trữ của môi trường này.
+Amazon EKS tại Ohio (\texttt{us-east-2}). Các thành phần xử
+lý dữ liệu và dịch vụ ứng dụng chạy trong cụm Kubernetes.
+Bản demo chạy trên hai máy chủ trong cùng một vùng sẵn sàng.
 
 Hình~\ref{fig:eks-deployment} minh họa kiến trúc triển khai
 WikiPulse trên Amazon EKS.
@@ -1315,13 +1318,19 @@ EventStreams và gửi vào Kafka. Spark xử lý dữ liệu trước
 khi ghi kết quả vào Cassandra. API truy vấn Cassandra
 thông qua CQL để cung cấp kết quả cho dashboard.
 
-Dữ liệu và checkpoint được lưu trên các vùng lưu trữ
-bền vững thông qua Persistent Volume Claim (PVC),
-độc lập với vòng đời của các pod. Hệ thống cũng cung cấp
-bộ dữ liệu lịch sử cố định phục vụ các truy vấn lịch sử
-trên EKS.
+Với mỗi wiki, một tiến trình đọc Kafka, ghi revision và lưu vị trí
+đã đọc trong PostgreSQL. Tiến trình bổ sung chỉ gọi RecentChanges cho
+khoảng gián đoạn SSE đã được ghi nhận, sau khi tiến trình đọc Kafka
+xử lý đến vị trí cần kiểm tra. API đọc PostgreSQL để trả số revision,
+mốc $T_x$ và các trạng thái Full, Data, Gap. Bộ dữ liệu lịch sử cố
+định vẫn được phục vụ từ Parquet ở thẻ Publication.
 
-Tại thời điểm báo cáo, việc chuyển kho theo dõi revision
-sang EKS và kiểm thử toàn bộ cơ chế cập nhật $T_x$ chưa
-hoàn tất. Kết quả triển khai thử nghiệm hiện tại chưa đủ
-để khẳng định hệ thống có tính sẵn sàng cao.
+Kho theo dõi revision của hai wiki có dữ liệu từ ngày 26/08/2026.
+Trong bản demo, khoảng từ 13:00 UTC ngày 30/11 đến 04:23 UTC ngày
+04/12/2026 được giữ ở trạng thái Gap. Vì khoảng này còn chưa được
+xác nhận, $T_x$ dừng ở đầu Gap. Sau khi SSE kết nối lại tại Ohio,
+hệ thống tiếp tục ghi nhận các revision mới và có thể hiển thị
+các khoảng Data sau Gap.
+
+Các vùng lưu trữ bền vững được gắn qua Persistent Volume
+Claim (PVC) để giữ dữ liệu và vị trí đọc khi pod khởi động lại.

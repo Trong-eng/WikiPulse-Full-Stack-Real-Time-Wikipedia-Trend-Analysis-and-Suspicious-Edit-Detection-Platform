@@ -980,15 +980,69 @@ Bảng~\ref{tab:eks-test-results}.
     \end{tabularx}
 \end{table}
 
-Kết quả kiểm thử xác nhận khả năng truy cập dashboard,
-truy vấn và hiển thị dữ liệu lịch sử cố định trên
-Amazon EKS tại thời điểm kiểm tra. Tuy nhiên, việc
-chuyển kho theo dõi revision sang EKS và kiểm thử
-toàn bộ cơ chế cập nhật $T_x$ chưa hoàn tất.
+Lượt kiểm thử ngày 30/11 xác nhận khả năng truy cập dashboard
+và truy vấn bộ dữ liệu lịch sử cố định. Ngày 04/12/2026,
+nhóm nghiệm thu bản demo Ohio sau khi đưa kho theo dõi revision
+của enwiki và viwiki vào sử dụng. Bảng~\ref{tab:ohio-test-results}
+trình bày cách kiểm tra và kết quả.
 
-Các lượt kiểm thử trên chưa đủ để đánh giá tính ổn định
-của hệ thống trong thời gian dài hoặc khẳng định
-khả năng duy trì dịch vụ khi một thành phần gặp sự cố.
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Kết quả nghiệm thu bản demo EKS Ohio ngày 04/12/2026}
+    \label{tab:ohio-test-results}
+    \begin{tabularx}{\linewidth}{@{}
+        >{\raggedright\arraybackslash}p{0.17\linewidth}
+        >{\raggedright\arraybackslash}p{0.31\linewidth}
+        >{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Nội dung} & \textbf{Cách kiểm tra} & \textbf{Kết quả} \\
+        \midrule
+
+        Kết nối & Truy cập dashboard công khai và thử kết nối WebSocket. &
+        Trang trả HTTP 200 qua HTTPS. Kết nối WebSocket được
+        thiết lập thành công với mã HTTP 101. \\
+
+        Hiển thị dashboard & Kiểm thử giao diện Streamlit với dữ liệu
+        từ API đang chạy. &
+        Cả 5 trang đều tải được. Mỗi wiki đạt 12 trường hợp kiểm tra,
+        gồm các lựa chọn thời gian của Overview và Trending. \\
+
+        Độ trễ dữ liệu LIVE & Lấy 3 mẫu từ 09:06 đến 09:08 UTC.
+        So thời điểm đọc với lúc kết thúc cửa sổ LIVE mới nhất. &
+        Chênh lệch từ 4{,}08 đến 4{,}41 giây. Cả hai wiki tiếp tục
+        xử lý được các bản ghi mới từ Kafka. \\
+
+        Trạng thái dữ liệu &
+        Truy vấn quanh $T_x$ và sau thời điểm SSE kết nối lại. &
+        API trả Full trước $T_x$, Gap ở khoảng cũ và Data tại
+        khoảng có revision mới. $T_x$ giữ ở đầu Gap cũ. \\
+
+        Khởi động lại và chống trùng & Mô phỏng việc dừng rồi
+        chạy lại tiến trình bổ sung dữ liệu trong môi trường thử. &
+        Tiến trình tiếp tục đúng khoảng gián đoạn. Revision xuất
+        hiện trong cả Kafka và RecentChanges được đếm một lần.
+        $T_x$ giữ nguyên trong kịch bản thử. \\
+
+        Phục hồi PostgreSQL & Phục hồi bản sao của từng wiki vào
+        cơ sở dữ liệu thử tách biệt. Đối chiếu mẫu từ 12:00 đến
+        13:00 UTC ngày 15/11/2026. &
+        Mốc $T_x$, biên Gap và vị trí đọc Kafka khớp với bản sao.
+        Số revision trong mẫu khớp tổng đếm theo phút, với 174 ở
+        viwiki và 4.839 ở enwiki. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Lượt kiểm tra Overview bao gồm chế độ phút, ngày và tháng.
+Với Trending, nhóm kiểm tra các khoảng 5, 15, 30 và 60 phút,
+cùng chế độ ngày và tháng. Trong một lần đo, trang Trending
+theo tháng tải trong 29{,}09 giây
+với enwiki và 0{,}49 giây với viwiki. Các số liệu trên mô tả
+kết quả tại thời điểm kiểm tra. Phép thử phục hồi tập trung vào
+dữ liệu và tiến độ xử lý. Việc phục hồi quyền truy cập và duy
+trì dịch vụ khi thay máy chủ chưa được kiểm thử trong lượt này.
 
 \section{Đánh giá khả năng lưu trữ và truy vấn}
 

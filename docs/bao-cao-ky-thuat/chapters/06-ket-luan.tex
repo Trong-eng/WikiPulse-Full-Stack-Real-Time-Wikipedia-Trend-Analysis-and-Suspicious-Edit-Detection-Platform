@@ -19,8 +19,9 @@ Các kết quả chính đạt được bao gồm:
     dữ liệu theo thời gian.
 
     \item Tổ chức lưu trữ dữ liệu theo kiến trúc Medallion
-    bằng Parquet và sử dụng Cassandra để phục vụ
-    các truy vấn từ ứng dụng.
+    bằng Parquet, sử dụng Cassandra để phục vụ các truy vấn
+    phân tích và PostgreSQL để theo dõi tính liên tục
+    của dữ liệu trên Amazon EKS.
 
     \item Xây dựng các chức năng thống kê hoạt động
     chỉnh sửa, xếp hạng các trang theo xu hướng và
@@ -34,9 +35,10 @@ Các kết quả chính đạt được bao gồm:
     Streamlit để cung cấp và trực quan hóa kết quả
     phân tích.
 
-    \item Triển khai hệ thống bằng Docker Compose,
-    thực hiện kiểm thử trên Amazon EC2 và triển khai
-    thử nghiệm chế độ LIVE trên Amazon EKS.
+    \item Triển khai hệ thống bằng Docker Compose, kiểm thử
+    trên Amazon EC2 và vận hành ở chế độ LIVE trên Amazon
+    EKS, hỗ trợ truy vấn dữ liệu theo thời gian thực và
+    dữ liệu lịch sử cho cả hai phiên bản Wikipedia.
 \end{itemize}
 
 Kết quả kiểm thử cho thấy hệ thống đáp ứng được các
@@ -62,12 +64,11 @@ Bên cạnh những kết quả đạt được, hệ thống vẫn còn
 một số hạn chế:
 
 \begin{itemize}
-    \item Các lượt kiểm thử tại môi trường cục bộ và
-    Amazon EC2 được thực hiện trên một máy. Việc triển
-    khai kho theo dõi revision và kiểm thử toàn bộ cơ
-    chế cập nhật $T_x$ trên Amazon EKS chưa hoàn tất.
-    Hệ thống chưa được đánh giá đầy đủ về tính sẵn
-    sàng cao.
+    \item Hệ thống trên Amazon EKS hiện được triển khai
+    trên hai máy chủ trong cùng một vùng sẵn sàng.
+    Cụm Kafka chưa có bản sao dự phòng. Khả năng duy
+    trì dịch vụ khi máy chủ gặp sự cố và tính sẵn sàng
+    cao chưa được đánh giá đầy đủ.
 
     \item Mặc định, vị trí đọc tiếp của collector
     được lưu trong bộ nhớ. Việc lưu checkpoint bền
@@ -86,12 +87,12 @@ một số hạn chế:
     thông tin cá nhân. Hệ thống chưa triển khai cơ
     chế xác thực và phân quyền truy cập.
 
-    \item Một số revision lịch sử còn thiếu page ID,
-    làm hạn chế khả năng xếp hạng các trang theo
-    ngày hoặc tháng. Cấu hình phục hồi bộ dữ liệu
-    lịch sử cố định chưa hoàn tất. Hệ thống cũng
-    chưa chứng minh được mốc $T_x$ đã bắt kịp
-    thời điểm hiện tại.
+    \item Phạm vi dữ liệu lịch sử trong kho theo dõi
+    revision hiện còn giới hạn. Một số khoảng gián đoạn
+    chưa được xác nhận tính liên tục khiến mốc $T_x$
+    chưa bắt kịp thời điểm hiện tại. Ngoài ra, các
+    revision thiếu page ID làm hạn chế khả năng xếp hạng
+    trang theo ngày hoặc tháng.
 
     \item Các phép kiểm thử hiệu năng và khả năng
     phục hồi mới được thực hiện trong phạm vi giới
@@ -115,10 +116,11 @@ theo các hướng sau:
     hoàn thiện cơ chế phục hồi bộ dữ liệu lịch sử
     và đánh giá khả năng cập nhật mốc $T_x$.
 
-    \item \textbf{Mở rộng khả năng triển khai}:
-    hoàn thiện triển khai trên Amazon EKS và đánh
-    giá khả năng mở rộng, tính sẵn sàng của hệ thống
-    trong môi trường nhiều node.
+    \item \textbf{Nâng cao khả năng mở rộng và tính sẵn sàng}:
+    mở rộng triển khai trên Amazon EKS, nghiên cứu cơ chế
+    phân bổ tài nguyên và mở rộng độc lập các thành phần
+    xử lý. Bổ sung cơ chế nhân bản dữ liệu và đánh giá
+    khả năng duy trì dịch vụ khi xảy ra sự cố.
 
     \item \textbf{Cải thiện khả năng đánh giá chỉnh sửa}:
     bổ sung các đặc trưng về nội dung và ngữ cảnh chỉnh sửa,
