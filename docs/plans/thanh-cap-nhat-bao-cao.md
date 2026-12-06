@@ -47,6 +47,18 @@ Chương 2 bổ sung kiến thức cần thiết; chương khác chỉ sửa mâ
 
 ## Nhật ký
 
+- 2026-12-06 — Cập nhật bảng phân công ở Chương 1 theo nội dung người dùng cung cấp. Biên dịch bằng `latexmk -xelatex -interaction=nonstopmode -halt-on-error main.tex` với thư mục đầu ra riêng, exit 0. Đối chiếu đủ năm dòng và bố cục ở trang in 3, trang PDF 13, rồi cập nhật PDF trong thư mục báo cáo.
+
+- 2026-12-05 — Bổ sung chiều sâu Chương 4–5 sau lượt rà soát WikiPulse. Xuất năm sơ đồ Draw.io, giải thích (T_x), ACK, phương pháp tính điểm và liên kết thiết kế với kết quả kiểm thử.
+
+- 2026-12-05 — Đồng bộ nội dung báo cáo đợt 3, lấy năm sơ đồ từ các tệp Draw.io người dùng cung cấp và chèn chín ảnh dashboard ở thư mục `hinh/`. Giữ bản review ở local.
+
+- 2026-12-05 — Cập nhật các mục về Amazon EKS trong Chương 6 theo đoạn người dùng cung cấp. Xuất PDF cho hai sơ đồ Draw.io mới.
+
+- 2026-12-05 — Đối chiếu phần Giờ và Revision History với bản dashboard trên Ohio, cập nhật Chương 4–6, sơ đồ nguồn và bảng kiểm thử. Báo cáo giữ ở local.
+
+- 2026-12-05 — Bổ sung cơ chế ghi và dọn mốc ACK ở Chương 4, sự cố và kết quả khôi phục Ohio ở Chương 5, giới hạn và hướng theo dõi dung lượng ở Chương 6. Dùng số đo từ plan khôi phục collector. Báo cáo giữ ở local.
+
 - 2026-12-04 — Chuyển phần phương pháp cập nhật T_x từ worktree về workspace chính. Cập nhật Chương 4–6 và sơ đồ Ohio theo quy tắc bù từ T_x khi gặp Gap.
 
 - 2026-12-04 — Bổ sung hướng lưu Parquet dài hạn trên Amazon S3 vào mục 6.3. Giữ cơ sở dữ liệu phục vụ truy vấn và trạng thái T_x, thử đọc lại và đối chiếu bản ghi trước khi thu nhỏ phần lưu trữ Spark. Biên dịch XeLaTeX thành công, kiểm tra trang 71 của bản PDF 72 trang trong `artifacts/report-ohio-20261204/final/main.pdf`.
@@ -82,6 +94,16 @@ Chương 2 bổ sung kiến thức cần thiết; chương khác chỉ sửa mâ
 - 2026-11-30 — Bắt đầu thực hiện plan bốn pha; phân công khảo sát, chương 5 và sơ đồ; giữ các kết quả/giới hạn theo evidence.
 
 ## Kết quả
+
+- 2026-12-05 — Hoàn tất bổ sung Chương 4–5 về hai nhánh dữ liệu, ACK, T_x, điểm V1/V2, quy trình benchmark, AP và các lượt kiểm thử EKS. Đối chiếu số vị trí và nhãn với kết quả benchmark đã lưu. Xuất năm PDF cùng tên, xác nhận hash của năm tệp Draw.io nguồn giữ nguyên. Biên dịch XeLaTeX thành công (85 trang) và xem năm sơ đồ tại các trang PDF 26, 31, 40, 56 và 72. Một subagent rà nội dung và bố cục. Đã đổi tên cột mô tả môi trường và làm rõ AP tính trên các mục xác định được trạng thái hoàn tác, sau đó dựng và kiểm tra lại PDF. Bản review local: `artifacts/report-ch4-ch5-review-20261205/main.pdf`.
+
+- 2026-12-05 — Biên dịch XeLaTeX thành công (81 trang), đối chiếu năm PDF sơ đồ với nguồn Draw.io và xem chín ảnh dashboard ở trang PDF 48–53. LaTeX không dùng ảnh trong các thư mục `W1-Mạnh` và `W3-manh`. Subagent review bố cục, chú thích, nội dung Giờ/Ngày/Tháng, bù Gap và ACK, không phát hiện lỗi cản bàn giao. Nhãn `Hourly / daily / monthly` của sơ đồ nguồn được giữ theo Draw.io người dùng cung cấp và thuyết minh cạnh hình xác định chế độ Giờ lấy từ Cassandra. Hình ACK giữ TikZ theo phạm vi. Bản báo cáo review: `artifacts/report-dot-3-20261205/main.pdf`.
+
+- 2026-12-05 — Xuất hai PDF từ các tệp Draw.io của người dùng, biên dịch XeLaTeX thành công (77 trang), kiểm tra hai sơ đồ và Chương 6 tại các trang PDF 45, 51, 73–75. Subagent xác nhận năm đoạn khớp yêu cầu, cấu hình Kafka phù hợp và sơ đồ hiển thị đầy đủ. Tệp nguồn `design-dashboard-sources.drawio` đang ghi `Minute-level data`; đã xuất đúng nhãn nguồn và ghi lưu ý về chế độ Giờ. Bản báo cáo để review: `artifacts/report-eks-chuong-6-20261205/main.pdf`.
+
+- 2026-12-05 — Đối chiếu API Ohio từ pod dashboard. `GET /api/v2/hourly/overview` và `GET /api/v2/hourly/trending` trả dữ liệu cho hai wiki ở cả năm lựa chọn, với mốc giờ 04:00 UTC và thiếu một giờ ở kỳ hiện tại. API continuity dùng đúng khoảng do dashboard tính, trả HTTP 200, 32 kỳ theo giờ và các đoạn trạng thái cho mỗi wiki. Biên dịch XeLaTeX thành công, 77 trang. Đã kiểm tra bố cục ở các trang PDF 45, 48, 51, 70 và 75, gồm hai sơ đồ nguồn, mô tả cửa sổ và bảng kiểm thử. Bản review local: `artifacts/report-dashboard-gio-revision-20261205/main.pdf`.
+
+- 2026-12-05 — Bản bổ sung sự cố collector Ohio dựng bằng XeLaTeX thành công, 77 trang. Đã xem trang PDF 29, 51, 70, 71 và 75 để kiểm mũi tên, chữ, bảng và ngắt trang. Bản review local: `artifacts/report-collector-ack-20261205/main.pdf`. Toàn bộ thay đổi giữ ngoài commit.
 
 Đã cập nhật nội dung và sơ đồ báo cáo, đối chiếu evidence, thực hiện review theo từng đợt như ghi ở Nhật ký và biên dịch `docs/bao-cao-ky-thuat/main.pdf` thành công. Ảnh dashboard và review PDF sau khi thêm ảnh được để lại cho sau triển khai AWS theo quyết định của người dùng; EKS và dữ liệu sau T_x không được coi là đã nghiệm thu đầy đủ. Không commit/push.
 

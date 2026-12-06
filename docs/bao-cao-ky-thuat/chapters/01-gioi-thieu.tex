@@ -75,11 +75,31 @@ Hệ thống chưa triển khai cơ chế xác thực, phân quyền và chưa �
         \toprule
         \textbf{Thành viên} & \textbf{MSSV} & \textbf{Nhiệm vụ} \\
         \midrule
-        Trần Quang Trọng & 20235565 & Xây dựng hạ tầng hoàn chỉnh \\
-        Lê Nguyễn Phước Thành & 20235561 & Thu thập dữ liệu realtime, cải tiến Dashboard, kiểm thử và triển khai lên AWS  \\
-        Nguyễn Ngọc Linh & 20235520 & Chuẩn hóa, xử lý dữ liệu luồng và tính điểm \\
-        Hoàng Văn Nhân & 20235542 & Lưu trữ dữ liệu và xây dựng API \\
-        Nguyễn Đức Mạnh & 20235525 & Phát triển dashboard \\
+        Trần Quang Trọng & 20235565 &
+        Xây dựng khung dự án và hạ tầng Docker Compose, HDFS, Amazon EKS.
+        Chuẩn hóa cấu hình và giao tiếp giữa các mô-đun, tích hợp toàn hệ
+        thống và điều phối kiểm thử nghiệm thu. \\
+        \addlinespace[4pt]
+        Lê Nguyễn Phước Thành & 20235561 &
+        Xây dựng luồng thu thập thời gian thực và phát lại dữ liệu qua Kafka.
+        Đối soát, hợp nhất dữ liệu lịch sử và xử lý các khoảng gián đoạn.
+        Mở rộng API và dashboard phục vụ tra cứu lịch sử, kiểm thử luồng
+        dữ liệu trên EC2 và triển khai ứng dụng trên EKS. \\
+        \addlinespace[4pt]
+        Nguyễn Ngọc Linh & 20235520 &
+        Phát triển luồng xử lý Spark, chuẩn hóa và khử trùng lặp dữ liệu,
+        tổ chức các tầng Bronze–Silver–Gold. Tính thống kê theo cửa sổ
+        thời gian, điểm xu hướng và điểm ưu tiên chỉnh sửa. \\
+        \addlinespace[4pt]
+        Hoàng Văn Nhân & 20235542 &
+        Thiết kế bảng và cơ chế ghi dữ liệu vào Cassandra. Xây dựng FastAPI
+        phục vụ thống kê, xu hướng và chi tiết chỉnh sửa, đồng thời kiểm thử
+        truy vấn và xử lý lỗi. \\
+        \addlinespace[4pt]
+        Nguyễn Đức Mạnh & 20235525 &
+        Phát triển dashboard Streamlit và tích hợp API cho các trang theo dõi
+        hoạt động, xu hướng và chỉnh sửa cần xem xét. Phụ trách kiểm thử
+        nghiệm thu LIVE/REPLAY và chuẩn bị demo. \\
         \bottomrule
     \end{tabularx}
 \end{table}

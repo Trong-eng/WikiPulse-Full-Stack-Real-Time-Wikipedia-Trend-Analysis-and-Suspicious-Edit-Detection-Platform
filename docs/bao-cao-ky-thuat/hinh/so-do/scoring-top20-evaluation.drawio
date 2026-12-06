@@ -1,0 +1,72 @@
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="top20" name="Top 20 evaluation">
+    <mxGraphModel dx="1599" dy="786" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="760" pageHeight="532" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="window" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F0F2F5;strokeColor=#A6B2C0;strokeWidth=1.5;fontColor=#364B60;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;Selected 15-minute window&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;10:00 - 10:15 UTC&lt;/div&gt;" vertex="1">
+          <mxGeometry height="58" width="340" x="210" y="14" as="geometry" />
+        </mxCell>
+        <mxCell id="edits" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.5;fontColor=#1E3A5F;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;500 eligible edits&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;Same input for both methods&lt;/div&gt;" vertex="1">
+          <mxGeometry height="58" width="340" x="210" y="105" as="geometry" />
+        </mxCell>
+        <mxCell id="v1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.5;fontColor=#1E3A5F;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;Scoring V1&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;Score and rank all 500 edits&lt;/div&gt;" vertex="1">
+          <mxGeometry height="62" width="302" x="44" y="208" as="geometry" />
+        </mxCell>
+        <mxCell id="v2" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.5;fontColor=#1E3A5F;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;Scoring V2&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;Score and rank all 500 edits&lt;/div&gt;" vertex="1">
+          <mxGeometry height="62" width="302" x="414" y="208" as="geometry" />
+        </mxCell>
+        <mxCell id="top1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.5;fontColor=#74551B;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;Top 20 edits&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;Highest-ranked edits from V1&lt;/div&gt;" vertex="1">
+          <mxGeometry height="58" width="302" x="44" y="305" as="geometry" />
+        </mxCell>
+        <mxCell id="top2" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.5;fontColor=#74551B;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;Top 20 edits&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;Highest-ranked edits from V2&lt;/div&gt;" vertex="1">
+          <mxGeometry height="58" width="302" x="414" y="305" as="geometry" />
+        </mxCell>
+        <mxCell id="review" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E5F3E9;strokeColor=#83B69A;strokeWidth=1.5;fontColor=#23503B;fontFamily=Arial;align=center;verticalAlign=middle;spacing=4;shadow=0;" value="&lt;div style=&quot;font-size:19px;font-weight:bold;line-height:1.25;&quot;&gt;Review and compare&lt;/div&gt;&lt;div style=&quot;font-size:15px;line-height:1.25;&quot;&gt;Identify edits that require review&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="340" x="210" y="409" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" edge="1" parent="1" source="window" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="edits" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" edge="1" parent="1" source="edits" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="v1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="380" y="185" />
+              <mxPoint x="195" y="185" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge3" edge="1" parent="1" source="edits" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="v2" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="380" y="185" />
+              <mxPoint x="565" y="185" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge4" edge="1" parent="1" source="v1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="top1" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" edge="1" parent="1" source="v2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="top2" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge6" edge="1" parent="1" source="top1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" target="review" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="195" y="387" />
+              <mxPoint x="295" y="387" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge7" edge="1" parent="1" source="top2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#75869B;strokeWidth=1.7;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" target="review" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="565" y="387" />
+              <mxPoint x="465" y="387" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
