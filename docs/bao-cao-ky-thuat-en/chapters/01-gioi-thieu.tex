@@ -1,0 +1,97 @@
+\chapter{Introduction}\label{chap:gioithieu}
+
+\section{Problem Statement}
+
+Wikipedia is an open encyclopedia that changes as contributors edit
+existing pages and create new ones. With so many changes, following
+individual edits makes it difficult to see broader editing trends and
+identify suspicious edits.
+
+Wikimedia EventStreams provides public data on Wikipedia changes. This
+service supports real-time monitoring and analysis of editing activity. Processing the stream, however, requires handling
+late-arriving events, duplicate records, and invalid data.
+
+Monitoring editing activity over longer periods requires combining
+historical data with events collected live from Wikipedia. Historical
+datasets are released periodically, and live collection can be interrupted.
+WikiPulse therefore distinguishes intervals for which it has verified
+continuity from those with recorded data but no continuity verification
+or with too little information to verify continuity.
+
+We developed WikiPulse to collect, process, and visualize Wikipedia
+editing activity in real time so users can follow trends and identify
+edits that show signs of suspicious behavior.
+
+\section{Objectives and Scope}
+
+The project aims to build a stream processing system with the following
+functions.
+
+\begin{itemize}
+    \item Collect and process Wikipedia changes in real time.
+
+    \item Summarize editing activity over time for each Wikipedia
+    language edition.
+
+    \item Rank articles by editing activity within a given time window.
+
+    \item Assign review priority scores to edits that show suspicious
+    signs so users can decide which edits to review.
+
+    \item Provide access to revision history and track data continuity
+    for English and Vietnamese Wikipedia.
+
+    \item Provide a dashboard to monitor and visualize analytical results.
+\end{itemize}
+
+The project focuses on English and Vietnamese Wikipedia. We deployed and
+tested the system locally and on AWS.
+
+WikiPulse uses predefined rules to assign each edit a review priority score.
+The score does not determine whether an edit is vandalism. We also
+tested and compared rule-based and machine learning methods to see
+how well they prioritize edits requiring review.
+
+The live processing pipeline has yet to incorporate the machine learning
+models. Authentication and authorization are outside the current
+implementation, and high availability has yet to be fully evaluated.
+
+\section{Team Responsibilities}
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Team responsibilities}
+    \label{tab:phancong}
+    \begin{tabularx}{\linewidth}{@{}llX@{}}
+        \toprule
+        \textbf{Team member} & \textbf{Student ID} & \textbf{Responsibilities} \\
+        \midrule
+        Trần Quang Trọng & 20235565 &
+        Set up the project and the Docker Compose, HDFS, and Amazon EKS
+        infrastructure. Standardized configuration and module interfaces,
+        integrated the system, and coordinated acceptance testing. \\
+        \addlinespace[4pt]
+        Lê Nguyễn Phước Thành & 20235561 &
+        Built the live collection and replay pipelines through Kafka.
+        Reconciled and merged historical data and handled gaps.
+        Extended the API and dashboard to support historical queries,
+        tested the data pipeline on EC2, and deployed the application on EKS. \\
+        \addlinespace[4pt]
+        Nguyễn Ngọc Linh & 20235520 &
+        Built the Spark processing pipeline to normalize and deduplicate
+        data and organize it into Bronze, Silver, and Gold layers.
+        Computed time-window statistics, trend scores, and review priority scores. \\
+        \addlinespace[4pt]
+        Hoàng Văn Nhân & 20235542 &
+        Designed the Cassandra tables and write operations. Built the
+        FastAPI service for activity statistics, trends, and edit details,
+        and tested its queries and error handling. \\
+        \addlinespace[4pt]
+        Nguyễn Đức Mạnh & 20235525 &
+        Built the Streamlit dashboard and integrated the API for activity,
+        trends, and edits requiring review. Led acceptance testing for the
+        LIVE and REPLAY modes and prepared the demo. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}

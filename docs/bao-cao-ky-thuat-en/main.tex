@@ -1,0 +1,146 @@
+\documentclass[12pt,a4paper]{report}
+
+% ============================================================================
+\usepackage{fontspec}
+\usepackage[american]{babel}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{listings}
+\usepackage{fancyvrb}
+\usepackage[table]{xcolor}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,shapes.multipart,calc,fit,backgrounds}
+\usepackage{pgf-umlsd}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\geometry{margin=2.5cm}
+\onehalfspacing
+\graphicspath{{hinh/}{../bao-cao-ky-thuat/hinh/}}
+\setcounter{tocdepth}{2}
+\hypersetup{hidelinks}
+\setlist{itemsep=1pt,topsep=3pt}
+\emergencystretch=3em
+
+\newcommand{\enquote}[1]{“#1”}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\chualam}{\par\noindent\textit{(Planned.)}\par}
+\newcommand{\dukiensua}[1]{\par\noindent{\footnotesize\itshape\color{black!60}Note: #1}\par}
+\newcommand{\canbosung}[1]{{\color{red}[#1]}}
+
+\renewcommand{\lstlistingname}{Code Listing}
+
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+\algnewcommand\algorithmicand{\textbf{and}}
+\algnewcommand\AlgAnd{\algorithmicand}
+\floatname{algorithm}{Algorithm}
+
+\definecolor{wpblue}{RGB}{18,92,173}
+\definecolor{wpgreen}{RGB}{46,140,87}
+\definecolor{wpamber}{RGB}{214,140,20}
+\definecolor{wpred}{RGB}{190,50,50}
+\definecolor{wpgray}{RGB}{110,116,128}
+\definecolor{lightblue}{RGB}{228,239,252}
+\definecolor{lightgreen}{RGB}{224,244,232}
+\definecolor{lightamber}{RGB}{255,241,214}
+\definecolor{lightred}{RGB}{252,226,226}
+\definecolor{lightgray}{RGB}{242,243,245}
+
+\newtcolorbox{ghichu}[1]{colback=lightgray,colframe=black!55,boxrule=0.4pt,arc=0pt,
+  fonttitle=\bfseries,coltitle=black,colbacktitle=black!10,title=#1}
+
+\tikzset{
+  box/.style={draw=wpblue,fill=lightblue,rounded corners=3pt,align=center,font=\small\sffamily,
+              minimum height=9mm,inner sep=4pt,text width=#1},
+  box/.default=28mm,
+  gbox/.style={box=#1,draw=wpgreen,fill=lightgreen},
+  gbox/.default=28mm,
+  abox/.style={box=#1,draw=wpamber,fill=lightamber},
+  abox/.default=28mm,
+  rbox/.style={box=#1,draw=wpred,fill=lightred},
+  rbox/.default=28mm,
+  db/.style={cylinder,shape border rotate=90,aspect=0.18,draw=wpblue,fill=lightblue,
+             align=center,font=\small\sffamily,minimum height=13mm,text width=24mm},
+  dec/.style={diamond,aspect=2.2,draw=wpamber,fill=lightamber,align=center,font=\small\sffamily,inner sep=1pt},
+  arr/.style={-{Stealth[length=2.6mm]},thick,color=wpgray},
+  lab/.style={font=\scriptsize\sffamily,color=wpgray,fill=white,inner sep=1pt},
+  uc/.style={ellipse,draw=wpblue,fill=lightblue,align=center,font=\footnotesize\sffamily,
+             minimum width=40mm,minimum height=9mm,inner sep=1pt},
+  actor/.pic={\draw[thick] (0,0.42) circle (0.16);
+              \draw[thick] (0,0.26) -- (0,-0.12) (-0.28,0.14) -- (0.28,0.14) (0,-0.12) -- (-0.2,-0.46) (0,-0.12) -- (0.2,-0.46);},
+  start/.style={circle,fill=black,minimum size=3.2mm,inner sep=0},
+  stop/.style={circle,draw=black,thick,fill=white,minimum size=4.4mm,inner sep=0,
+               path picture={\fill[black] (path picture bounding box.center) circle (1.25mm);}},
+  act/.style={rectangle,rounded corners=2.5mm,draw=black,fill=lightblue,align=center,font=\footnotesize\sffamily,
+              minimum height=8mm,inner sep=3pt,text width=#1},
+  act/.default=40mm,
+  dnode/.style={diamond,draw=black,fill=white,minimum size=6.5mm,inner sep=0},
+  flow/.style={-{Stealth[length=2.2mm]},thick},
+  guard/.style={font=\scriptsize\sffamily,fill=white,inner sep=1pt},
+  state/.style={rectangle,rounded corners=3mm,draw=black,fill=lightblue,align=center,font=\footnotesize\sffamily,
+                minimum height=9mm,minimum width=24mm,inner sep=3pt},
+  pkg/.style={rectangle,draw=black,fill=lightblue,align=center,font=\footnotesize\sffamily,minimum width=24mm,
+              minimum height=9mm,inner sep=2pt,
+              append after command={\pgfextra{\draw[fill=lightblue] (\tikzlastnode.north west) rectangle ++(8mm,2.4mm);}}},
+  dep/.style={-{Straight Barb[length=2mm]},dashed,thick},
+  udnode/.style={rectangle,draw=black,fill=lightblue,align=center,font=\footnotesize\sffamily,inner sep=4pt,
+                 append after command={\pgfextra{\draw (\tikzlastnode.north west) -- ++(3mm,3mm)
+                   -- ($(\tikzlastnode.north east)+(3mm,3mm)$) -- ($(\tikzlastnode.south east)+(3mm,3mm)$)
+                   -- (\tikzlastnode.south east) ($(\tikzlastnode.north east)+(3mm,3mm)$) -- (\tikzlastnode.north east);}}},
+  erd/.style={rectangle split,rectangle split parts=2,draw=black,anchor=north west,font=\scriptsize\sffamily,
+              rectangle split part fill={lightblue,white},inner sep=2pt},
+  erdstub/.style={draw=black,dashed,anchor=north west,font=\scriptsize\sffamily,inner sep=4pt,fill=lightgray},
+  erdline/.style={thick},
+  erdmult/.style={font=\scriptsize\sffamily,fill=white,inner sep=1pt},
+  erdfk/.style={font=\tiny\sffamily,color=wpgray,sloped,above,inner sep=1pt},
+}
+
+% ============================================================================
+% DOCUMENT BEGIN
+% ============================================================================
+
+% ============================================================================
+% DOCUMENT BEGIN
+% ============================================================================
+\begin{document}
+\input{chapters/bia}
+\tableofcontents
+\newpage
+\input{chapters/danh-muc-thuat-ngu}
+\input{chapters/tom-tat}
+\newpage
+\pagenumbering{arabic}
+\input{chapters/01-gioi-thieu}
+\input{chapters/02-co-so-ly-thuyet}
+\input{chapters/03-nghien-cuu-lien-quan}
+\input{chapters/04-phan-tich-thiet-ke}
+\input{chapters/05-kiem-thu-danh-gia}
+\input{chapters/06-ket-luan}
+\clearpage\phantomsection
+\addcontentsline{toc}{chapter}{Bibliography}
+\begingroup
+\singlespacing
+\small
+\raggedright
+\bibliographystyle{plain}
+\bibliography{references}
+\endgroup
+
+\end{document}

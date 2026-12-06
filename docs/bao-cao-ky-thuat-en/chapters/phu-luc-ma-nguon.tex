@@ -1,0 +1,47 @@
+\chapter{Source Code Reference}\label{app:ma}
+This appendix lists the source files for concepts discussed in the
+report, allowing the main text to omit file names. All paths are
+relative to the repository root.
+
+\begin{table}[H]
+\centering\small
+\caption{Concepts and source code locations}\label{tab:trama}
+\begin{tabularx}{\linewidth}{@{}Xl@{}}
+\toprule
+\textbf{Concept} & \textbf{Location} \\ \midrule
+Configuration and startup parameter validation & \code{shared/wikipulse\_core/config.py} \\
+Cassandra access layer and row validation before writes & \code{shared/wikipulse\_core/serving.py} \\
+Kafka topic creation & \code{scripts/create\_topics.sh} \\
+Sample data replay & \code{replay/replay\_producer.py} \\
+Sample data and expected results & \code{tests/fixtures/} \\
+Spark process and queries & \code{processing/spark/jobs/streaming\_job.py} \\
+Validation, normalization, deduplication, and counting & \code{processing/spark/wikipulse/transformations.py} \\
+Writing results to Cassandra & \code{processing/spark/wikipulse/sinks.py} \\
+Directories by run ID & \code{processing/spark/wikipulse/paths.py} \\
+Cassandra schema & \code{storage/cassandra/schema.cql} \\
+Cassandra capacity measurement tool & \code{storage/cassandra/measure\_capacity.py} \\
+API & \code{api/app/main.py}, \code{api/app/models.py} \\
+Saved API specification (OpenAPI) & \code{api/openapi.json} \\
+Contract regression tests & \code{api/tests/test\_regression.py} \\
+Dashboard & \code{dashboard/app.py}, \code{dashboard/views/} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Common commands (run from the repository root)}\label{tab:lenh}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Command} & \textbf{Purpose} \\ \midrule
+\code{make install} & Create a Python environment and install dependencies \\
+\code{make up} & Set up and start the full system \\
+\code{make replay} & Replay sample data into Kafka \\
+\code{make down} & Stop the system and retain its data \\
+\code{make test} & Run lightweight tests \\
+\code{make test-spark} & Run Spark tests in a container \\
+\code{pytest -m integration api/tests} & Test against a running Cassandra instance. Set its address using an environment variable. \\
+\code{make smoke} & Run an end-to-end test in an isolated environment with automatic cleanup \\
+\bottomrule
+\end{tabularx}
+\end{table}

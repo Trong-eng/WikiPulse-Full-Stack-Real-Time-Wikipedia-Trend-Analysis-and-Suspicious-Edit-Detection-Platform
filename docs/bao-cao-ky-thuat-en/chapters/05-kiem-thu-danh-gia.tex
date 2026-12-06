@@ -1,0 +1,938 @@
+\chapter{Testing and Evaluation}
+\label{chap:danhgia}
+
+\section{Test Environments and Methods}
+
+\subsection{Test Environments}
+
+We tested WikiPulse locally, on Amazon EC2, and on Amazon EKS
+with different storage configurations. We also tested the
+collector separately on a cloud instance using live data.
+
+Table~\ref{tab:test-environment} lists the configuration and
+test scope for each environment.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Test environments}
+    \label{tab:test-environment}
+    \begin{tabularx}{\linewidth}{@{}*{4}{>{\raggedright\arraybackslash}X}@{}}
+        \toprule
+        \textbf{Environment} &
+        \textbf{Platform and machine configuration} &
+        \textbf{CPU and RAM} &
+        \textbf{Test scope} \\
+        \midrule
+
+        Local machine &
+        Windows (architecture unrecorded) &
+        Unrecorded &
+        Local storage and HDFS \\
+
+        Amazon EC2 &
+        Amazon Linux 2023, x86-64 &
+        2 vCPU, 8 GiB RAM &
+        REPLAY, local storage \\
+
+        Amazon EKS &
+        Two servers in the same Availability Zone &
+        No per-run summary &
+        LIVE operation, dashboard and PostgreSQL revision store testing \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The following sections describe the conditions and configuration
+for each test.
+
+\subsection{Test Methods}
+
+We used the following test methods.
+
+\begin{itemize}
+    \item \textbf{Component tests} checked data processing
+    functions and calculation rules.
+
+    \item \textbf{Integration tests} checked how the processing
+    and storage components, API, and dashboard worked together.
+
+    \item \textbf{Tests with sample data} used REPLAY mode
+    to compare processing results with expected results.
+
+    \item \textbf{Recovery tests} checked system behavior
+    after interruptions or component restarts.
+
+    \item \textbf{Tests with live data} used LIVE mode to
+    observe system behavior with the Wikimedia event stream.
+\end{itemize}
+
+\section{Testing with Sample Data}
+
+\subsection{Data Collection and Processing Tests}
+
+We used a sample dataset of 11 records to test ingestion,
+validation, filtering, and event deduplication.
+
+Table~\ref{tab:mau} shows the results at each data layer.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Sample data processing results}
+    \label{tab:mau}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Measure} & \textbf{Record count} \\
+        \midrule
+        Input & 11 \\
+        Bronze Raw & 11 \\
+        Bronze Invalid & 2 \\
+        Silver & 7 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Bronze Raw stored all input records. Bronze Invalid stored
+the two invalid records separately. After filtering,
+normalization, and deduplication, seven events remained in Silver.
+
+Table~\ref{tab:mau-activity} shows the activity counts for
+the two Wikipedia editions in the test windows.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Activity counts by wiki}
+    \label{tab:mau-activity}
+    \begin{tabularx}{\linewidth}{@{}Xrrrrr@{}}
+        \toprule
+        \textbf{Wiki} &
+        \textbf{Events} &
+        \textbf{Edits} &
+        \textbf{New pages} &
+        \textbf{Anonymous} &
+        \textbf{Bot} \\
+        \midrule
+        enwiki & 5 & 5 & 0 & 1 & 1 \\
+        viwiki & 1 & 0 & 1 & 0 & 0 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+In a separate test with the same sample dataset, we configured
+WikiPulse to store analytics results in Cassandra. All nine Spark
+queries started, and the API returned trend results, edits
+prioritized for review, and details for all seven Silver events.
+
+We also used a dataset collected from the live source and stripped
+of identifying information to test input normalization.
+
+\subsection{Testing on Amazon EC2}
+
+To assess whether WikiPulse could be deployed and run on a single
+machine, we ran two tests on an Amazon EC2 instance with Amazon
+Linux 2023, an x86-64 processor architecture, 2 vCPUs, 8 GiB of
+RAM, and 30 GB of storage.
+
+The operator accessed the instance through AWS Systems Manager
+without opening ports to external traffic.
+
+\begin{itemize}
+    \item \textbf{First run.} We downloaded the source code from
+    GitHub and prepared the environment through AWS Systems Manager.
+
+    \item \textbf{Second run.} We used Terraform to provision the EC2
+    instance. A startup script installed the software, downloaded the
+    source code, and prepared the environment automatically.
+\end{itemize}
+
+The \texttt{wikipulse-verify} command checks environment readiness
+and the source code version, then runs the tests in a separate
+Docker Compose environment.
+
+Both runs used REPLAY mode with local storage. WikiPulse wrote
+activity statistics to Cassandra and stored the other analytics
+results as Parquet.
+
+Figure~\ref{fig:ec2-environment} shows the automated setup and
+verification process used in the second run.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/design-ec2-verification.pdf}
+    \caption{WikiPulse setup and testing on Amazon EC2}
+    \label{fig:ec2-environment}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Amazon EC2 test results}
+    \label{tab:ec2-test-results}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Criterion} &
+        \textbf{First run} &
+        \textbf{Second run} \\
+        \midrule
+
+        Environment setup &
+        Installation through AWS Systems Manager &
+        Automated provisioning with Terraform and a startup script \\
+
+        Test mode & REPLAY & REPLAY \\
+
+        Exit code & 0 & 0 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+In the first run, WikiPulse recorded 11 Bronze Raw records,
+2 invalid records, 7 Silver events, and 2 rows of finalized
+activity statistics in the test windows.
+
+In the second run, \texttt{wikipulse-verify} returned an error
+while the environment was still being prepared and completed
+the tests successfully after setup finished.
+
+Both runs completed eight groups of checks. The checks on trends,
+edits prioritized for review, and event details verified only
+selected properties of the API responses. They leave open whether
+Cassandra supplied all analytics results.
+
+The results show that WikiPulse can be deployed and tested in REPLAY
+mode in the selected EC2 environment. LIVE mode and HDFS were outside
+the scope of these runs.
+
+\section{Recovery Testing}
+
+\subsection{Handling Duplicate and Late Events}
+
+With HDFS storage enabled, we sent duplicate, late, and too-late
+events to WikiPulse in succession to test deduplication and the
+watermark.
+
+All seven test stages passed. After the Spark process restarted
+and recovered from its checkpoint, all nine queries retained
+their query IDs.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Test results with HDFS storage}
+    \label{tab:hdfs-test}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Measure} & \textbf{Result} \\
+        \midrule
+        Bronze Raw records & 13 \\
+        Bronze Invalid records & 2 \\
+        Silver events & 6 \\
+        Edits prioritized for review & 2 \\
+        Finalized activity statistics & 2 \\
+        Finalized trend results & 10 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+WikiPulse handled the cases tested and recovered its queries
+from the checkpoint. Exactly-once guarantees across storage
+destinations remain unverified.
+
+\subsection{Data Recovery after an Interruption}
+
+We tested whether data persisted through storage component
+restarts using the following procedure.
+
+\begin{enumerate}
+    \item Stop Spark after the REPLAY run completes.
+    \item Recreate the storage containers while retaining their
+    data volumes.
+    \item Check the Kafka offsets and query activity data through
+    the API while Spark is still stopped.
+    \item Restart Spark from its checkpoint and check the query
+    status and the data stored in HDFS.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/seq-recovery.pdf}
+    \caption{Data recovery test after an interruption}
+    \label{fig:recovery-sequence}
+\end{figure}
+
+The API could still retrieve activity data from Cassandra before
+Spark restarted. Within the test scope, this confirms that the
+data persisted when the storage components were recreated, before
+Spark had a chance to recompute and rewrite it.
+
+\section{Testing with Live Data}
+
+We collected data from Wikimedia EventStreams to observe collector
+behavior under live conditions.
+
+Table~\ref{tab:live-test-results} summarizes observations from
+three independent test runs.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Live data collection results}
+    \label{tab:live-test-results}
+    \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
+        \toprule
+        \textbf{Measure} &
+        \textbf{Local} &
+        \textbf{AWS EC2} \\
+        \midrule
+
+        Observation time &
+        20 min 45 s &
+        30 min 44 s \\
+
+        Events received &
+        -- & 70,252 \\
+
+        Events sent successfully &
+        -- & 70,252 \\
+
+        Consecutively acknowledged events &
+        40,112 & -- \\
+
+        Reconnections &
+        6 & 5 \\
+
+        Input parsing errors &
+        0 & -- \\
+
+        Send errors &
+        0 & 0 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+A dash indicates that a measure is unavailable for that test run.
+We determined the count of consecutively acknowledged events
+from Kafka ACKs, following the procedure the collector uses
+to update its SSE resume position, as described in
+Section~\ref{sec:live}.
+
+The collector reconnected during both collection runs, with zero
+send errors recorded. These observations show that the collector
+used its reconnection mechanism with the live source.
+
+The figures come from collector counters. Event-by-event
+reconciliation from the source to the final system output is
+outside the scope of these figures.
+
+\subsection{Historical Data Testing}
+
+We prepared a dataset using the October 2026 release of
+MediaWiki History and revisions backfilled from RecentChanges
+through the end time of 09:28:16 UTC on November 26, 2026.
+
+During processing, WikiPulse checked the wiki codes, revision IDs,
+and timestamps for validity and removed duplicate revisions by
+matching wiki code and revision ID. Hidden, deleted, or conflicting
+records were handled separately when determining eligibility for
+inclusion. Revisions without a page ID could still be retained.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Recorded revision counts in the historical dataset}
+    \label{tab:historical-revisions}
+    \begin{tabularx}{\linewidth}{@{}Xrr@{}}
+        \toprule
+        \textbf{Time span} & \textbf{enwiki} & \textbf{viwiki} \\
+        \midrule
+        1 month & 5,816,502 & 156,805 \\
+        3 months & 16,276,718 & 335,283 \\
+        6 months & 31,164,468 & 690,141 \\
+        12 months & 62,135,555 & 1,254,398 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Evaluation of Edit Prioritization}
+\label{sec:scoring-benchmark}
+
+We evaluated the scoring methods described in
+Section~\ref{sec:risk-scoring} to see which methods were better
+at ranking edits that require review near the top of the list.
+In each evaluation round, we applied all methods under comparison
+to the same set of edits.
+
+\textbf{Data preparation.}
+We used MediaWiki History and Silver data for the English and
+Vietnamese Wikipedias. Before scoring, we kept only edits in
+the article namespace and excluded bot activity and records
+missing required information.
+
+To compare V1 and V2, we used three weeks of MediaWiki History
+data from different times in 2026. After filtering, the dataset
+contained 1,985,884 edits on \texttt{enwiki} and 33,118 edits on
+\texttt{viwiki}.
+
+\textbf{Sample selection.}
+We selected 15-minute intervals, called evaluation windows, to
+sample edits for content review.
+
+For MediaWiki History, we selected four windows per week, for a
+total of 12 windows per wiki. For Silver, we selected three windows
+within one day. The machine learning experiment used eight windows
+from a separate week of data.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Evaluation periods and Top 20 ranking positions}
+    \label{tab:scoring-eval-data}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{34mm}Xcc@{}}
+        \toprule
+        \textbf{Evaluation round} &
+        \textbf{Time period (UTC)} &
+        \textbf{\shortstack{Number of\\windows}} &
+        \textbf{\shortstack{Top 20\\ranking positions}} \\
+        \midrule
+
+        V1 and V2 (History) &
+        Three weeks starting February 2, June 1, and October 5, 2026 &
+        12 & 240 \\
+
+        V1 and V2 (Silver) &
+        One day of Silver data &
+        3 & 60 \\
+
+        Machine learning experiment &
+        October 19 to October 26, 2026 (end date excluded) &
+        8 & 160 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\textbf{Evaluation procedure.}
+In each 15-minute window, each method assigned scores to edits
+and sorted them in descending order by score. Edit timestamps
+and event IDs broke ties.
+
+For each method, we took the 20 highest-ranked edits (Top 20)
+for content review and comparison. For example, with 12 windows
+in MediaWiki History, each method contributed $12 \times 20 = 240$
+ranking positions per wiki.
+
+Figure~\ref{fig:scoring-top20-evaluation} shows how we compared
+two scoring methods in the same 15-minute window.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{so-do/scoring-top20-evaluation.pdf}
+    \caption{Top 20 evaluation procedure for scoring methods V1 and V2}
+    \label{fig:scoring-top20-evaluation}
+\end{figure}
+
+The experiment measured how well the methods prioritized edits
+that require review. Vandalism detection was outside its scope.
+
+\textbf{Evaluation criteria.}
+We used two criteria to compare the rankings.
+
+\begin{itemize}
+    \item \textbf{Content review} used the changes to the article
+    content to count edits that showed signs of requiring review.
+
+    \item \textbf{Revert checking} counted edits that were
+    reverted within 48 hours.
+\end{itemize}
+
+Figure~\ref{fig:scoring-eval-flow} shows the evaluation procedure.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth] {so-do/scoring-eval-flow.pdf}
+    \caption{Evaluation procedure for edit prioritization}
+    \label{fig:scoring-eval-flow}
+\end{figure}
+
+
+For content review, we merged the Top 20 lists and removed
+duplicates. In both rounds comparing V1 and V2, we added five
+samples outside both lists in each window to broaden the review.
+
+We used LLM-as-Judge to review excerpts of the content before and
+after each edit. We withheld the scores, ranks, sampling method,
+and revert outcomes during labeling.
+
+We assigned one of three labels to each edit.
+
+\begin{itemize}
+    \item \textit{Requires review} means the edit showed a specific
+    reason to check it, such as removing a large amount of content
+    for an unclear reason.
+
+    \item \textit{Reasonable edit} means the edit had a clear
+    purpose, such as fixing a formatting error.
+
+    \item \textit{Insufficient evidence} means there was too little
+    context to assess the edit or the two AI reviewers disagreed.
+\end{itemize}
+
+\textbf{Edit content review.}
+The Silver evaluation included 199 unique edits. The MediaWiki
+History evaluation included 813 unique edits.
+
+To assess labeling consistency, we had both AI reviewers assess
+a subset of the samples. Table~\ref{tab:scoring-label-agreement}
+shows their agreement.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Agreement between the two AI reviewers on edit content}
+    \label{tab:scoring-label-agreement}
+    \begin{tabularx}{\linewidth}{@{}Xcc@{}}
+        \toprule
+        \textbf{Measure} &
+        \textbf{Silver} &
+        \textbf{History} \\
+        \midrule
+
+        Unique edits reviewed
+        & 199 & 813 \\
+
+        Samples reviewed by both AI reviewers
+        & 30 & 60 \\
+
+        Samples with matching labels
+        & 26 & 50 \\
+
+        Agreement rate
+        & 86.7\% & 83.3\% \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Of the 813 edits in the MediaWiki History dataset, 471, or about
+57.9\%, had insufficient evidence for a conclusion. This high rate
+limits historical content review and should inform comparisons
+between scoring methods.
+
+\textbf{Revert checking.}
+Alongside content review, we checked whether the article content
+from before each edit was restored within 48 hours after the edit.
+
+For MediaWiki History, we used the restoration information in
+the dataset. For Silver, we used the MediaWiki API to query
+subsequent revisions of the article and compared their SHA-1
+hashes with the hash of the content before the edit.
+
+We assigned one of three revert statuses.
+
+\begin{itemize}
+    \item \textbf{Reverted} means the content from before the edit
+    was restored within 48 hours.
+
+    \item \textbf{Not reverted} means there was enough data to
+    check, but we found no restoration of that content within 48
+    hours.
+
+    \item \textbf{Undetermined} means there was too little
+    information to reach a conclusion.
+\end{itemize}
+
+We excluded edits labeled \textit{Undetermined} from the
+denominator of the revert rate. A revert alone cannot establish
+vandalism.
+
+We defined the two rates as follows.
+
+\begin{itemize}
+    \item The share labeled \textit{Requires review} is the number
+    of positions with that label divided by all Top 20 ranking
+    positions.
+
+    \item The revert rate is the number of positions classified
+    as reverted divided by the number of positions with enough
+    information to determine the revert status.
+\end{itemize}
+
+Samples with insufficient evidence remain in the denominator of
+that share. When comparing two methods, we also considered the extreme outcomes for samples with insufficient
+evidence that appeared in only one list. If the possible
+difference range includes 0, the results are insufficient to
+establish which method prioritizes edits better.
+
+\textbf{Comparison of V1 and V2.}
+Table~\ref{tab:scoring-top20} reports counts by ranking position
+for each method and wiki. MediaWiki History has 12 windows, so
+the denominator is $12 \times 20 = 240$. Silver has three windows,
+so the denominator is $3 \times 20 = 60$ when all labels are
+available. For example, 28/240 means that 28 positions across the
+V1 Top 20 lists were labeled \textit{Requires review}. When both
+methods selected the same revision, we reviewed its content once
+and applied its label to both lists.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{V1 and V2 comparison results}
+    \label{tab:scoring-top20}
+    \begin{tabularx}{\linewidth}{@{}Xlrrrr@{}}
+        \toprule
+        & & \multicolumn{2}{c}{\textbf{Requires review}}
+          & \multicolumn{2}{c}{\textbf{Reverted}} \\
+        \cmidrule(lr){3-4}
+        \cmidrule(lr){5-6}
+        \textbf{Dataset} &
+        \textbf{Wiki} &
+        \textbf{V1} & \textbf{V2} &
+        \textbf{V1} & \textbf{V2} \\
+        \midrule
+
+        MediaWiki History &
+        enwiki & 28/240 & 14/240 & 55/240 & 28/240 \\
+
+        MediaWiki History &
+        viwiki & 8/240 & 7/240 & 9/240 & 7/240 \\
+
+        Silver &
+        enwiki & 22/60 & 9/60 & 12/59 & 6/59 \\
+
+        Silver &
+        viwiki & 4/60 & 2/60 & 1/60 & 1/60 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The rates in the table use Top 20 ranking positions across the
+selected windows and are independent of the alert threshold.
+For the \texttt{enwiki} Silver revert counts, each method had
+one edit labeled \textit{Undetermined}, so the denominator
+is 59.
+
+\textbf{Observations.}
+In the evaluation windows, V1 placed more edits labeled
+\textit{Requires review} in the Top 20 than V2, especially on
+\texttt{enwiki}.
+
+In one example, an edit removed several rows from a table,
+reducing the revision size by 8,543 bytes, or 2.30\% of the original
+size. V1 assigned 30 points and V2 assigned 0 points. This example
+shows that rules based on relative change can miss edits worth
+examining in large articles.
+
+\subsection{Machine Learning Experiment}
+\label{sec:scoring-ml}
+
+Alongside the rule-based methods V1 and V2, we tested two
+machine learning methods, Logistic Regression and Isolation
+Forest, to assess how well they prioritized edits that require
+review.
+
+\textbf{Model training and testing.}
+We split the MediaWiki History data into three sets with
+different roles.
+
+\begin{itemize}
+    \item \textbf{Training set.} We used the two weeks starting
+    February 2 and June 1, 2026, to train Logistic Regression
+    and Isolation Forest.
+
+    \item \textbf{Validation set.} We used the week starting
+    October 5, 2026, to select the Logistic Regression configuration
+    with the highest Average Precision (AP) for revert prediction.
+    Isolation Forest did not use this set.
+
+    \item \textbf{Test set.} We used the week from October 19
+    to October 26, 2026 (end date excluded), to compare all four
+    methods after training and model selection.
+\end{itemize}
+
+All periods are in UTC. After filtering, the test set contained
+581,488 edits on \texttt{enwiki} and 9,713 edits on \texttt{viwiki}.
+
+Figure~\ref{fig:scoring-ml-evaluation} shows how we split the
+data, trained the models, and evaluated them.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/scoring-ml-evaluation.pdf}
+    \caption{Training and evaluation procedure for the machine learning models}
+    \label{fig:scoring-ml-evaluation}
+\end{figure}
+
+\textbf{Edit content review.}
+As in the V1 and V2 comparison, we selected the eight 15-minute
+test windows for each wiki in advance. In each window, we took
+the 20 highest-ranked edits from each method.
+
+We conducted the content review in two rounds.
+
+\begin{itemize}
+    \item \textbf{Initial round.} We merged the Top 20 lists
+    from V1, V2, and Logistic Regression, yielding 607 unique
+    edits. The two AI reviewers agreed on 35 of the 40 samples
+    they both reviewed.
+
+    \item \textbf{Supplementary round.} We added edits from the
+    Isolation Forest Top 20 lists that had yet to be reviewed,
+    including 85 samples from \texttt{enwiki} and 11 from
+    \texttt{viwiki}. Both AI reviewers assessed all 96 new
+    samples and agreed on 86.
+\end{itemize}
+
+In the supplementary round, we mixed in 24 previously reviewed
+samples, 12 from each wiki, and hid the scores so that the
+reviewers could not tell which samples were new. We retained the
+original labels for those 24 samples.
+
+In total, we reviewed the content of $607 + 96 = 703$ unique
+edits that appeared in the Top 20 for at least one method.
+
+\textbf{Evaluation of revert prediction.}
+Alongside the Top 20 content review, we used AP to measure how
+well each method ranked edits reverted within 48 hours near
+the top of the list.
+
+AP uses two measures.
+
+\begin{itemize}
+    \item \textit{Precision} is the fraction of selected edits
+    that were reverted.
+
+    \item \textit{Recall} is the fraction of all edits labeled
+    as reverted that the method selected.
+\end{itemize}
+
+As the score threshold changes to include more edits, precision
+and recall also change. AP combines the precision values,
+weighting each by the increase in recall at that score threshold.
+Higher AP indicates better ranking of reverted edits.
+
+We calculated AP using scikit-learn 1.4.2 on all edits with a
+determined revert status in the test week.
+
+The Top 20 evaluation covers $8 \times 20 = 160$ ranking
+positions for each method and wiki. The two evaluations
+therefore differ in scope.
+
+AP measures the ranking of reverted edits. Vandalism detection
+is outside its direct scope.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Content review and revert results for the new test week}
+    \label{tab:scoring-ml-evaluation}
+    \begin{tabularx}{\linewidth}{@{}Xrrrrrr@{}}
+        \toprule
+        & \multicolumn{3}{c}{\texttt{enwiki}} & \multicolumn{3}{c}{\texttt{viwiki}} \\
+        \cmidrule(lr){2-4} \cmidrule(l){5-7}
+        \textbf{Method} & \textbf{\shortstack{Requires\\review}} & \textbf{Reverted} & \textbf{AP}
+        & \textbf{\shortstack{Requires\\review}} & \textbf{Reverted} & \textbf{AP} \\
+        \midrule
+        V1 & 40/160 & 26/160 & 0.15506 & 6/160 & 9/160 & 0.14167 \\
+        V2 & 33/160 & 18/160 & 0.06899 & 6/160 & 10/160 & 0.07908 \\
+        Logistic Regression & 31/160 & 58/160 & 0.21963 & 6/160 & 9/160 & 0.14269 \\
+        Isolation Forest & 28/160 & 20/160 & 0.07519 & 4/160 & 9/160 & 0.07029 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\textbf{Observations.}
+On \texttt{enwiki}, Logistic Regression ranked reverted edits
+best among the four methods. Reverted edits occupied 58/160
+positions in its Top 20 lists, and its AP was 0.21963. In content
+review, V1 had 40 positions labeled \textit{Requires review},
+while Logistic Regression had 31.
+
+The differences were smaller on \texttt{viwiki}. V1, V2, and
+Logistic Regression each had six positions labeled
+\textit{Requires review}, while Isolation Forest had four.
+The AP values for Logistic Regression and V1 were also close.
+
+On both wikis, Isolation Forest placed fewer edits requiring
+review in the Top 20 than V1 did.
+
+\textbf{Selection of the dashboard scoring method.}
+Logistic Regression ranked reverted edits better. The dashboard's
+goal is to help patrollers prioritize edits whose content needs
+review.
+
+The experiments provided insufficient evidence that replacing V1
+would improve how well the dashboard serves that goal. V1 therefore
+remains deployed on the dashboard. We consider the other methods
+directions for further research.
+
+\subsection{Testing on Amazon EKS}
+
+On November 30, 2026, we tested WikiPulse on Amazon EKS with
+LIVE data and the fixed historical dataset. The tests focused
+on dashboard access, historical data queries, and switching
+the routing configuration.
+
+Table~\ref{tab:eks-test-results} shows the results.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Amazon EKS test results}
+    \label{tab:eks-test-results}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}X@{}}
+        \toprule
+        \textbf{Test} &
+        \textbf{Result} \\
+        \midrule
+
+        Dashboard connectivity &
+        The HTTPS request returned HTTP 200. The WebSocket
+        connection opened successfully with HTTP 101. \\
+
+        October 2026 historical data query &
+        The API returned 5,275,479 revisions for enwiki and
+        78,645 for viwiki, matching the results from the local
+        environment. \\
+
+        Display of historical data &
+        We tested both wikis with AppTest. The charts on Overview,
+        Trending, and Revision History displayed without errors. \\
+
+        Routing configuration switch &
+        We routed traffic to the previous dashboard and then
+        switched back. Both configurations returned HTTP 200 for
+        HTTPS requests and HTTP 101 for WebSocket connections. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The November 30 test confirmed that the dashboard was accessible
+and the fixed historical dataset could be queried. On December 4,
+2026, after deploying the revision tracking store for enwiki and
+viwiki, we ran a LIVE acceptance test on Amazon EKS.
+Table~\ref{tab:eks-live-test-results} describes the checks
+and their results.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{LIVE acceptance results on Amazon EKS on December 4, 2026}
+    \label{tab:eks-live-test-results}
+    \begin{tabularx}{\linewidth}{@{}
+        >{\raggedright\arraybackslash}p{0.17\linewidth}
+        >{\raggedright\arraybackslash}p{0.31\linewidth}
+        >{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Test} & \textbf{Procedure} & \textbf{Result} \\
+        \midrule
+
+        Connectivity & Open the public dashboard and test the WebSocket
+        connection. &
+        The page returned HTTP 200 over HTTPS. The WebSocket
+        connection opened successfully with HTTP 101. \\
+
+        Dashboard display & Test the Streamlit interface with data
+        from the running API. &
+        All 5 pages loaded. Each wiki passed 12 test cases, including
+        time range options on Overview and Trending. \\
+
+        LIVE data lag & Take 3 samples between 09:06 and 09:08 UTC.
+        Compare the read time with the end of the latest LIVE window. &
+        The difference ranged from 4.08 to 4.41 seconds. Both wikis
+        continued to process new Kafka records. \\
+
+        Data status before the backfill update for Gap intervals &
+        Query around $T_x$ and after SSE reconnection. &
+        The API returned Full before $T_x$, Gap for the older interval,
+        and Data for the interval with new revisions. $T_x$ stayed at
+        the start of the older gap. \\
+
+        Restart and deduplication & Simulate stopping and restarting
+        the repair worker in a test environment. &
+        The worker resumed at the interrupted interval. A revision that
+        appeared in both Kafka and RecentChanges was counted once.
+        $T_x$ stayed unchanged in this test scenario. \\
+
+        PostgreSQL restore & Restore a backup for each wiki into a
+        separate test database. Compare records from 12:00 to 13:00 UTC
+        on November 15, 2026. &
+        $T_x$, the gap boundaries, and the Kafka read position matched
+        the backup. The sample's revision counts matched the totals
+        from per-minute counts, with 174 for viwiki and 4,839 for enwiki. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Overview checks covered minute, day, and month views. Trending checks
+covered 5-, 15-, 30-, and 60-minute ranges as well as day and month
+views. In one measurement, the monthly Trending page loaded in
+29.09 seconds for enwiki and 0.49 seconds for viwiki. These figures
+describe the results at the time of testing. The 4.08--4.41-second
+difference in the table measures the freshness of the window when
+queried. Continuity lag measures how far $T_x$, the boundary of the
+data that has passed WikiPulse's continuity checks, trails the time of
+measurement. The restore test focused on the backup's data and
+processing progress. Restoring access permissions and maintaining
+service during server replacement were outside the scope of this run.
+
+\section{Storage and Query Evaluation}
+
+We used synthetic data to measure storage use and read and
+write performance on a single Cassandra node.
+
+We ran the measurement on a single node with Cassandra 4.1.8
+and synthetic data. The program wrote sequentially, flushed
+the data, and then read \texttt{Space used (live)} from
+\texttt{nodetool tablestats}. The query retrieved 20 results
+from a 5,000-row partition. The original measurement did not fully
+document the CPU and RAM configuration, consistency level, or number
+of runs. The current environment cannot establish those values.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Cassandra evaluation results}
+    \label{tab:cassandra-performance}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Measure} & \textbf{Result} \\
+        \midrule
+        Event detail rows & 20,000 \\
+        Observed storage use & 2,890,920 bytes \\
+        Average storage per row & 144.5 bytes \\
+        Observed write rate & 78 rows/s \\
+        \midrule
+        Trend data rows & 5,000 \\
+        Results retrieved & 20 \\
+        Query time & 156 ms \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+In the test environment, Cassandra stored 20,000 event detail
+rows in about 2.89 MB. The trend query returned the first 20
+results from the 5,000-row dataset in about 156 milliseconds.

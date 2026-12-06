@@ -1,0 +1,32 @@
+\chapter{Related Tools and Methods}
+\label{chap:lienquan}
+
+\section{Tools for Monitoring and Analyzing Edits}
+
+Wikipedia's Recent Changes page shows the time, page, editor, and size
+of each recent edit. Users can filter the list by the types of edits
+they want to review~\cite{mediawiki_recentchanges}.
+
+XTools analyzes edit history across Wikimedia projects. Its Article
+Info tool shows edit counts, contributor counts, and editing activity
+for a page over time~\cite{xtools_articleinfo}.
+
+WikiPulse analyzes events in real time, summarizes editing activity,
+and ranks pages within each window. The trend score uses editing
+activity. Page views do not contribute to the trend score.
+
+\section{Methods for Evaluating Edits}
+
+Wikimedia developed machine learning models to help users identify
+edits requiring review. The Multilingual Revert Risk model estimates
+how likely an edit is to be reverted based on its content and related
+features~\cite{wikimedia_revertrisk}.
+
+WikiPulse uses predefined rules and information from the event stream.
+The rules are easy to implement and explain. The score helps reviewers
+decide which edits to examine first. Judging an edit still requires
+looking at its content.
+
+We also tested rule-based and machine learning methods for prioritizing
+edits that require review. Section~\ref{sec:risk-scoring} describes the
+methods, and Chapter~\ref{chap:danhgia} presents their evaluation.

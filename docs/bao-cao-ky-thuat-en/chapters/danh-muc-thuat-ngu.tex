@@ -1,0 +1,109 @@
+\chapter*{Terms and Abbreviations}
+\addcontentsline{toc}{chapter}{Terms and Abbreviations}
+\small
+\begin{longtable}{@{}p{0.32\linewidth}p{0.63\linewidth}@{}}
+\toprule
+\textbf{Term} & \textbf{Definition} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Term} & \textbf{Definition} \\
+\midrule
+\endhead
+ACK (acknowledgment) & An acknowledgment of a send. A Kafka ACK alone does not establish exactly-once processing. \\
+Aggregation & Combining events to produce a result for each group. \\
+Allowlist & A list of values that the configuration permits the system to process. \\
+Analytics & Analysis that derives features or results relevant to the application. \\
+Analytics sink & The destination for analytical results, such as Parquet or Cassandra, depending on the configuration. \\
+Anonymity & A state in which a person's identity cannot be determined. Pseudonymization alone does not guarantee anonymity. \\
+API (application programming interface) & An interface through which programs request and receive data. \\
+API request & A request to an API. One request can involve several queries or partitions. \\
+Append mode & An output mode that writes only new rows. For event-time aggregations, the watermark can affect when results appear. \\
+Backoff & Increasing the delay between retry attempts after a failure. \\
+Batch / micro-batch & A group of records processed together. A micro-batch is a small group taken from a stream. \\
+Broker & A Kafka process that stores and serves topic data. \\
+Bronze / Silver / Gold & The layers for raw data, normalized data, and finalized aggregates. \\
+Canary event & A Wikimedia test event. WikiPulse retains it in raw Bronze data and excludes it from application metrics. \\
+Cassandra & A distributed database used to serve queries by key. \\
+Checkpoint (Spark) & The offsets and state Spark saves to recover a query. \\
+Clustering key & The part of a key that determines row order within a Cassandra partition. \\
+Collector & A program that receives events from the source and sends them to Kafka. \\
+Consumer / producer & A program that reads from or writes to a system such as Kafka, respectively. \\
+Container / image & An isolated runtime environment and the packaged artifact used to create it, respectively. \\
+Contract & A shared specification for data and behavior between a producer and a consumer. \\
+Cursor & A position in the stream used to request that reading resume after reconnecting. \\
+Dashboard & An interface that brings data together for users. \\
+Deduplication & Removing duplicates by key within a configured state scope. The guarantee is limited to that scope. \\
+Docker Compose / profile & A tool for configuring container services and a group of services that can be enabled when needed. \\
+Duplicate & A repeated record of the same logical event. Deduplication handles it according to configured rules and state scope. \\
+End-to-end (E2E) & Evaluation of a pipeline from a defined input through its components to a defined output. \\
+Exception & An unexpected condition that interrupts the normal flow of a program. \\
+Endpoint & An API address that accepts a specific type of request. \\
+Envelope & The event and metadata prepared for delivery to Kafka. \\
+Event / event ID & A source event and the identifier used to distinguish it. \\
+Event time / processing time & The time assigned by the source and the time when the system processes the event, respectively. \\
+Exactly-once & A guarantee that each logical effect occurs once within a defined scope. The project does not make this guarantee end to end. \\
+FastAPI / Streamlit & Python tools for serving an API and building a dashboard, respectively. \\
+Fixture / golden result & Fixed test data and an independently prepared expected result used for comparison, respectively. \\
+Hadoop Distributed File System (HDFS) & A distributed file system whose NameNode manages metadata and whose DataNodes store blocks. \\
+Hash & A value produced by applying a hash function to input data. \\
+Heuristic & A rule that estimates an outcome from observed signals. Its conclusion may be wrong in some cases. \\
+High availability & The ability to keep a service available when a component fails. \\
+HTTP / status code & A web data transfer protocol and a code indicating the outcome of a request, respectively. \\
+Ingestion & Receiving data from a source and bringing it into the system. \\
+Java Virtual Machine (JVM) & The runtime for Java programs that Spark uses. \\
+JSON / JSON Lines (JSONL) & A text data format and a convention that generally stores one JSON value per line, respectively. \\
+Kafka & A system that stores and transports streams organized into topics and partitions. \\
+Kafka key / offset & A key that helps route an event to a partition and the record's position in that partition, respectively. \\
+Keyspace & A namespace for Cassandra tables. \\
+Late event & An event that arrives after other events with later event times. Its handling depends on the watermark and the query. \\
+Latency & The elapsed time between the start and end points defined for a measurement. \\
+LIVE / REPLAY & The modes for ingesting a live stream and replaying saved data, respectively. \\
+Metadata & Information that describes the data, such as its source or ingestion time. \\
+Node & A machine or process that participates in a distributed system. \\
+Normalization & Standardizing data so that its format and meaning are consistent. \\
+Offset / end offset & A position in a Kafka partition and the next position at the end of that partition, respectively. \\
+Original timing & A replay mode that calculates the delay between events from differences in their original event times. \\
+Output mode & How Spark emits results from a streaming query, such as in update or append mode. \\
+Parquet & A columnar file format used in the analytical data layers. \\
+Partition & A subdivision of data, such as a Kafka partition, a Cassandra partition, or a file partition directory. \\
+Partition key & The part of a key that identifies the Cassandra partition for a query. \\
+Payload / raw data & The contents of a record and source data before application-level processing, respectively. \\
+Pipeline & The sequence that takes data from input through processing to output. \\
+Polling & Checking a status at intervals until a condition is met or time runs out. \\
+Process & A running instance of a program. In LIVE mode, the in-memory cursor belongs to that process. \\
+Provisional / finalized & A result that can still change and a window result that has been finalized according to event-time progress, respectively. \\
+Pseudonymization / salt & Replacing an identifier with a pseudonym and a value added during hashing, respectively. These measures do not guarantee anonymity. \\
+Query & A data request or processing task. A Spark streaming query runs continuously. \\
+Raw topic & The Kafka topic that receives input events before downstream processing. \\
+Readiness / health check & Being ready to accept work and a check of a component's status, respectively. \\
+Reconnect / resume / retry & Reestablishing a connection, requesting to continue from a saved position, and trying an operation again after a failure, respectively. \\
+Regression test & A test that checks whether a change breaks previously supported behavior. \\
+Restart & Stopping and starting a process or service. \\
+Risk score / trend score & A review priority score for edits and a score based on the configured formula for page activity, respectively. \\
+Schema & A description of the structure and data types of a record or table. \\
+Scoring / rule & Calculating a score according to defined rules and configuration. \\
+Server-Sent Events (SSE) & A way for a server to send an event stream over an HTTP connection. \\
+Serving & The storage and delivery of data for querying applications. \\
+Sink & The destination for query results, such as Parquet or Cassandra. \\
+Smoke test & A broad check of the system's essential functions. \\
+Snapshot & A copy of the state of data or code at a particular time. \\
+State & Intermediate data that a query keeps for processing later batches. \\
+Stream & A sequence of events that arrive over time. \\
+Structured Streaming & The Spark library that processes streams using queries and state. \\
+Time to live (TTL) & The maximum retention time before a record expires under the configured policy. \\
+Timestamp & A value representing a point in time. \\
+Topic & A Kafka channel that stores records and is divided into partitions. \\
+Trigger & A setting that determines when Spark starts processing a batch. \\
+Update mode & An output mode that emits results for the groups that changed in the batch. \\
+Unit test & A test of a small component with defined inputs and expected results. \\
+Upsert & A write by key that inserts a new record or updates an existing one. \\
+Use case & A scenario describing how an actor interacts with the system. \\
+User hash & A salted hash derived from the user identifier. It replaces the direct identifier in Silver. \\
+Validation & Checking that data meets specified conditions. \\
+Volume & Storage mounted in a container to retain data. \\
+Watermark & A measure of event-time progress used to manage state and handle late events. It is independent of the wall clock. \\
+Window / sliding window & An event-time interval used for aggregation. Sliding windows can overlap as they move by the slide interval. \\
+\bottomrule
+\end{longtable}
+\normalsize

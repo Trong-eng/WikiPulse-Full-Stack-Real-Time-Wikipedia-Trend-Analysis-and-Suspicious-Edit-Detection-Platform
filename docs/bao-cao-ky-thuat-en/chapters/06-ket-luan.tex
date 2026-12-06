@@ -1,0 +1,127 @@
+\chapter{Conclusion and Future Work}\label{chap:ketluan}
+
+\section{Project Results}
+
+We developed WikiPulse, a system that collects and analyzes event
+streams to help users monitor editing activity on Wikipedia.
+
+The project achieved the following results.
+
+\begin{itemize}
+    \item We built a collector for live Wikimedia EventStreams data
+    and a way to replay sample data for testing.
+
+    \item We built a data pipeline with Apache Kafka and Spark
+    Structured Streaming to validate, normalize, deduplicate, and
+    aggregate data over time.
+
+    \item We organized Parquet storage into Medallion layers. We
+    used Cassandra to serve analytical queries and PostgreSQL to
+    track data continuity on Amazon EKS.
+
+    \item We implemented editing activity summaries, page rankings
+    by trend score, and review priority scores for suspicious edits.
+
+    \item We made revision history and data continuity information
+    available for English and Vietnamese Wikipedia.
+
+    \item We built a FastAPI service and a Streamlit dashboard to
+    serve and visualize analytical results.
+
+    \item We deployed WikiPulse with Docker Compose, tested it on
+    Amazon EC2, and ran it in LIVE mode on Amazon EKS to support
+    real-time and historical queries for both Wikipedia editions.
+\end{itemize}
+
+The tests show that WikiPulse performs the project's main functions:
+processing event streams, analyzing editing activity, serving query
+results, and recovering from interruptions under the conditions tested.
+
+On Amazon EKS, we verified that WikiPulse could backfill data for
+both wikis starting exactly at $T_x$ while continuing to process new
+Kafka events.
+
+V1 ranked more edits labeled \emph{Requires review} in the Top 20
+than V2 in the evaluation windows (Section~\ref{sec:scoring-benchmark}).
+Logistic Regression achieved higher Average Precision (AP) than V1
+for ranking reverted edits on \texttt{enwiki}. Isolation Forest had
+lower AP than V1 on both wikis. The content review did not establish
+an advantage for the experimental methods over V1
+(Section~\ref{sec:scoring-ml}). We therefore kept V1 in the current
+implementation.
+
+\section{Limitations}
+
+The system has the following limitations.
+
+\begin{itemize}
+    \item The Amazon EKS deployment runs on two machines in a single
+    Availability Zone. The Kafka cluster has no redundant replicas.
+    Service continuity during a machine failure and high availability
+    have yet to be fully evaluated.
+
+    \item The collector keeps its SSE resume position in memory by
+    default. Persistent checkpoints are optional. Data can still be
+    lost or processed more than once along the full pipeline.
+
+    \item The review priority score uses predefined rules and does
+    not fully account for the content and context of each edit. The
+    rules for identifying revert signals rely primarily on English.
+    The scope of the evaluation data and the number of edits with
+    insufficient evidence for labeling also limit the comparison.
+
+    \item Raw data in the Bronze layer may contain personal
+    information. The system has yet to implement authentication and
+    access authorization.
+
+    \item The revision tracking store covers a limited historical
+    period. Some gaps still lack verified continuity, keeping $T_x$
+    behind the current time. Revisions without page IDs also limit
+    daily and monthly page rankings.
+
+    \item We measured batched ACK logging on Amazon EKS for only
+    15 minutes. Further monitoring is needed to measure storage use
+    when $T_x$ falls behind for an extended period and older entries
+    are still needed for recovery.
+
+    \item The performance and recovery tests covered a limited set
+    of conditions. The system's behavior at larger scales remains
+    to be evaluated.
+\end{itemize}
+
+\section{Future Work}
+
+Possible directions for further development include the following.
+
+\begin{itemize}
+    \item \textbf{Improve recovery}. Complete the persistent
+    checkpoint mechanism and improve recovery after interruptions.
+    Add storage alerts for the ACK ledger so the team can act before
+    the collector stops.
+
+    \item \textbf{Extend historical data support}. Fill in missing
+    revision information, improve recovery of the historical dataset,
+    and evaluate how well the system advances $T_x$.
+
+    \item Test long-term storage of Parquet files in \textbf{Amazon S3}
+    to reduce the EBS capacity Spark needs. Compare record counts
+    after migration and test whether files can be read again and data
+    recovered after an interrupted write to S3.
+
+    \item \textbf{Improve scalability and availability}. Expand the
+    Amazon EKS deployment and study resource allocation and independent
+    scaling of processing components. Add data replication and assess
+    whether the service can continue operating during failures.
+
+    \item \textbf{Improve edit review}. Add features that describe edit
+    content and context, extend rules to cover more languages, and continue
+    evaluating machine learning methods for prioritizing edits requiring
+    review.
+
+    \item \textbf{Strengthen security}. Implement authentication,
+    authorization, and access controls for raw data.
+
+    \item \textbf{Broaden testing}. Evaluate the system with larger
+    data volumes and longer operating periods, and measure latency
+    across the full pipeline.
+\end{itemize}

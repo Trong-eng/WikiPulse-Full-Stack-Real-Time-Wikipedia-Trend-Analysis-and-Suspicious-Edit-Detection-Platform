@@ -1,0 +1,24 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Wikipedia records a large volume of edits and page creations each day.
+Monitoring and analyzing these events in real time helps identify articles with high
+editing activity and flag edits that show signs of suspicious behavior.
+
+We developed WikiPulse to collect and analyze Wikipedia event streams.
+WikiPulse collects events from Wikimedia EventStreams, sends them through
+Apache Kafka, and processes them with Apache Spark Structured Streaming.
+It stores analytical data in Parquet and serves query results from Apache
+Cassandra. Through the dashboard, users can monitor editing activity,
+rank articles by editing trends, and look up suspicious edits using
+predefined rules.
+
+WikiPulse also provides historical revision data and tracks data
+continuity for each Wikipedia edition. The Revision History page
+shows counts of recorded revisions, the data continuity boundary $T_x$,
+and the Full, Data, and Gap statuses.
+
+We tested WikiPulse with both sample data and live Wikipedia events.
+The tests focused on processing correctness, recovery from interruptions,
+and component stability. The results show that WikiPulse supports the
+main functions within the scope of the project.

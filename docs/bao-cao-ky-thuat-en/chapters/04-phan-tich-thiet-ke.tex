@@ -1,0 +1,1451 @@
+\chapter{System Analysis and Design}
+\label{chap:thietke}
+
+\section{System Requirements}
+
+WikiPulse serves two main groups:
+
+\begin{itemize}
+    \item \textbf{Viewers} monitor and analyze Wikipedia editing
+    activity through the dashboard.
+
+    \item \textbf{Operators} deploy and operate the system
+    and monitor its status.
+\end{itemize}
+
+\subsection{Functional Requirements}
+
+The system must support the following functions:
+
+\begin{itemize}
+    \item Collect live data from Wikimedia EventStreams or
+    replay sample data.
+
+    \item Validate, normalize, and deduplicate data during
+    processing.
+
+    \item Aggregate editing activity over time for each
+    language edition of Wikipedia.
+
+    \item Display historical data and track the range of continuous data
+    for each Wikipedia edition.
+
+    \item Analyze and rank pages by editing activity.
+
+    \item Score suspicious edits using predefined rules and
+    provide information to help viewers review individual events.
+
+    \item Visualize analytical results on a dashboard that lets
+    viewers select a Wikipedia edition and filter the data.
+
+    \item Start and stop system components and monitor their
+    operational status.
+\end{itemize}
+
+Figure~\ref{fig:usecase} shows the system's main functions and
+how the two groups use them.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-usecase.pdf}
+    \caption{WikiPulse use case diagram}
+    \label{fig:usecase}
+\end{figure}
+
+\subsection{Nonfunctional Requirements}
+
+The system must also meet the following requirements:
+
+\begin{itemize}
+    \item \textbf{Responsiveness} requires the system to update
+    results periodically as it processes the data stream.
+
+    \item \textbf{Reliability} requires the system to handle
+    late-arriving and duplicate data and to support recovery after
+    processing interruptions.
+
+    \item \textbf{Privacy} requires the API and dashboard to limit
+    disclosure of information that directly identifies editors.
+
+    \item \textbf{Usability} requires the system to present results
+    clearly and distinguish an absence of data from a service failure.
+\end{itemize}
+
+\section{System Architecture}
+
+WikiPulse consists of components that collect, process, store,
+and visualize data.
+
+\begin{itemize}
+    \item \textbf{Data collection.} In LIVE mode, WikiPulse
+    collects live data from Wikimedia EventStreams. In REPLAY mode,
+    it replays sample data. Both modes send data to Apache Kafka.
+
+    \item \textbf{Data processing.} Spark Structured Streaming
+    reads data from Kafka to validate and normalize records, remove
+    duplicates, aggregate editing activity, and score suspicious
+    edits.
+
+    \item \textbf{Data storage.} Parquet stores data in a
+    medallion architecture. Cassandra stores the results that the
+    application queries.
+
+    \item \textbf{Data visualization.} FastAPI serves data from
+    Cassandra and the historical stores to the Streamlit dashboard.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-architecture.pdf}
+    \caption{Overview of the WikiPulse architecture}
+    \label{fig:kientruc}
+\end{figure}
+
+Figure~\ref{fig:kientruc} shows the two processing paths in LIVE
+mode. Spark uses events from Kafka to calculate activity metrics,
+trends, and review priority scores. The revision tracking worker
+reads from Kafka independently of Spark and uses RecentChanges
+to backfill data as needed. A prepared historical dataset initializes
+the revision tracking store. FastAPI provides the dashboard with
+analytics results, metrics from the revision tracking store, and the
+fixed historical dataset. In REPLAY mode, sample data enters Kafka
+to test the analytics path.
+
+Spark queries read directly from Kafka to produce the Bronze and
+Silver datasets. The Silver dataset then serves as input for analysis
+and aggregation.
+
+Cassandra stores the activity aggregates. WikiPulse can store trend
+results, suspicious-edit scores, and event details in either Parquet
+or Cassandra. To make these results available through the API and
+dashboard, WikiPulse must use Cassandra as the storage destination.
+
+\subsection{Technologies Used}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Technologies used in WikiPulse}
+    \label{tab:congnghe}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Technology} & \textbf{Role} \\
+        \midrule
+        Apache Kafka 3.9 & Transports and stores event data \\
+        Apache Spark 3.5 (PySpark) & Processes and analyzes streaming data \\
+        Parquet & Stores data in the Bronze, Silver, and Gold layers \\
+        HDFS (optional) & Stores data and checkpoints \\
+        Apache Cassandra 4.1 & Stores analytics results for queries \\
+        SQLite and PostgreSQL & Host the revision tracking store locally and on EKS, respectively \\
+        Amazon EKS & Runs WikiPulse components in LIVE mode on Kubernetes \\
+        FastAPI & Provides an API for querying analytics results \\
+        Streamlit & Provides the framework for the dashboard \\
+        Docker Compose & Deploys and manages system services \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Data Collection and Replay}
+
+WikiPulse supports two data ingestion modes, LIVE and REPLAY. Both
+send data to the same Kafka topic and share the downstream processing
+components.
+
+WikiPulse builds the Kafka key from the wiki code and page ID. If the
+page ID is missing, it uses the page title. With a fixed partitioning
+configuration, this helps route events for the same page to the same
+partition.
+
+\subsection{Live Data Collection (LIVE)}
+\label{sec:live}
+
+In LIVE mode, the collector maintains an SSE connection to Wikimedia
+EventStreams, receives events, and sends them to Kafka.
+
+The collector tracks Kafka acknowledgments (ACKs). Acknowledgments
+can arrive out of order, so the collector advances its resume
+position only after Kafka acknowledges all preceding events.
+
+For example, the collector receives event A before event B. If the
+ACK for B arrives first, the collector waits for the ACK for A before
+advancing its resume position to B.
+
+After a disconnect, the collector reconnects to EventStreams and
+uses \texttt{Last-Event-ID} to request events from the last acknowledged
+position.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/seq-ack.pdf}
+    \caption{Kafka acknowledgments and reconnection to Wikimedia EventStreams}
+    \label{fig:ack-reconnect}
+\end{figure}
+
+By default, the collector stores its resume position in memory.
+It also supports a persistent checkpoint when configured.
+An interruption can still lead to duplicate or missed events even
+with checkpointing and reconnection.
+
+The collector records its position to resume data collection and
+identify the records Kafka has accepted. The Kafka readers need
+separate positions to resume revision processing.
+Table~\ref{tab:live-progress} distinguishes the three types of progress.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Progress positions for LIVE data}
+    \label{tab:live-progress}
+    \begin{tabularx}{\linewidth}{@{}p{0.29\linewidth}X@{}}
+        \toprule
+        \textbf{Position} & \textbf{Meaning and use} \\
+        \midrule
+        SSE resume position &
+        The acknowledged event ID sent in \texttt{Last-Event-ID}
+        when the collector reconnects. A configured checkpoint
+        preserves the ID across restarts. \\
+        Kafka acknowledgment position &
+        The end of the consecutive sequence of events Kafka has
+        acknowledged. The SQLite ACK ledger on EKS records this
+        position for each partition. \\
+        Revision tracking progress &
+        The Kafka reader for each wiki stores its processed position
+        in PostgreSQL. The collector uses the positions for both wikis
+        to identify old ledger entries it can remove. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Recording one row per ACK makes the ledger grow quickly. On EKS,
+the collector batches new positions and writes them to SQLite every
+5 seconds. When the collector closes the connection gracefully,
+it records the last acknowledged position. If the collector stops
+abruptly between writes, ACKs after the saved position may be absent
+from the ledger. Collection still resumes from the collector's saved
+resume position.
+
+When pruning the ACK ledger, the collector compares timestamps and
+read positions for both wikis in each partition and uses the more
+restrictive limit. The collector skips the pruning pass if progress is missing
+or the data comes from a different Kafka source. It keeps the
+positions at the start and end of each session, along with any
+positions still needed for recovery.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/eks-ack-ledger.pdf}
+    \caption{Writing and pruning collector ACK positions on EKS}
+    \label{fig:eks-ack-ledger}
+\end{figure}
+
+
+\subsection{Historical Data and Continuity Tracking}
+
+WikiPulse combines historical data from MediaWiki History with live
+data from Wikimedia EventStreams. MediaWiki History datasets are
+released periodically and may not cover the period up to the start
+of LIVE collection. WikiPulse uses the RecentChanges API to backfill
+that interval. It also uses the API to backfill gaps caused by
+EventStreams interruptions within the API's retention period.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/data-sources-timeline.pdf}
+    \caption{Coverage and role of each data source in WikiPulse}
+    \label{fig:data-sources-timeline}
+\end{figure}
+
+WikiPulse normalizes the data from MediaWiki History and RecentChanges,
+checks the time ranges, and matches records by wiki code and revision ID.
+It retains conflicting records or intervals for review, excluding them
+from automatic merging. WikiPulse stores the processed historical data
+as a fixed Parquet dataset and uses it to initialize the revision tracking
+store. The store continues to receive new revisions while the Parquet
+dataset stays fixed.
+
+WikiPulse uses \texttt{meta.id} to identify individual EventStreams
+events and remove duplicates. To match revisions across sources,
+it pairs \texttt{revision\_id} with the wiki code. Only events
+with a \texttt{revision\_id} can be matched this way.
+
+Page IDs can be missing because the source omits them or because
+they have yet to be added to the historical records. Revisions without
+a page ID contribute to the total count of recorded revisions. Daily
+and monthly historical page rankings use only revisions with a page ID.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]
+        {so-do/design-history-live-flow.pdf}
+    \caption{How WikiPulse combines historical and live data}
+    \label{fig:history-live-flow}
+\end{figure}
+
+For each wiki, the revision tracking store records a starting point
+$T_{\mathrm{start}}$ and a data continuity boundary $T_x$. The interval
+$[T_{\mathrm{start}},T_x)$ has verified data continuity according to
+WikiPulse's continuity checks.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Data status definitions relative to $T_x$}
+    \label{tab:continuity-status}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Status} & \textbf{Meaning} \\
+        \midrule
+        Full &
+        The interval lies within $[T_{\mathrm{start}},T_x)$ and has passed
+        WikiPulse's continuity checks. The upstream source may still be
+        missing data. \\
+
+        Data &
+        WikiPulse has recorded revisions in the interval after $T_x$.
+        Continuity across the entire interval has yet to be verified. \\
+
+        Gap &
+        There is insufficient information to verify continuity, or
+        WikiPulse has recorded an interruption. Edits may still have
+        occurred during the interval. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/timeline-tx-continuity.pdf}
+    \caption{Example of backfilling data and advancing $T_x$}
+    \label{fig:timeline-tx}
+\end{figure}
+
+In Figure~\ref{fig:timeline-tx}, WikiPulse has recorded revisions
+starting at 10:10 UTC. The interval immediately after $T_x$ is marked
+Gap, so $T_x$ remains at 10:00 UTC. Once the repair worker backfills
+and saves the data for $[10{:}00,10{:}05)$, the interval marked Full
+extends to 10:05 UTC. The interval $[10{:}05,10{:}10)$ remains marked Gap
+and awaits the next recovery cycle.
+
+The Kafka worker reads new records, and a separate repair worker
+backfills data from RecentChanges. The repair worker previously chose
+which intervals to backfill based on records of SSE interruptions.
+Without such a record, it could skip an older gap and leave $T_x$
+at its start. The current procedure backfills the interval starting at $T_x$
+when it is marked Gap, even when the cause is unknown.
+
+The repair worker queries $[T_x,t_{\mathrm{end}})$, where
+\[
+    t_{\mathrm{end}} =
+    \min\bigl(t_{\mathrm{gap,end}}, T_x + 5\,\text{minutes},
+              T_{\mathrm{current}} - 2\,\text{minutes}\bigr).
+\]
+Here, $t_{\mathrm{gap,end}}$ is the end of the gap. The five-minute
+limit keeps each batch small. The two-minute wait
+allows time for new events to appear in the source before the system
+queries that interval. If the query interval ends at or before $T_x$,
+the repair worker waits for the next recovery cycle.
+
+While the repair worker backfills data from RecentChanges, the Kafka
+worker continues to read and store new revisions. The same revision
+can arrive from both sources. To prevent double counting, the revision tracking
+store merges records that share the same wiki code and revision ID.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/flow-tx-continuity.pdf}
+    \caption{Procedure for checking and advancing $T_x$}
+    \label{fig:tx-continuity}
+\end{figure}
+
+\subsection{Data Replay (REPLAY)}
+
+In REPLAY mode, WikiPulse reads data from sample files without
+connecting to Wikimedia EventStreams.
+
+Replay preserves the event identifiers and event times. Operators
+can adjust the replay rate or simulate the timing between events
+in the source data.
+
+This mode lets the team test the system with known inputs and
+expected results and reproduce data processing scenarios.
+
+\subsection{Kafka Configuration and Processing Progress}
+
+The \path{wikipedia.recentchange.raw} topic receives data from
+both LIVE and REPLAY. On EKS, the topic has three partitions,
+a replication factor of 1, and a retention period of seven days.
+
+Each Spark query uses a separate checkpoint. A new query with
+no checkpoint starts reading at \texttt{earliest}. If a valid
+checkpoint exists, Spark resumes from the saved position.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/kafka-progress.pdf}
+    \caption{Progress positions from the collector to Spark}
+    \label{fig:kafka-progress}
+\end{figure}
+
+A Kafka ACK confirms receipt of a record. Spark tracks processing
+separately. The collector's SSE position, a record's Kafka offset,
+and a Spark checkpoint track different stages. A Kafka backlog alone
+cannot establish that the collector lost its connection to
+EventStreams. Once Kafka deletes a record at the end of the
+retention period, the processing component can no longer read it
+from Kafka.
+
+\section{Stream Processing}\label{sec:spark}
+
+\subsection{Data Validation and Normalization}
+
+Spark Structured Streaming receives data from Kafka and processes it
+in the Bronze, Silver, and Gold layers described in
+Chapter~\ref{chap:nen}.
+
+Three independent queries read data from Kafka.
+\begin{itemize}
+    \item \textbf{Bronze Raw} stores every record read from
+    Kafka for inspection and reprocessing as needed.
+
+    \item \textbf{Bronze Invalid} stores invalid records
+    separately with their error details.
+
+    \item \textbf{Silver} filters out invalid records, canary
+    events, and events from wikis outside the monitoring scope.
+    It normalizes the data and deduplicates events by event ID
+    within the configured watermark.
+\end{itemize}
+
+Bronze Raw retains invalid records. Missing wiki codes or page
+titles alone do not make canary events invalid.
+
+Spark Structured Streaming 3.5 does not support chaining multiple
+stateful operations in one query in Update mode~\cite{sparkguide}.
+WikiPulse therefore runs deduplication and aggregation in separate
+queries.
+
+
+Spark saves the normalized and deduplicated Silver data in Parquet.
+Spark queries use these data to aggregate activity, identify trends,
+and assign review priority scores to edits.
+
+Spark updates provisional activity results in Cassandra. Once the
+watermark allows Spark to finalize a window, it writes the results
+to Gold. Spark saves provisional trend results in Cassandra or
+Parquet, depending on the configuration, and writes the finalized
+results to Gold. The deployment configuration also determines whether
+Spark writes review priority scores and event details to Cassandra
+or Parquet.
+
+Spark uses the normalized \path{event_time} to group records into
+windows and apply the watermark. It uses \path{meta.dt} if valid
+and falls back to \path{timestamp} from the source record.
+The collector records the ingestion time in \path{ingested_at}.
+If this field is missing or invalid, Spark uses the Kafka timestamp
+and falls back to the processing time if needed. Ingestion time is
+separate from the event time used for windowing.
+
+\begin{table}[H]
+\centering\small
+\renewcommand{\arraystretch}{1.2}
+\caption{Event normalization rules}
+\label{tab:silver-transform}
+\begin{tabularx}{\linewidth}
+{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Source fields} &
+\textbf{Transformation} &
+\textbf{Handling missing values} \\
+\midrule
+
+\path{meta.dt}, \path{timestamp} &
+Set \path{event_time} from \path{meta.dt}, falling back to
+\path{timestamp} in seconds. &
+Store records without a valid timestamp in Bronze Invalid. \\
+
+\path{meta.id} &
+Use the source ID for \path{event_id}. If missing or empty after
+trimming, generate a fallback ID by hashing a JSON object with
+seven specified fields using SHA-256. &
+The fallback ID excludes ingestion time and the Kafka offset. \\
+
+\path{wiki}, \path{title}, \path{page_id} &
+Normalize the wiki name and page title. Retain the page ID
+from the source event. &
+Store the record in Bronze Invalid if the wiki is missing or
+if both \path{page_id} and a valid page title are missing. \\
+
+\path{length.old}, \path{length.new} &
+Set \path{byte_delta} to the new size minus the old size. &
+Use \path{null} if either size is missing. \\
+
+\path{user}, \path{anon}, \path{bot} &
+Generate \path{user_hash} using salted SHA-256. Retain
+the anonymous editor and bot flags. &
+Set \path{user_hash} to \path{null} for a null, empty, or whitespace-only user
+value. If the bot flag is missing, default to \path{false}. \\
+
+\path{comment}, \path{type} &
+Use the edit summary and event type to identify revert signals. &
+Flag a possible revert only when the available signals support it.
+Silver discards the edit summary text. \\
+
+\bottomrule
+\end{tabularx}
+\end{table}
+
+When \path{meta.id} has no valid value, Spark generates a fallback
+\path{event_id} by hashing a JSON object of seven fields with SHA-256.
+
+\begin{itemize}
+    \item \path{wiki} contains the trimmed, lowercase wiki name.
+    \item \path{page_id} contains the page ID from the source event.
+    \item \path{page_title} contains the trimmed page title.
+    \item \path{revision_new} contains the new revision ID
+    (\path{revision.new}).
+    \item \path{event_time} contains the normalized event time
+    in UTC with microsecond precision.
+    \item \path{event_type} contains the trimmed, lowercase event
+    type and uses \path{unknown} for a null value.
+    \item \path{recentchange_id} contains the top-level \path{id}
+    field from the source JSON.
+\end{itemize}
+
+Spark retains null fields when generating the JSON so that
+fields without a value remain in the data being hashed.
+
+Spark hashes editor information separately to generate
+\path{user_hash} as follows.
+
+\[
+\text{user\_hash}
+=
+\operatorname{SHA256}
+(\text{user\_hash\_salt} \; || \; \text{\textquotedbl\textbar\textquotedbl} \; || \; \text{user})
+\]
+
+Spark uses \path{trim(user)} to check whether the value is empty
+and uses the original \path{user} value when hashing. If the user
+value is null, empty, or contains only whitespace, Spark sets
+\path{user_hash} to null.
+
+If \path{page_id} is missing but the page title is valid, Spark
+keeps the event in Silver with a null \path{page_id} and removes
+leading and trailing whitespace from \path{page_title}. In the
+analytics path, Spark adds \path{page_key} to group events by page.
+It uses the string representation of \path{page_id} when available.
+If the ID is missing, Spark prefixes the page title with \path{title:}.
+
+For example, a page on \path{enwiki} with
+\path{page_title = "Example page"} and \path{page_id = null} gets
+the analytics key \path{title:Example page}. Spark adds
+\path{page_key} only in the analytics path. The Silver schema retains
+\path{page_id}, and \path{page_key} neither belongs to that schema
+nor replaces \path{page_id}. Spark does not query Wikipedia for the page ID.
+It groups results by both wiki and \path{page_key}, so pages with
+the same title on different wikis remain separate.
+
+For \path{ingested_at}, Spark uses the collector's timestamp when
+available, followed by the Kafka timestamp and then the processing
+time. Spark sets \path{processed_at} when it processes the event.
+These fields distinguish ingestion time from processing time, while
+\path{event_time} retains the source event time.
+
+Consider an anonymous, non-bot edit with \path{byte_delta=-500}
+and a revert signal. Under the default rules, the event receives
+30 points for deleting at least 500 bytes, 20 points for the revert
+signal, and 10 points for being an anonymous non-bot edit.
+Its review priority score is 60.
+
+\begin{table}[H]
+\centering\small
+\renewcommand{\arraystretch}{1.2}
+\caption{Spark queries and their output destinations}
+\label{tab:spark-queries}
+\begin{tabularx}{\linewidth}
+{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.15\linewidth}@{}}
+\toprule
+\textbf{Query} &
+\textbf{Input and processing} &
+\textbf{Output destination} &
+\textbf{Mode} \\
+\midrule
+
+Bronze Raw &
+Stores raw events from Kafka. &
+Parquet (Bronze Raw). &
+Append \\
+
+Bronze Invalid &
+Stores invalid records from Kafka with their error details. &
+Parquet (Bronze Invalid). &
+Append \\
+
+Silver &
+Validates, normalizes, and deduplicates records from Kafka. &
+Parquet (Silver). &
+Append \\
+
+Activity Update &
+Aggregates activity from Silver over one-minute windows. &
+Cassandra. &
+Update \\
+
+Activity Append &
+Stores finalized activity results from Silver. &
+Gold (Parquet). &
+Append \\
+
+Trends Update &
+Calculates trends from Silver over five-minute windows with
+a one-minute slide interval. &
+Cassandra or a batch Parquet writer. &
+Update \\
+
+Trends Append &
+Stores finalized trend results from Silver. &
+Gold (Parquet). &
+Append \\
+
+Edits and event details &
+Scores edits and stores event details from Silver. &
+Cassandra or Parquet, depending on the configuration. &
+Append \\
+
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Each query uses a separate checkpoint to store its read position
+and processing state for recovery after a Spark interruption.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/design-event-flow.pdf}
+    \caption{Data processing flow in Spark Structured Streaming}
+    \label{fig:hoatdong}
+\end{figure}
+
+\subsection{Activity Metrics and Trends}
+
+\textbf{Activity metrics.}
+WikiPulse aggregates activity for each Wikipedia edition in
+one-minute windows. It calculates the following metrics.
+
+\begin{itemize}
+    \item Total events.
+    \item Edits.
+    \item Page creation events.
+    \item Anonymous edits.
+    \item Bot edits.
+\end{itemize}
+
+\textbf{Trend detection.}
+WikiPulse ranks pages by editing activity using a five-minute sliding
+window with a one-minute slide interval. When extended windows are
+enabled, the system also computes 15-, 30-, and 60-minute windows
+in separate queries that run concurrently. For each page, it
+calculates three metrics.
+
+\begin{itemize}
+    \item Number of edits.
+    \item Estimated number of distinct editors.
+    \item Sum of the absolute changes in content size, in bytes.
+\end{itemize}
+
+WikiPulse combines the three normalized metrics into a trend score.
+A higher score indicates more notable editing activity during the
+selected interval.
+
+With the default configuration, each page's trend score uses the
+edit count ($e$), the estimated number of editors ($u$), and the
+sum of the absolute changes in content size in bytes ($b$).
+
+\[
+ S = 0.50\min(e/50,1) + 0.25\min(u/20,1)
+     + 0.25\min(b/10000,1).
+\]
+The formula gives the edit count the greatest weight. The other two
+terms account for participation and the size of changes. Capping
+each term's normalized value at 1 prevents an unusually large value
+from dominating the score. The thresholds and weights are default
+configuration parameters. WikiPulse estimates the number of editors
+with \texttt{approx\_count\_distinct} on the hashed identifiers,
+excluding missing values. For example, if $e=25$, $u=10$, and
+$b=5000$, the page's trend score is $0.50$.
+
+WikiPulse updates results after each micro-batch that produces changes.
+In \texttt{Update} mode, Spark passes the results to
+\texttt{foreachBatch}. Spark updates them in Cassandra or writes
+them to a Parquet directory identified by \texttt{batch\_id}.
+On retry, the Parquet writer overwrites the directory for that batch.
+A separate \texttt{Append} query writes results to Gold when the
+watermark finalizes them. An edit at 10:04 can appear in both the
+10:00--10:05 and 10:01--10:06 windows, so adding the two windows
+would count that edit twice.
+
+\subsection{Review Priority Scoring for Edits}
+\label{sec:risk-scoring}
+
+WikiPulse uses a rule-based scoring method (V1) to help patrollers
+decide which edits to review first. We also test a scoring method
+based on changes in content size (V2) and two machine learning
+models to compare their ranking performance.
+
+\textbf{V1 scoring method.}
+V1 scores only edit events. It adds the points for each condition
+met in Table~\ref{tab:risk-score}. Ranking an edit near the top
+helps patrollers decide what to review first. A signal such as a large deletion can also occur when an editor
+removes incorrect information.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{V1 review priority scoring rules}
+    \label{tab:risk-score}
+    \begin{tabularx}{\linewidth}{@{}Xr@{}}
+        \toprule
+        \textbf{Condition} & \textbf{Points added} \\
+        \midrule
+        Revision size decreases by at least 500 bytes & 30 \\
+        A revert signal matches an English-language rule & 20 \\
+        The edit is anonymous and was not made by a bot & 10 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+With the three default rules, the highest score an edit can receive
+is 60. The system also applies a configurable score cap, which
+defaults to 100 and limits the score when the configured rules
+change. Large deletions receive the most points because they can
+affect a substantial amount of content. A revert signal indicates
+that the edit under review may restore content. Anonymity accounts
+for a small part of the total score.
+
+WikiPulse looks for revert signals at the start of the edit summary
+using case-insensitive patterns such as \texttt{revert},
+\texttt{undo revision}, and \texttt{rollback}. A condition
+contributes points only when the available information establishes
+that the condition is met.
+
+\textbf{V2 scoring method.}
+The same decrease in size can remove most of a short article and
+only a small part of a long one. V2 therefore combines the absolute
+and relative changes in size between two revisions.
+Figure~\ref{fig:scoring-v1-v2} compares two decreases of 500 bytes
+using only the size signal.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/scoring-v1-v2.pdf}
+    \caption{Comparison of the V1 and V2 scoring methods}
+    \label{fig:scoring-v1-v2}
+\end{figure}
+
+Let $L_0$ and $L_1$ be the revision sizes in bytes before and
+after the edit, respectively. The formulas below define the absolute
+change $d$ and the relative change $r$.
+
+\[
+    d = |L_1 - L_0|
+\]
+
+\[
+    r = \frac{d}{L_0} \times 100\%
+\]
+
+V2 considers only edits in the article namespace
+(\texttt{namespace 0}) with valid size information, where
+$L_0 > 0$ and $L_1 \geq 0$. Edits with too little data for
+scoring are recorded separately.
+
+Table~\ref{tab:risk-score-v2} lists the rules V2 uses to assign
+review priority scores.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \caption{V2 review priority scoring rules}
+    \label{tab:risk-score-v2}
+    \begin{tabularx}{\linewidth}{@{}lXr@{}}
+        \toprule
+        \textbf{Change} & \textbf{Condition} & \textbf{Points} \\
+        \midrule
+
+        Decrease &
+        $L_0 \geq 300$, $L_1 \leq 100$, and $r \geq 80\%$ &
+        70 \\
+
+        Decrease &
+        $d \geq 300$ and $r \geq 70\%$ &
+        55 \\
+
+        Decrease &
+        $(d \geq 500 \land r \geq 30\%)$ or
+        $(d \geq 3\,000 \land r \geq 15\%)$ &
+        40 \\
+
+        Decrease &
+        $(d \geq 1\,000 \land r \geq 10\%)$ or
+        $(d \geq 5\,000 \land r \geq 5\%)$ &
+        25 \\
+
+        Decrease &
+        $d \geq 20\,000$ &
+        15 \\
+
+        Increase &
+        $d \geq 20\,000$ and $r \geq 10\%$ &
+        20 \\
+
+        Increase &
+        $d \geq 5\,000$ and $r \geq 50\%$ &
+        15 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Where V1 sums the points for every matching rule, V2 uses the
+highest score among the matching rules. An edit with sufficient
+data receives 0 points if it matches no rule.
+
+V2 retains the anonymous, bot, and minor edit flags and revert
+signals for reviewers. Only the size rules contribute to the score.
+In the experiment, we use a threshold of 40 points to count alerts.
+Section~\ref{sec:scoring-benchmark} presents the comparison between
+V1 and V2.
+
+\textbf{Machine learning methods.}
+We test two ranking methods on historical data. Logistic regression
+tests whether features available at the time of an edit predict
+whether it will be reverted within 48 hours. Isolation Forest tests
+whether unusual changes in revision size help place edits requiring
+review at the top of the list. We train each model separately for
+\texttt{enwiki} and \texttt{viwiki}.
+
+Both models use features based on the pre-edit revision size,
+the number of bytes added or removed, and the relative size change.
+Table~\ref{tab:scoring-ml-methods} describes each model.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Machine learning models evaluated}
+    \label{tab:scoring-ml-methods}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Model} &
+        \textbf{Learning method} &
+        \textbf{Interpretation of score} \\
+        \midrule
+
+        Logistic Regression &
+        Supervised learning with labels for content restoration
+        within 48 hours. It also uses the minor and anonymous edit
+        flags and revert signals available for the edit being scored. &
+        Predicted likelihood of content restoration within 48 hours. \\
+
+        Isolation Forest &
+        Unsupervised learning from revision size features. &
+        How unusual the size change is relative to the training data. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+We tested V2 and the machine learning models locally. They have
+yet to be integrated into live processing. The dashboard currently
+uses V1 to rank edits for review. Section~\ref{sec:scoring-ml}
+presents the machine learning results.
+
+\section{Storage and Recovery}
+
+\subsection{Data Storage Design}
+
+WikiPulse uses several storage systems for different purposes.
+
+\begin{itemize}
+    \item \textbf{Parquet} stores Bronze, Silver, and Gold data
+    for analysis, inspection, and reprocessing. The deployment
+    configuration determines whether the files reside on the local
+    file system or HDFS.
+
+    \item \textbf{Cassandra} stores activity metrics for API
+    queries. Depending on the configuration, it also stores trend
+    results, review priority scores, and event details.
+
+    \item The \textbf{revision tracking store} keeps revisions and
+    a separate $T_x$ for each wiki in SQLite in the local environment.
+    The Amazon EKS deployment uses PostgreSQL. WikiPulse keeps the
+    fixed historical dataset in separate Parquet files for queries.
+\end{itemize}
+
+WikiPulse organizes Parquet data in directories by date and hour
+to reduce the amount of data read by time-based queries.
+
+In the local environment, each wiki uses a separate SQLite store.
+The \texttt{state} table stores the data coverage, $T_x$, and the
+data generation. The \texttt{revisions} table stores revisions
+by \texttt{(wiki, revision\_id)}, along with the timestamp, page ID,
+and data source. Indexes on wiki and time support range queries.
+
+The \texttt{minutes} table stores minute-level aggregates, and
+\texttt{offsets} tracks Kafka processing progress. WikiPulse stores
+conflicts and intervals under reconciliation separately. The
+SQLite file resides on a storage volume independent of the process,
+so it survives process restarts. Other deployments must persist
+both data and checkpoints.
+
+The Cassandra tables support the queries the dashboard needs.
+Table~\ref{tab:cassandra-schema} lists their key structures.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \caption{Cassandra table key structures}
+    \label{tab:cassandra-schema}
+    \begin{tabularx}{\linewidth}{
+        @{}>{\raggedright\arraybackslash}p{0.40\linewidth}
+        >{\raggedright\arraybackslash}X
+        >{\raggedright\arraybackslash}X@{}
+    }
+        \toprule
+        \textbf{Table name} &
+        \textbf{Partition key} &
+        \textbf{Clustering key} \\
+        \midrule
+
+        \path{wiki_activity_by_window} &
+        \path{wiki} &
+        \path{window_start} ($\downarrow$) \\
+
+        \path{page_trends_by_window} &
+        (\path{wiki}, \path{window_start}) &
+        \path{page_key} \\
+
+        \path{trend_windows_by_wiki} &
+        \path{wiki} &
+        \path{window_start} ($\downarrow$) \\
+
+        \path{page_trends_by_duration} &
+        (\path{wiki}, \path{duration_minutes}, \path{window_start}) & \path{page_key} \\
+
+        \path{trend_windows_by_duration} &
+        (\path{wiki}, \path{duration_minutes}) & \path{window_start} ($\downarrow$) \\
+
+        \path{page_activity_by_minute} &
+        (\path{wiki}, \path{page_key}, \path{event_day}) & \path{window_start} \\
+
+        \path{suspicious_edits_by_bucket} &
+        (\path{wiki}, \path{bucket_start}) &
+        \path{event_id} \\
+
+        \path{suspicious_buckets_by_wiki} &
+        \path{wiki} &
+        \path{bucket_start} ($\downarrow$) \\
+
+        \path{events_by_id} &
+        \path{event_id} &
+        None \\
+
+        \bottomrule
+    \end{tabularx}
+
+    \vspace{0.2cm}
+    {\footnotesize
+    The $\downarrow$ symbol indicates descending sort order.}
+\end{table}
+
+
+The \path{page_trends_by_duration} and
+\path{trend_windows_by_duration} tables support trend queries for
+15-, 30-, and 60-minute windows. The first stores trends for each page,
+and the second lists windows with data for each wiki and window
+length. Separate tables store five-minute trend results.
+
+The \path{page_activity_by_minute} table stores activity per page
+and minute. Each record has a time to live (TTL) of 24 hours from
+the write.
+
+For example, when the API receives a request for the top 20 trending
+pages over 30 minutes, it looks up the relevant window in
+\path{trend_windows_by_duration} and reads the corresponding
+partition in \path{page_trends_by_duration}. The data access layer
+caps reads at 5,000 rows. The API returns an error if a query needs more rows, so users
+receive no partial results.
+
+Cassandra's storage order does not rank rows by trend score. After
+reading the rows, the data access layer filters by namespace and sorts
+by descending trend score, then by descending edit count, then by
+ascending \path{page_key}. It takes the first 20 rows after sorting.
+The 5,000-row limit counts rows read from Cassandra. The query
+returns up to 20 ranked rows.
+
+Writes of aggregate results to Cassandra use upserts. Each upsert
+inserts or replaces the value at a given key. For example, writing
+5 twice to the same key leaves the value at 5. If the next calculation
+produces 7, the value becomes 7. Upserts prevent repeated writes of
+the same result from inflating totals. Exactly-once processing
+across the pipeline remains outside this guarantee.
+
+The \path{wiki_activity_by_window} table stores activity aggregates
+by wiki and time window. It orders windows from newest to oldest
+to support queries for recent data.
+
+Two tables support lookups for trend results and edits requiring
+review.
+
+\begin{itemize}
+    \item \path{trend_windows_by_wiki} lists windows with trend
+    results.
+
+    \item \path{suspicious_buckets_by_wiki} lists intervals that
+    contain edits requiring review.
+\end{itemize}
+
+These tables help the API identify the partitions to read for a
+time range.
+
+The \path{events_by_id} table lets the API look up event details
+by event ID. Records in this table have a TTL of seven days.
+
+\subsection{Recovery After Interruptions}
+
+Each Spark Structured Streaming query uses a separate checkpoint
+to store processing progress and query state. When Spark restarts,
+a query can resume from its checkpoint if the checkpoint remains
+valid and the input data remain available.
+
+Spark writes results to Cassandra using deterministic keys.
+Reprocessing a micro-batch with the same keys and values produces
+no duplicate records because the writes use upserts.
+
+Spark writes to Parquet and Cassandra independently. The two
+storage systems share no transaction mechanism, so WikiPulse
+cannot guarantee exactly-once writes across both destinations.
+
+\section{API Design and Data Protection}
+
+\subsection{API Functions}
+
+The API uses FastAPI to connect the data stores to the dashboard.
+It receives queries and returns results as JSON.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Main API functions}
+    \label{tab:api}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Function} & \textbf{Data provided} \\
+        \midrule
+        Activity & Activity metrics over time \\
+        Trends & Pages ranked by trend score \\
+        Suspicious Edits & Edits prioritized for review \\
+        Event Details & Details of an individual event \\
+        System Status & Operational status of the API and Cassandra \\
+        Revision History & Revision counts over time, the boundary $T_x$, and the Full, Data, and Gap statuses \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The API reads minute and hour metrics for LIVE mode from Cassandra.
+On Amazon EKS, a scheduled Spark job produces hourly aggregates
+from Silver and writes them to Cassandra. Overview reads metrics
+for the selected interval and the preceding period. Trending reads
+page rankings and edit counts by hour. Historical queries read
+from the revision tracking store or the fixed historical Parquet
+dataset. The revision tracking store uses SQLite locally and
+PostgreSQL on Amazon EKS.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{API endpoints for historical queries}
+    \label{tab:history-endpoints}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+        \toprule
+        \textbf{Function} &
+        \textbf{Path and main parameters} &
+        \textbf{Data source} \\
+        \midrule
+
+        Revision metrics &
+        \path{/api/v2/history/continuous-revisions}
+        \newline
+        \texttt{wiki, start, end, period} &
+        SQLite (local)\newline
+        PostgreSQL (EKS) \\
+
+        Page rankings &
+        \path{/api/v2/history/continuous-pages}
+        \newline
+        \texttt{wiki, start, end, limit} &
+        SQLite (local)\newline
+        PostgreSQL (EKS) \\
+
+        Revision metrics from the fixed dataset &
+        \path{/api/v1/history/revisions}
+        \newline
+        \texttt{wiki, start, end, period} &
+        Parquet \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+In the daily or monthly view, Overview shows recorded revision counts
+and the data status for each period. Trending ranks pages by the
+number of revisions with a page ID. Revision History displays data
+from the revision tracking store separately from the fixed historical
+dataset.
+
+The hourly views in Overview and Trending read aggregates Spark
+produces from Silver and stores in Cassandra. The minute views
+use the same data store.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/design-dashboard-sources.pdf}
+    \caption{Data sources for the dashboard pages}
+    \label{fig:dashboard-sources}
+\end{figure}
+
+\subsection{Query and Error Handling}
+
+The API validates parameters before running a query. It
+distinguishes a successful query with no results from a service
+outage or error.
+
+For some queries, the system limits reads to 5,000 records. If a
+query exceeds this limit, the API returns an error to avoid
+presenting incomplete results.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{so-do/api-request.png}
+    \caption{Steps in handling a page ranking request}
+    \label{fig:api-request}
+\end{figure}
+
+The API returns HTTP 200 for a successful query, including a query
+that finds no results. Invalid parameters produce HTTP 422.
+A request for a missing object can produce HTTP 404. If the data
+source is unavailable or the query exceeds the read limit, the API
+returns the corresponding error, including HTTP 503.
+
+Some endpoints also report when the response was generated, the
+processing mode, and the data version. The response timestamp
+identifies when the API generated the response. The last data update
+may have occurred at a different time.
+
+\subsection{Protecting User Information}
+
+Raw Wikimedia data can include account names, IP addresses, and edit
+summaries. WikiPulse applies the following measures to limit disclosure
+of personal information.
+
+\begin{itemize}
+    \item The Bronze layer retains raw data for inspection and
+    reprocessing as needed.
+
+    \item The Silver layer hashes editor identifiers with a salt
+    and discards the original edit summaries.
+
+    \item The analytics API omits account names, IP addresses, original
+    edit summaries, and editor hashes as separate fields. User page
+    titles can still contain account names or IP addresses.
+\end{itemize}
+
+These measures limit the personal information shown on the dashboard.
+They do not guarantee full anonymity. User authentication and access
+authorization are outside the scope of this version.
+
+\section{Dashboard Design}
+
+The Streamlit dashboard has five pages for monitoring Wikipedia
+editing activity. The screenshots use pseudonyms for account names.
+
+\paragraph{Overview.}
+Overview summarizes activity for the selected Wikipedia edition
+with counts of events, edits, and new pages, along with charts of
+activity over time. The hourly view uses the same charts as the
+minute view and groups the data by UTC hour. The four metrics at
+the top of the page are total events, total edits, new pages, and
+average edits per hour with data. Each metric can show the percentage
+change from the immediately preceding period of equal length. The
+dashboard shows this percentage only if both periods have data for
+every hour and the previous period's value is nonzero.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{overview_minute.png}
+    \caption{Minute-level Overview with metrics and activity over time}
+    \label{fig:overview-minute}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{overview_minute_2.png}
+    \caption{Activity breakdown and edit characteristics on Overview}
+    \label{fig:overview-minute-breakdown}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{overview_day.png}
+    \caption{Recorded revision counts and data status by day on Overview}
+    \label{fig:overview-day}
+\end{figure}
+
+\paragraph{Trending.}
+Trending lists pages with notable editing activity. The minute
+and hour views rank pages by trend score. Users can filter by
+namespace, choose how many pages to display, and view charts of
+editing activity for individual pages. The daily and monthly
+views rank pages by the number of revisions with a page ID.
+
+In the hourly view, Overview and Trending offer intervals of 2, 4,
+8, 16, and 24 hours, with 2 hours selected by default. The selected
+interval ends at the latest UTC hour boundary published by the
+aggregation job.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{trending_minute_report.png}
+    \caption{Pages ranked by trend score}
+    \label{fig:trending-minute}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{trending_minute_2.png}
+    \caption{Editor participation and minute-by-minute editing activity}
+    \label{fig:trending-minute-activity}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{trending_minute_3_report.png}
+    \caption{Page rankings and details on Trending}
+    \label{fig:trending-minute-detail}
+\end{figure}
+
+\paragraph{Suspicious Edits.}
+Suspicious Edits lists edits prioritized for review, their review
+priority scores, and the signals used to calculate those scores.
+Users can view details for each event.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{suspicious_edit.png}
+    \caption{Filters and score distribution on Suspicious Edits}
+    \label{fig:suspicious-edits-filters}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{suspicious_edit_2_report.png}
+    \caption{Edits prioritized for review}
+    \label{fig:suspicious-edits-list}
+\end{figure}
+
+\paragraph{Revision History.}
+Revision History shows $T_x$, the continuity lag, and the count of
+recorded revisions. The charts \textit{Continuity Timeline} and
+\textit{Recorded Revisions over Time} share a UTC axis and both mark
+$T_x$. The first shows intervals
+marked Full, Data, and Gap. The second counts recorded revisions
+in each period.
+
+WikiPulse selects the display range automatically and ends it at
+the time the API reads the status. The range includes the entire
+interval after $T_x$ and extends before $T_x$ by one-quarter of
+the continuity lag. If the range is long enough and the store
+contains enough earlier data, Full occupies about 20\% of the
+chart's width. When needed, the display extends further back to
+cover 60 minutes, within the range available in the store. The
+dashboard groups revisions by minute for ranges of up to 2 hours,
+by hour for ranges of more than 2 hours and up to 14 days, and by
+day for longer ranges.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{revision_history_with_gap.png}
+    \caption{The two Continuity LIVE charts show Full, Data, Gap, and $T_x$}
+    \label{fig:revision-history-live}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Dashboard pages and time options}
+    \label{tab:dashboard-pages}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Page} &
+        \textbf{Time unit or range} &
+        \textbf{Information shown} \\
+        \midrule
+
+        Overview & Minute, hour, day, month &
+        Activity metrics by minute or hour. Revision counts and data
+        status by day or month. \\
+
+        Trending & Minute, hour, day, month &
+        Rankings by trend score for minutes or hours and by revision
+        count for days or months. \\
+
+        Suspicious Edits & 1, 5, 10, or 15 minutes &
+        Edits prioritized for review \\
+
+        Revision History & Custom range &
+        Revision counts and data status over time \\
+
+        System Status & 15, 30, or 60 minutes &
+        Service status and history of checks during the session \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The dashboard sends HTTP requests to the API and receives JSON
+for the selected wiki and time range. When automatic refresh is
+on, the dashboard requests fresh data every 60 seconds. The dashboard
+remembers whether automatic refresh is paused on Suspicious Edits
+during the Streamlit session.
+
+\paragraph{System Status.}
+System Status displays the operational status of the API and
+Cassandra. Viewers can check service health when the dashboard
+cannot retrieve data.
+
+\section{System Deployment}
+
+We deploy WikiPulse with Docker Compose for local development,
+testing, and operation. We run the system in LIVE mode on Amazon
+EKS to provide analytics and historical data through the dashboard.
+
+\subsection{Docker Compose Deployment}
+
+Docker Compose runs WikiPulse components, including Kafka, Spark,
+Cassandra, FastAPI, and Streamlit, in containers that communicate
+over a Docker network. Viewers access the dashboard in a web
+browser.
+
+Figure~\ref{fig:docker-deployment} shows how Docker Compose
+organizes the components and storage volumes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]
+        {so-do/design-deployment.pdf}
+    \caption{WikiPulse deployment with Docker Compose}
+    \label{fig:docker-deployment}
+\end{figure}
+
+In LIVE mode, the collector receives live data from Wikimedia
+EventStreams. In REPLAY mode, a replay producer sends sample data.
+Both modes share the downstream processing and storage components.
+
+Data and checkpoints persist independently of the processing
+containers, so the system can reuse them after a container restart.
+
+\subsection{Amazon EKS Deployment}
+
+We use Docker Compose for local development and testing. For LIVE
+operation, we chose Amazon EKS to run services on Kubernetes,
+update components individually, and keep data across restarts.
+Amazon EKS manages the Kubernetes control plane. In the tested
+configuration, two application hosts run in the same Availability Zone.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{so-do/eks-infrastructure.pdf}
+    \caption{Infrastructure for the WikiPulse deployment on Amazon EKS}
+    \label{fig:eks-infrastructure}
+\end{figure}
+
+Figure~\ref{fig:eks-infrastructure} shows the infrastructure at a
+high level. Figure~\ref{fig:eks-deployment} shows how services
+exchange data and serve the dashboard.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]
+        {so-do/eks-deployment.pdf}
+    \caption{WikiPulse deployment on Amazon EKS}
+    \label{fig:eks-deployment}
+\end{figure}
+
+Browser traffic passes through HAProxy to Traefik, which routes it
+to the dashboard. The browser maintains the Streamlit session over
+WebSocket. The dashboard queries the API over HTTP and receives
+JSON results.
+
+The LIVE pipeline uses the system's data collection and processing
+architecture. The collector receives events from Wikimedia EventStreams
+and forwards them to Kafka. Spark processes the data before writing
+the results to Cassandra. The API uses CQL to query Cassandra and
+serve the results to the dashboard.
+
+The collector stores connection logs and ACK positions in SQLite
+on a dedicated EBS volume. For each wiki, a worker reads from
+Kafka, writes revisions, and saves its read position in PostgreSQL.
+When $T_x$ reaches an interval marked Gap, the repair worker
+queries the RecentChanges API starting at $T_x$ as shown in
+Figure~\ref{fig:tx-continuity}. The API reads PostgreSQL to return
+revision counts, $T_x$, and the Full, Data, and Gap statuses.
+The Publication tab serves the fixed historical dataset from Parquet.
+
+The system mounts persistent storage through Persistent Volume
+Claims (PVCs) to preserve data and read positions when pods restart.
+Table~\ref{tab:eks-workloads} summarizes the main components in the
+tested configuration.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Components and persisted data on Amazon EKS}
+    \label{tab:eks-workloads}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Component} & \textbf{Runtime configuration} &
+        \textbf{Data to persist} \\
+        \midrule
+        Collector & One collection process in LIVE mode &
+        SQLite ACK ledger on a dedicated PVC. \\
+        Kafka and Cassandra & One instance per service &
+        Kafka retains events for rereading. Cassandra stores analytics
+        results. Each service has a dedicated PVC. \\
+        Spark & One driver processes data &
+        Parquet data and query checkpoints on the Spark PVC. \\
+        Revision tracking & Independent Kafka readers and repair
+        workers for each wiki &
+        PostgreSQL stores revisions, $T_x$, and read positions.
+        The database has a dedicated PVC. \\
+        API and dashboard & Application services in the cluster &
+        The API reads the data stores. The dashboard queries the API
+        for the data it displays. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+For a version update, we deploy the image of the component being
+updated and check that requests reach the service. We can test revision tracking
+recovery by restoring a PostgreSQL backup into a test database and
+comparing $T_x$, read positions, and revision counts for a sample
+interval.

@@ -1,0 +1,368 @@
+\chapter{Theoretical Background and Technologies}\label{chap:nen}
+
+\section{Stream Processing}\label{sec:luong}
+
+With a fixed dataset, the input is already available. Stream processing
+receives and processes a continuous flow of events, so results can be
+updated as new data becomes available.
+
+Stream processing distinguishes between two kinds of time.
+
+\begin{itemize}
+    \item \textbf{Event time} is when an event occurs at its source,
+    such as when an edit is saved on Wikipedia.
+
+    \item \textbf{Processing time} is when the system processes the
+    event.
+\end{itemize}
+
+Transmission delays and connection interruptions can cause events to
+arrive late, arrive out of order, or appear more than once, as shown
+in Figure~\ref{fig:eventtime}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-01-event-time.pdf}
+    \caption{Event order by event time and processing time}
+    \label{fig:eventtime}
+\end{figure}
+
+If statistics are based on processing time, an edit made at 10:00
+and processed at 10:02 counts toward the statistics for 10:02. The
+results may then misrepresent when the editing activity took place.
+
+WikiPulse therefore aggregates data by event time. It also needs to
+handle late-arriving events, duplicate records, and invalid data.
+
+\section{Wikimedia EventStreams as a Data Source}
+
+Wikimedia EventStreams provides event streams from Wikimedia
+projects~\cite{eventstreams}. WikiPulse uses the \texttt{recentchange}
+stream to collect events for edits, page creations, and other changes
+on Wikipedia.
+
+The service sends data in JSON format using the Server-Sent Events
+(SSE) protocol. A server can send a continuous stream of data to a
+client over a single HTTP connection, so the client does not need to
+send a new request for each event.
+
+Table~\ref{tab:recentchange} lists the main fields used for analysis.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Main fields in the recentchange stream}
+    \label{tab:recentchange}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Field} & \textbf{Meaning}
+        & \textbf{Use} \\
+        \midrule
+        \texttt{meta.id} & Event identifier
+        & Remove duplicate records \\
+
+        \texttt{timestamp} & Time of the change
+        & Calculate statistics over time \\
+
+        \texttt{wiki} & Wiki code, such as enwiki or viwiki
+        & Group data by source \\
+
+        \texttt{title} & Page title
+        & Analyze editing trends \\
+
+        \texttt{type} & Type of change
+        & Classify and count events \\
+
+        \texttt{length} & Content size before and after the edit
+        (bytes)
+        & Calculate the size change \\
+
+        \texttt{user} & Information about the editor
+        & Calculate editor statistics \\
+
+        \texttt{bot} & Indicator of bot activity
+        & Calculate bot activity statistics \\
+
+        \texttt{comment} & Edit summary
+        & Identify signs of a revert \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Wikimedia also sends canary events to monitor the event stream.
+These events must be excluded from statistics and analysis.
+
+After a connection interruption, EventStreams supports resuming from
+a saved position. Reconnecting can deliver duplicate events, so the
+system needs to identify and remove them.
+
+\section{Apache Kafka}
+
+Apache Kafka is a distributed platform for transmitting and storing
+event data. It is widely used in stream processing
+systems~\cite{kreps2011}.
+
+Kafka uses the following concepts.
+
+\begin{itemize}
+    \item A \textbf{producer} sends data to Kafka.
+
+    \item A \textbf{topic} stores records about a common subject.
+
+    \item A \textbf{partition} is a subdivision of a topic. Partitions
+    allow data to be stored and processed in parallel.
+
+    \item An \textbf{offset} identifies a record's position within a
+    partition and is used to determine where to read.
+
+    \item A \textbf{consumer} reads data from Kafka.
+\end{itemize}
+
+Kafka appends new records to each partition. It guarantees record
+order within each partition. Across the topic as a whole, records
+from different partitions have no guaranteed order. A producer can
+use a key to route records to the appropriate partitions.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-02-kafka.pdf}
+    \caption{How Apache Kafka transfers data}
+    \label{fig:kafka}
+\end{figure}
+
+In a traditional queue, records are removed once read. Kafka retains
+records according to its retention policy, so consumers can reread
+them while they are still available.
+
+In WikiPulse, Kafka sits between the collector and Spark Structured
+Streaming. This allows data collection and processing to run
+independently.
+
+\section{Spark Structured Streaming}
+
+Spark Structured Streaming is a stream processing engine built on
+Spark SQL. It continuously queries, filters, and aggregates
+data~\cite{armbrust2018}.
+
+\subsection{Micro-Batch Processing}
+
+Spark Structured Streaming treats a data stream as a table that
+grows continuously, with each new event adding a row.
+
+Spark can group incoming events into small batches called
+micro-batches. Each micro-batch updates the results using the new
+data and, for stateful queries, the previous processing state.
+
+A trigger controls when Spark starts each micro-batch. WikiPulse
+sets the trigger interval to 10 seconds. If processing takes longer
+than that interval, the next micro-batch waits for the current one
+to finish.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-03-microbatch.pdf}
+    \caption{Micro-batch processing in Spark Structured Streaming}
+    \label{fig:microbatch}
+\end{figure}
+
+Spark uses checkpoints to save processing progress and state,
+including the Kafka offsets it has read and intermediate
+aggregation results. After an interruption, Spark can restore its
+state from the checkpoint and resume processing if the required
+data is still available.
+
+\subsection{Time Windows and Watermarks}
+
+Stream processing groups events into time windows for aggregation.
+To count edits per minute, for example, WikiPulse uses one-minute
+windows based on event time.
+
+Events can arrive out of order, so a window can still receive data
+after its time interval has ended. Spark Structured Streaming uses
+a watermark to determine when it can finalize results and release
+the processing state for older windows~\cite{akidau2015}.
+
+The watermark is calculated as follows.
+
+\[
+    W = t_{\max} - \Delta t
+\]
+
+\begin{itemize}
+    \item $W$ is the watermark.
+    \item $t_{\max}$ is the latest event time observed so far.
+    \item $\Delta t$ is the configured delay threshold.
+\end{itemize}
+
+For example, with a delay threshold of 10 minutes and a maximum
+event time of 00:12:10, the watermark is 00:02:10. When the watermark
+reaches that point, the window from 00:00 to 00:01 is eligible for
+finalization, as shown in Figure~\ref{fig:watermark}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-04-watermark.pdf}
+    \caption{Watermark with a 10-minute delay threshold}
+    \label{fig:watermark}
+\end{figure}
+
+Spark updates the watermark based on the event times it observes
+during processing. Wall-clock time alone does not advance it. Events
+that arrive too late may be excluded from the aggregation.
+
+A larger delay threshold lets Spark accept more late-arriving
+events, but requires it to retain processing state longer. WikiPulse
+uses a delay threshold of 10 minutes.
+
+\subsection{Output Modes}
+
+Spark Structured Streaming provides three output modes. Append,
+Update, and Complete each govern which query results Spark emits
+after a micro-batch~\cite{sparkguide}.
+
+WikiPulse uses Update to refresh statistics in real time and Append
+to store finalized results.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{Output modes used in WikiPulse}
+    \label{tab:chedo}
+    \begin{tabularx}{\linewidth}{@{}lXX@{}}
+        \toprule
+        \textbf{Mode} & \textbf{Output behavior}
+        & \textbf{Use in WikiPulse} \\
+        \midrule
+
+        Update & Emits new or changed result rows after each
+        micro-batch.
+        & Updates statistics on the dashboard. \\
+
+        Append & Emits new result rows. For windowed aggregations
+        with a watermark, it emits results when the window is
+        eligible for finalization.
+        & Stores finalized aggregation results. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Spark 3.5 does not support chaining multiple stateful operations
+within a single query in Update or Complete mode~\cite{sparkguide}.
+This limitation is one reason WikiPulse splits its processing across
+separate queries, as described in Section~\ref{sec:spark}.
+
+\subsection{Deduplication}
+
+During stream collection, the system can receive the same event
+more than once because of a connection interruption or retransmission.
+Duplicate events can distort the statistics if they are counted
+multiple times.
+
+WikiPulse removes duplicates by event ID. Spark Structured Streaming
+keeps track of the IDs it has processed so it can identify duplicate
+events in later micro-batches.
+
+To limit the amount of state it keeps, Spark combines deduplication
+with a watermark~\cite{sparkguide}. The system may miss duplicates
+that fall outside the configured processing range.
+
+\section{Medallion Architecture}
+
+Medallion architecture organizes data into three layers, Bronze,
+Silver, and Gold, to improve data quality at successive stages of
+processing~\cite{medallion}.
+
+\begin{itemize}
+    \item The \textbf{Bronze} layer stores raw source data for
+    inspection and reprocessing as needed.
+
+    \item The \textbf{Silver} layer stores data after validation,
+    normalization, and deduplication.
+
+    \item The \textbf{Gold} layer stores aggregated results for
+    statistics and analysis.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-05-medallion.pdf}
+    \caption{Data layers in the Medallion architecture}
+    \label{fig:medallion}
+\end{figure}
+
+The layers separate source data, processed data, and analysis
+results. Retaining the raw data lets the system inspect or
+reprocess records without collecting them again from the source.
+
+WikiPulse stores all three layers in Parquet. This columnar file
+format supports compression and reduces the amount of data that
+queries need to read when they use only certain columns.
+
+\section{Apache Cassandra}
+
+Apache Cassandra is a distributed NoSQL database designed to store
+and query large volumes of data~\cite{lakshman2010}. WikiPulse
+stores analytical results in Cassandra for queries through the API
+and dashboard.
+
+Cassandra table design follows the application's query
+patterns~\cite{cassandracql}. A primary key includes a partition key
+and can also include a clustering key.
+
+\begin{itemize}
+    \item The \textbf{partition key} determines how data is divided
+    into partitions. Records with the same partition key are stored
+    in the same partition.
+
+    \item The \textbf{clustering key} determines the sort order of
+    records within each partition.
+\end{itemize}
+
+The WikiPulse activity statistics table uses the wiki code as its
+partition key and the window start time as its clustering key, in
+descending order. This supports queries for the most recent
+statistics for each Wikipedia language edition.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/theory-06-cassandra.pdf}
+    \caption{Organization of activity statistics in Cassandra}
+    \label{fig:cassandra}
+\end{figure}
+
+Cassandra supports upserts, which insert a new record or update an
+existing record based on its primary key. WikiPulse uses upserts
+to store aggregated results for each time window. Writing the same
+result again with the same primary key leaves both the record count
+and the stored statistics unchanged.
+
+\section{FastAPI and Streamlit}
+
+FastAPI is a Python framework for API development. It validates
+input data and automatically generates OpenAPI documentation. In
+WikiPulse, FastAPI connects the data stores to the dashboard and
+provides APIs for querying analytical results.
+
+Streamlit is a Python framework for building interactive data
+visualization applications. WikiPulse uses it to build the
+dashboard, which displays statistics, trend charts, and lists of
+suspicious edits on Wikipedia.
+
+\section{Historical Data and Data Continuity}
+
+MediaWiki History releases historical datasets periodically, so the
+latest dataset may not cover changes up to the present. EventStreams
+provides new events, but its connection can be interrupted. WikiPulse
+uses RecentChanges to backfill and reconcile revisions within the
+API's retention period. It matches the same revision across sources
+by wiki code and revision ID.
+
+The data continuity boundary $T_x$ marks the end of the interval
+verified by WikiPulse's continuity checks. Intervals before $T_x$
+are marked Full. After $T_x$, Data indicates that WikiPulse has
+recorded revisions in the interval, and Gap indicates that there
+is too little information to verify continuity. Edits may still have
+occurred in an interval marked Gap.
