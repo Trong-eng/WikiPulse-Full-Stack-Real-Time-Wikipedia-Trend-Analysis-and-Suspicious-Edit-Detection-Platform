@@ -95,6 +95,8 @@ Format, mỗi item 1–3 dòng:
 
 ## Thành
 
+- **BL-THANH-75** · DONE (Ohio) · bug · P1 · owner: Thành — Repair dùng RecentChanges để đối soát đoạn trước Gap khi eqiad thiếu đúng mốc offset phía sau. Cả hai wiki đã tự vượt biên kết nối lại trên Ohio. · Lịch: [plan](plans/thanh-repair-eqiad-tail.md)
+
 - **BL-THANH-55** · DONE (2026-11-30; nhóm review, chưa PR/commit) · bug · P1 · owner: Thành — Recovery export hiện có thể đóng gói bridge chưa hết pagination, còn merge cuối không chặn bundle đó. Thêm gate khớp job completed, wiki/khoảng/route/counts; bảo vệ registry ở chế độ chỉ đọc; không biến hoàn tất thành coverage verified. Xem [plan recovery/publication](plans/thanh-recovery-publication-gate.md) · Lịch: —
   - 2026-11-28 Thành: Đã thêm gate scope/bounds/checksum và từ chối bridge có active WAL; regression mới pass. Giữ IN_PROGRESS vì chưa có producer/consumer review evidence riêng và full export/recovery suite còn một failure cleanup Windows. Evidence tại [plan recovery/publication](plans/thanh-recovery-publication-gate.md#kết-quả).
   - 2026-11-28 Thành: Kiểm chứng sau sửa lỗi staging/job đổi giữa merge: 198 history tests passed, gồm 6 hồi quy RED→GREEN cho build/retry/publication cạnh tranh; Ruff sạch. Lỗi test Windows trước đó phụ thuộc đường dẫn tạm dài, suite chạy bằng TEMP ngắn đã qua. Giữ IN_PROGRESS vì cần producer/consumer review và xử lý BL-THANH-56; lệnh tái hiện ở [plan](plans/thanh-recovery-publication-gate.md#kết-quả).
