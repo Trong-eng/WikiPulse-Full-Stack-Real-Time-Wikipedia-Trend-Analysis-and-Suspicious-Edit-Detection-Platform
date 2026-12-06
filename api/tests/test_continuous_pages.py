@@ -198,7 +198,10 @@ def test_policy2_revisions_preserve_active_gap_while_showing_observations(pages_
     assert client.get('/api/v1/history/continuous-revisions', params=params).status_code == 503
 
 
-@pytest.mark.parametrize('period,step', [('minute', timedelta(minutes=1)), ('hour', timedelta(hours=1))])
+@pytest.mark.parametrize('period,step', [
+    ('minute', timedelta(minutes=1)), ('5min', timedelta(minutes=5)),
+    ('15min', timedelta(minutes=15)), ('hour', timedelta(hours=1)),
+])
 def test_policy2_subday_buckets_cross_midnight(pages_client, monkeypatch, period, step):
     client, path = pages_client
     midnight = START + timedelta(days=1)
@@ -231,9 +234,10 @@ def test_policy2_subday_buckets_cross_midnight(pages_client, monkeypatch, period
     assert client.get('/api/v1/history/continuous-revisions', params=params).status_code == 422
 
 
-def test_policy2_hour_bucket_retains_gap_and_observed_count(pages_client):
+@pytest.mark.parametrize('period', ['5min', '15min', 'hour'])
+def test_policy2_subday_bucket_retains_gap_and_observed_count(pages_client, period):
     client, _ = pages_client
-    params = {'wiki': 'enwiki', 'start': START.isoformat(), 'end': END.isoformat(), 'period': 'hour'}
+    params = {'wiki': 'enwiki', 'start': START.isoformat(), 'end': END.isoformat(), 'period': period}
     response = client.get('/api/v2/history/continuous-revisions', params=params)
     assert response.status_code == 200, response.text
     row, = response.json()['data']

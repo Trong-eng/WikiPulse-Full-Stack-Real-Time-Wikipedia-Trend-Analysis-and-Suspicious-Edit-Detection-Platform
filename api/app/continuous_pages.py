@@ -44,8 +44,8 @@ class Pages(PageScope):
     data: list[PageRow]
 
 
-LivePeriod = Literal['minute', 'hour', 'day', 'week', 'month']
-SUBDAY_STEPS = {'minute': timedelta(minutes=1), 'hour': timedelta(hours=1)}
+LivePeriod = Literal['minute', '5min', '15min', 'hour', 'day', 'week', 'month']
+SUBDAY_MINUTES = {'minute': 1, '5min': 5, '15min': 15, 'hour': 60}
 MAX_BUCKETS = 733
 
 
@@ -256,11 +256,11 @@ class SqliteSnapshot:
 
 
 def _series(store, scope, start, end, period):
-    step = SUBDAY_STEPS.get(period)
-    if step is not None:
-        stamp = start.replace(second=0, microsecond=0)
-        if period == 'hour':
-            stamp = stamp.replace(minute=0)
+    minutes = SUBDAY_MINUTES.get(period)
+    step = None
+    if minutes is not None:
+        step = timedelta(minutes=minutes)
+        stamp = start.replace(minute=start.minute // minutes * minutes, second=0, microsecond=0)
         if end - stamp > MAX_BUCKETS * step:
             raise error(503, 'CAPACITY_EXCEEDED', 'Too many continuity buckets')
     else:

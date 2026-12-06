@@ -2042,6 +2042,8 @@
           "period": {
             "enum": [
               "minute",
+              "5min",
+              "15min",
               "hour",
               "day",
               "week",
@@ -3957,6 +3959,8 @@
               "default": "day",
               "enum": [
                 "minute",
+                "5min",
+                "15min",
                 "hour",
                 "day",
                 "week",
