@@ -6,7 +6,7 @@ import streamlit as st
 
 from dashboard.api_client import APIClient
 from dashboard.history_contract import same_publication
-from dashboard.overview_aggregation import aggregate_activity, compare_summaries
+from dashboard.overview_aggregation import aggregate_activity, compare_summaries, with_accumulating_hour
 from dashboard.views.history_controls import date_range, history_uses_publication, hour_window, time_unit_selector
 from dashboard.views.live_freshness import render_freshness
 from dashboard.views.overview_charts import render_charts
@@ -197,9 +197,6 @@ def _render_hourly(client, wiki):
     except (KeyError, ValueError, TypeError):
         st.error("Phản hồi hoạt động theo giờ không đúng định dạng.")
         return
-    if not summary.observed_minutes:
-        st.info("Chưa có dữ liệu hoạt động theo giờ trong khoảng đã chọn.")
-        return
     try:
         previous = aggregate_activity(payload.get("previous_data", []),
                                       start - (end - start), start, step_minutes=60)
@@ -207,27 +204,51 @@ def _render_hourly(client, wiki):
         changes = {}
     else:
         changes = compare_summaries(summary, previous)
-    _render_activity(summary, changes, hourly=True)
+    charts = summary
+    if payload.get("pipeline_mode") == "LIVE":
+        minute_end = utc_now().replace(second=0, microsecond=0)
+        hour_start = minute_end.replace(minute=0)
+        live = _read_accumulating_hour(client, wiki, hour_start, minute_end)
+        charts = with_accumulating_hour(summary, live, hour_start, hours)
+
+    if not (summary.observed_minutes or charts.observed_minutes):
+        st.info("Chưa có dữ liệu hoạt động theo giờ trong khoảng đã chọn.")
+        return
+    _render_activity(summary, changes, hourly=True, chart_summary=charts)
 
 
-def _render_activity(current, changes, *, hourly=False):
+def _read_accumulating_hour(client, wiki, start, end):
+    if start == end:
+        return None
+    result = client.get_activity_range(wiki, start=start, end=end)
+    if result.state in {"ok", "empty"} and result.payload.get("pipeline_mode") == "LIVE":
+        live = aggregate_activity(result.payload["data"], start, end)
+        if live.observed_minutes:
+            return live
+    st.caption("Chưa có dữ liệu cho giờ hiện tại.")
+    return None
+
+
+def _render_activity(current, changes, *, hourly=False, chart_summary=None):
+    observed_edits = current.edits_per_observed_minute
+    hourly_rate = observed_edits * 60 if hourly and observed_edits is not None else observed_edits
     metrics = (
         ("Tổng sự kiện", "event_count", current.totals["event_count"]),
         ("Tổng chỉnh sửa", "edit_count", current.totals["edit_count"]),
         ("Trang mới", "new_page_count", current.totals["new_page_count"]),
         ("Sửa/giờ" if hourly else "Sửa/phút", "edits_per_observed_minute",
-         current.edits_per_observed_minute * (60 if hourly else 1)),
+         hourly_rate),
     )
     for column, (label, key, value) in zip(st.columns(4), metrics, strict=True):
         delta = changes.get(key)
-        formatted = f"{value:.2f}" if key == "edits_per_observed_minute" else str(value)
+        formatted = "—" if value is None else (f"{value:.2f}" if key == "edits_per_observed_minute" else str(value))
         zero_change = hourly and delta == 0
         delta_label = f"{delta:+.1f}%" if delta is not None else None
         if zero_change:
             delta_label = "0.0%"
         column.metric(label, formatted, delta=delta_label,
                       delta_color="off" if zero_change else "normal", border=True)
-    render_charts(current, hourly=hourly)
+    render_charts(chart_summary if chart_summary is not None else current, hourly=hourly)
 
 
 def render(client: APIClient, wiki: str):

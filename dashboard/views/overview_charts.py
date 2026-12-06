@@ -10,9 +10,27 @@ ACTIVITY_OPTIONS = {
     "Sự kiện": "event_count",
     "Trang mới": "new_page_count",
 }
-def _time_axis(hourly):
-    return alt.X("time:T", title="Thời gian (UTC)", scale=alt.Scale(type="utc"),
-                 axis=alt.Axis(format="%d/%m %H:%M" if hourly else "%H:%M"))
+
+
+def _time_axis(summary, hourly):
+    axis = alt.Axis(format="%H:%M")
+    scale = alt.Scale(type="utc")
+    if hourly:
+        hours = [point["window_start"] for point in summary.points]
+        dates = [alt.DateTime(year=stamp.year, month=stamp.month, date=stamp.day,
+                             hours=stamp.hour, utc=True) for stamp in hours]
+        step = 3 if len(hours) >= 24 else 2 if len(hours) >= 16 else 1
+        axis = alt.Axis(format="%d/%m %H:%M", values=dates[::step], labelOverlap=True)
+        scale = alt.Scale(type="utc", domain=[dates[0], dates[-1]], nice=False, padding=8)
+    return alt.X("time:T", title="Thời gian (UTC)", scale=scale, axis=axis)
+
+
+def _trend_marks(chart, *, hourly, **style):
+    if not hourly:
+        return chart.mark_line(point=True, **style)
+    return (chart.mark_line(**style)
+            + chart.transform_filter("!datum.accumulating").mark_point(filled=True, opacity=1, **style)
+            + chart.transform_filter("datum.accumulating").mark_point(filled=False, opacity=1, **style))
 
 
 def _series(summary: ActivitySummary, field: str, group: str) -> list[dict]:
@@ -22,9 +40,15 @@ def _series(summary: ActivitySummary, field: str, group: str) -> list[dict]:
     for point in summary.points:
         timestamp = point["window_start"]
         value = point[field]
+        accumulating = point.get("accumulating", False)
+        label = timestamp.strftime("%Y-%m-%d %H:%M UTC")
+        if accumulating:
+            label += (f" · Đang tích lũy đến {point['observed_until']:%H:%M}"
+                      f" · {point['observed_minutes']}/{point['expected_minutes']} phút")
         result.append({
             "time": timestamp.isoformat(),
-            "utc": timestamp.strftime("%Y-%m-%d %H:%M UTC"),
+            "utc": label,
+            "accumulating": accumulating,
             "group": group,
             "value": value,
             "segment": f"{group}-{segment}",
@@ -34,25 +58,24 @@ def _series(summary: ActivitySummary, field: str, group: str) -> list[dict]:
     return result
 
 
-def build_activity_chart(summary: ActivitySummary, field: str, *, hourly=False) -> alt.Chart:
+def build_activity_chart(summary: ActivitySummary, field: str, *, hourly=False) -> alt.Chart | alt.LayerChart:
     """Display one selected count series and preserve gaps between observed minutes."""
     if field not in ACTIVITY_OPTIONS.values():
         raise ValueError("Unknown activity metric")
     metric_label = next(label.lower() for label, key in ACTIVITY_OPTIONS.items() if key == field)
     axis_label = f"Số {metric_label}"
-    return (
+    chart = (
         alt.Chart(alt.Data(values=_series(summary, field, "Hoạt động")))
-        .mark_line(point=True, color="#1688ee")
         .encode(
-            x=_time_axis(hourly),
+            x=_time_axis(summary, hourly),
             y=alt.Y("value:Q", title=axis_label, scale=alt.Scale(zero=True)),
             detail=alt.Detail("segment:N"),
             order=alt.Order("time:T"),
             tooltip=[alt.Tooltip("utc:N", title="Thời gian"),
                      alt.Tooltip("value:Q", title=axis_label)],
         )
-        .properties(height=300)
     )
+    return _trend_marks(chart, hourly=hourly, color="#1688ee").properties(height=300)
 
 
 def build_activity_breakdown_chart(summary: ActivitySummary) -> alt.Chart | None:
@@ -108,15 +131,14 @@ def build_edit_breakdown_chart(summary: ActivitySummary) -> alt.Chart | None:
     )
 
 
-def build_group_trend_chart(summary: ActivitySummary, *, hourly=False) -> alt.Chart:
+def build_group_trend_chart(summary: ActivitySummary, *, hourly=False) -> alt.Chart | alt.LayerChart:
     """Display both edit characteristics, splitting each line at missing minutes."""
     values = _series(summary, "bot_edit_count", "Bot")
     values += _series(summary, "anonymous_edit_count", "Ẩn danh")
-    return (
+    chart = (
         alt.Chart(alt.Data(values=values))
-        .mark_line(point=True)
         .encode(
-            x=_time_axis(hourly),
+            x=_time_axis(summary, hourly),
             y=alt.Y("value:Q", title="Số chỉnh sửa", scale=alt.Scale(zero=True)),
             color=alt.Color("group:N", title=None,
                             scale=alt.Scale(domain=["Bot", "Ẩn danh"],
@@ -127,8 +149,8 @@ def build_group_trend_chart(summary: ActivitySummary, *, hourly=False) -> alt.Ch
                      alt.Tooltip("group:N", title="Nhóm"),
                      alt.Tooltip("value:Q", title="Số chỉnh sửa")],
         )
-        .properties(height=270)
     )
+    return _trend_marks(chart, hourly=hourly).properties(height=270)
 
 
 def render_charts(summary: ActivitySummary, *, hourly=False) -> None:

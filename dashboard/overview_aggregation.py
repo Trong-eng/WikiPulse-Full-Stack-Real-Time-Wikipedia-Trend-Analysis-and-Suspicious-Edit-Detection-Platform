@@ -67,14 +67,43 @@ def aggregate_activity(
             raise ValueError("Inconsistent activity counts")
         indexed[window_start] = {"window_start": window_start, **counts}
 
-    expected = int((end - start) / step)
     points = [
-        indexed.get(start + i * step, {"window_start": start + i * step, **dict.fromkeys(COUNT_FIELDS)})
-        for i in range(expected)
+        indexed.get(stamp, _empty_point(stamp))
+        for stamp in (start + i * step for i in range((end - start) // step))
     ]
-    observed = len(indexed)
+    return _summarize_points(points, start, end, step_minutes)
+
+
+def _empty_point(stamp: datetime) -> dict[str, Any]:
+    return {"window_start": stamp, **dict.fromkeys(COUNT_FIELDS)}
+
+
+def with_accumulating_hour(
+    snapshot: ActivitySummary, current: ActivitySummary | None, hour_start: datetime, hours: int
+) -> ActivitySummary:
+    """Line up completed UTC hours and the observed part of the current hour for charts."""
+    hour = timedelta(hours=1)
+    start = hour_start - hours * hour
+    published = {point["window_start"]: point for point in snapshot.points}
+    points = [
+        published.get(stamp, _empty_point(stamp))
+        for stamp in (start + i * hour for i in range(hours))
+    ]
+    point = _empty_point(hour_start)
+    if current is not None and current.observed_minutes:
+        point.update(current.totals, accumulating=True, observed_minutes=current.observed_minutes,
+                     expected_minutes=current.expected_minutes, observed_until=current.end)
+    points.append(point)
+    return _summarize_points(points, start, hour_start + hour, step_minutes=60)
+
+
+def _summarize_points(
+    points: list[dict[str, Any]], start: datetime, end: datetime, step_minutes: int
+) -> ActivitySummary:
+    observed = [point for point in points if point["event_count"] is not None]
+    observed_minutes = sum(point.get("observed_minutes", step_minutes) for point in observed)
     totals = {
-        field: sum(item[field] for item in indexed.values()) if observed else None
+        field: sum(item[field] for item in observed) if observed else None
         for field in COUNT_FIELDS
     }
     if observed:
@@ -82,12 +111,12 @@ def aggregate_activity(
         edits = totals["edit_count"]
         new = totals["new_page_count"]
         other = events - edits - new
-        average = edits / (observed * step_minutes)
+        average = edits / observed_minutes
         anonymous = totals["anonymous_edit_count"] / edits * 100 if edits else None
         bot = totals["bot_edit_count"] / edits * 100 if edits else None
     else:
         other = average = anonymous = bot = None
-    return ActivitySummary(start, end, expected * step_minutes, observed * step_minutes,
+    return ActivitySummary(start, end, (end - start) // timedelta(minutes=1), observed_minutes,
                            points, totals, other, average, anonymous, bot)
 
 

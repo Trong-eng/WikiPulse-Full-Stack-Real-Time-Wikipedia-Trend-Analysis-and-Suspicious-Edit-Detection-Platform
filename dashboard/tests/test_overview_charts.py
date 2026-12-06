@@ -6,7 +6,7 @@ import pyarrow.ipc as ipc
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from dashboard.overview_aggregation import aggregate_activity
+from dashboard.overview_aggregation import aggregate_activity, with_accumulating_hour
 from dashboard.views.overview_charts import (
     build_activity_breakdown_chart,
     build_activity_chart,
@@ -103,3 +103,21 @@ render_charts(aggregate_activity(rows, start, start + timedelta(minutes=2)))
     app.selectbox(key="overview_activity_metric").set_value("Trang mới").run()
     chart = app.get("arrow_vega_lite_chart")[0].proto
     assert ipc.open_stream(chart.data.data).read_all().to_pylist()[0]["value"] == 2
+
+
+@pytest.mark.parametrize(("hours", "step"), [(2, 1), (8, 1), (16, 2), (24, 3)])
+def test_hourly_trend_ticks_use_utc_hour_boundaries(hours, step):
+    hour_start = datetime(2026, 11, 27, tzinfo=timezone.utc)
+    snapshot = aggregate_activity([], hour_start - timedelta(hours=hours), hour_start, step_minutes=60)
+    minute_end = hour_start + timedelta(minutes=1)
+    current = aggregate_activity([row(2)], hour_start, minute_end)
+    trend = with_accumulating_hour(snapshot, current, hour_start, hours)
+    expected = [
+        {"year": stamp.year, "month": stamp.month, "date": stamp.day, "hours": stamp.hour, "utc": True}
+        for stamp in (point["window_start"] for point in trend.points[::step])
+    ]
+    for chart in [build_activity_chart(trend, "edit_count", hourly=True), build_group_trend_chart(trend, hourly=True)]:
+        spec = chart.to_dict()
+        assert all(layer["encoding"]["x"]["axis"]["values"] == expected for layer in spec["layer"])
+        assert spec["layer"][-1]["mark"]["filled"] is False
+        assert spec["layer"][-1]["transform"] == [{"filter": "datum.accumulating"}]

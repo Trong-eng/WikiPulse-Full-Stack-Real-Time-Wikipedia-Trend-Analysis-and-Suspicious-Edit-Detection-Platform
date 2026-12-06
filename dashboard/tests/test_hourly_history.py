@@ -1,6 +1,7 @@
 """Exercise the same chart suite with hourly analytics for both wikis."""
 from datetime import datetime, timedelta, timezone
 
+import pyarrow.ipc as ipc
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -14,6 +15,7 @@ END = datetime(2026, 12, 4, 10, tzinfo=timezone.utc)
 def test_hourly_reuses_chart_suite_without_manual_date_inputs(monkeypatch, wiki, view, selector):
     calls = []
     monkeypatch.delenv("DASHBOARD_HISTORY_SOURCE", raising=False)
+    monkeypatch.setattr("dashboard.views.overview.utc_now", lambda: END)
 
     def envelope(hours):
         return {"pipeline_mode": "LIVE", "window_start": (END - timedelta(hours=hours)).isoformat(),
@@ -84,3 +86,96 @@ _render_hourly(APIClient("http://unused.test"), "enwiki")
     expected = ["", "", "", ""] if missing_hour else ["0.0%", "-50.0%", "", "-50.0%"]
     assert [metric.delta for metric in app.metric] == expected
     assert [metric.value for metric in app.metric] == ["20", "5", "2", "2.50"]
+
+
+@pytest.mark.parametrize("wiki", ["enwiki", "viwiki"])
+def test_live_overview_accumulates_the_current_hour(monkeypatch, wiki):
+    now = [END + timedelta(minutes=3, seconds=20)]
+    snapshot_end = [END]
+    mode = ["LIVE"]
+    calls = []
+    stored = []
+
+    def row(start, end, edits):
+        return {
+            "window_start": start.isoformat(), "window_end": end.isoformat(),
+            "event_count": edits + 2, "edit_count": edits, "new_page_count": 1,
+            "bot_edit_count": 1, "anonymous_edit_count": 1,
+        }
+
+    def hourly(self, selected, *, hours):
+        assert selected == wiki
+        end = snapshot_end[0]
+        start = end - timedelta(hours=hours)
+        finished = [row(start + timedelta(hours=i), start + timedelta(hours=i + 1), 6)
+                    for i in range(hours)]
+        earlier = [row(start - timedelta(hours=i + 1), start - timedelta(hours=i), 3)
+                   for i in range(hours)]
+        return APIResult("ok", {
+            "pipeline_mode": mode[0], "window_start": start.isoformat(), "window_end": end.isoformat(),
+            "data": finished, "previous_data": earlier,
+        })
+
+    def minutes(self, selected, *, start, end):
+        calls.append((selected, start, end))
+        if stored == [None]:
+            return APIResult("error", status_code=503)
+        rows = [row(start + timedelta(minutes=i), start + timedelta(minutes=i + 1), 4) for i in stored]
+        return APIResult("ok", {"pipeline_mode": "LIVE", "data": rows})
+
+    def plotted_values(app):
+        proto = app.get("arrow_vega_lite_chart")[0].proto
+        return ipc.open_stream(proto.data.data).read_all().to_pylist()
+
+    monkeypatch.setattr(APIClient, "get_hourly_overview", hourly)
+    monkeypatch.setattr(APIClient, "get_activity_range", minutes)
+    monkeypatch.setattr("dashboard.views.overview.utc_now", lambda: now[0])
+    stored[:] = [0, 2]
+    app = AppTest.from_string(f"""
+from dashboard.api_client import APIClient
+from dashboard.views.overview import _render_hourly
+_render_hourly(APIClient("http://unused.test"), {wiki!r})
+""").run()
+    assert not app.exception
+    assert calls == [(wiki, END, END + timedelta(minutes=3))]
+    assert [item["value"] for item in plotted_values(app)] == [6, 6, 8]
+    assert plotted_values(app)[-1]["time"] == END.isoformat()
+    assert plotted_values(app)[-1]["accumulating"] is True
+    assert not app.caption
+    assert app.metric[1].value == "12"
+    assert app.metric[1].delta == "+100.0%"
+
+    now[0] += timedelta(minutes=1)
+    stored.append(3)
+    app.run()
+    assert [item["value"] for item in plotted_values(app)] == [6, 6, 12]
+    proto = app.get("arrow_vega_lite_chart")[1].proto
+    categories = ipc.open_stream(proto.data.data).read_all().to_pylist()
+    assert next(row["count"] for row in categories if row["category"] == "Chỉnh sửa") == 24
+    assert app.metric[1].value == "12"
+
+    now[0] = END + timedelta(hours=1)
+    app.run()
+    assert len(calls) == 2
+    assert [item["value"] for item in plotted_values(app)] == [6, None, None]
+
+    now[0] += timedelta(minutes=2)
+    stored[:] = [None]
+    app.run()
+    assert [item["value"] for item in plotted_values(app)] == [6, None, None]
+    assert any("giờ hiện tại" in caption.value for caption in app.caption)
+
+    stored.clear()
+    app.run()
+    assert [item["value"] for item in plotted_values(app)] == [6, None, None]
+
+    snapshot_end[0] += timedelta(hours=1)
+    stored[:] = [0]
+    app.run()
+    assert [item["value"] for item in plotted_values(app)] == [6, 6, 4]
+
+    mode[0] = "REPLAY"
+    call_count = len(calls)
+    app.run()
+    assert len(calls) == call_count
+    assert [item["value"] for item in plotted_values(app)] == [6, 6]
