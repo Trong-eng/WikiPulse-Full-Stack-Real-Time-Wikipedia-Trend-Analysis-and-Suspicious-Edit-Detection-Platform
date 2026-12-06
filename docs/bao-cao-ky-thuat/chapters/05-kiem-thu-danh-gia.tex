@@ -5,8 +5,8 @@
 
 \subsection{Môi trường kiểm thử}
 
-WikiPulse được kiểm thử trên môi trường cục bộ và
-Amazon EC2 với các cấu hình lưu trữ khác nhau.
+WikiPulse được kiểm thử trên môi trường cục bộ,
+Amazon EC2 và Amazon EKS với các cấu hình lưu trữ khác nhau.
 Ngoài ra, collector được kiểm thử riêng trên máy
 đám mây với nguồn dữ liệu thực tế.
 
@@ -22,7 +22,7 @@ và phạm vi kiểm thử của từng môi trường.
     \begin{tabularx}{\linewidth}{@{}XXXX@{}}
         \toprule
         \textbf{Môi trường} &
-        \textbf{Hệ điều hành và kiến trúc} &
+        \textbf{Nền tảng và cấu hình máy} &
         \textbf{CPU và RAM} &
         \textbf{Phạm vi kiểm thử} \\
         \midrule
@@ -37,10 +37,10 @@ và phạm vi kiểm thử của từng môi trường.
         2 vCPU, 8 GiB RAM &
         REPLAY, lưu trữ cục bộ \\
 
-        Máy đám mây &
-        Chưa ghi nhận &
-        Chưa ghi nhận &
-        Thu thập dữ liệu LIVE \\
+        Amazon EKS &
+        Hai máy chủ trong cùng một vùng sẵn sàng &
+        Chưa tổng hợp theo lượt đo &
+        Vận hành LIVE, kiểm thử dashboard và kho revision PostgreSQL \\
 
         \bottomrule
     \end{tabularx}
@@ -240,39 +240,6 @@ kiểm thử ở chế độ REPLAY trên môi trường EC2 đã chọn.
 Chế độ LIVE và cấu hình HDFS không nằm trong phạm vi
 của hai lượt kiểm thử này.
 
-\subsection{Kiểm thử tính điểm xu hướng và điểm ưu tiên}
-
-Nhóm sử dụng dữ liệu mẫu để kiểm tra các quy tắc tính
-điểm ưu tiên đã trình bày ở Chương~\ref{chap:thietke}.
-Kết quả của bốn trường hợp kiểm thử được trình bày trong
-Bảng~\ref{tab:priority-test}.
-
-\begin{table}[H]
-    \centering
-    \small
-    \renewcommand{\arraystretch}{1.2}
-    \caption{Kết quả kiểm thử tính điểm ưu tiên}
-    \label{tab:priority-test}
-    \begin{tabularx}{\linewidth}{@{}Xr@{}}
-        \toprule
-        \textbf{Trường hợp kiểm thử} &
-        \textbf{Điểm thu được} \\
-        \midrule
-        Xóa 500 byte, có dấu hiệu hoàn tác, ẩn danh không phải bot & 60 \\
-        Xóa 500 byte, có dấu hiệu hoàn tác, có đánh dấu bot & 50 \\
-        Sự kiện tạo trang mới & 0 \\
-        Sự kiện ghi nhật ký & 0 \\
-        \bottomrule
-    \end{tabularx}
-\end{table}
-
-Đối với điểm xu hướng, nhóm kiểm thử hai trường hợp
-với các giá trị đầu vào $(e,u,b)$ lần lượt là
-$(2,1,40)$ và $(1,1,20)$.
-Theo công thức tại Mục 4.4.2, điểm xu hướng tương ứng
-là $0{,}0335$ và $0{,}023$, phù hợp với kết quả
-thu được từ hệ thống.
-
 \section{Kiểm thử khả năng phục hồi}
 
 \subsection{Kiểm thử xử lý sự kiện trùng lặp và đến muộn}
@@ -344,124 +311,6 @@ dữ liệu trong phạm vi kiểm thử được duy trì sau khi
 các thành phần lưu trữ được tạo lại, thay vì được
 Spark tính toán và ghi lại từ đầu.
 
-\section{Kiểm thử API và dashboard}
-
-Các bài kiểm thử tự động được thực hiện trên môi trường
-Windows. Bảng~\ref{tab:automated-tests} tổng hợp kết quả
-của các nhóm kiểm thử đã thực hiện trong lượt ban đầu.
-
-\begin{table}[H]
-    \centering
-    \small
-    \renewcommand{\arraystretch}{1.2}
-    \caption{Kết quả kiểm thử tự động}
-    \label{tab:automated-tests}
-    \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
-        \toprule
-        \textbf{Nhóm kiểm thử} &
-        \textbf{Đạt} &
-        \textbf{Bỏ qua} &
-        \textbf{Không được chọn} \\
-        \midrule
-        Unit test và contract test & 233 & 5 & 67 \\
-        Dashboard & 43 & -- & -- \\
-        Smoke test (lưu trữ cục bộ) & 8 bước & -- & -- \\
-        Smoke test (HDFS) & 9 bước & -- & -- \\
-        \bottomrule
-    \end{tabularx}
-\end{table}
-
-Nhóm thực hiện kiểm thử tích hợp API và dashboard với
-các tình huống sau:
-
-\begin{itemize}
-    \item \textbf{Hệ thống hoạt động bình thường}:
-    API cung cấp đầy đủ các nhóm dữ liệu được kiểm tra
-    với bộ dữ liệu mẫu. Cả bốn trang dashboard ở phiên bản
-    được kiểm thử hiển thị
-    mà không xảy ra lỗi.
-
-    \item \textbf{API bị gián đoạn}: cả bốn trang của phiên bản đó
-    hiển thị thông báo lỗi mà không phát sinh
-    ngoại lệ chưa được xử lý.
-
-    \item \textbf{API hoạt động trở lại}: các lượt kiểm
-    tra dashboard mới hoàn thành mà không xảy ra lỗi.
-\end{itemize}
-
-Kết quả cho thấy dashboard có khả năng xử lý tình huống
-API không sẵn sàng. Tuy nhiên, phép thử chưa đánh giá
-khả năng tự phục hồi của một phiên trình duyệt đang mở.
-
-Nhóm cũng kiểm tra các phản hồi API thu được từ chế độ
-REPLAY và LIVE trong các lượt ban đầu. Các phản hồi được kiểm tra không chứa
-những trường định danh người dùng hoặc nội dung tóm tắt
-chỉnh sửa gốc. Kết quả này chỉ áp dụng cho phạm vi các
-phản hồi đã kiểm tra.
-
-Sau khi bổ sung chức năng tra cứu lịch sử chỉnh sửa
-và cơ chế theo dõi tính liên tục của dữ liệu, nhóm
-thực hiện thêm các lượt kiểm thử trong môi trường
-cục bộ. Bảng 5.8 tổng hợp kết quả của từng lượt kiểm thử.
-Do phạm vi kiểm thử có thể trùng nhau, số lượng bài
-kiểm thử giữa các lượt không được cộng gộp.
-
-\begin{table}[H]
-    \centering
-    \small
-    \renewcommand{\arraystretch}{1.2}
-    \caption{Các lượt kiểm thử sau khi bổ sung dữ liệu lịch sử}
-    \label{tab:history-test-results}
-    \begin{tabularx}{\linewidth}{@{}Xrrp{0.26\linewidth}@{}}
-        \toprule
-        \textbf{Phạm vi kiểm thử} &
-        \textbf{Đạt} &
-        \textbf{Bỏ qua} &
-        \textbf{Ghi chú} \\
-        \midrule
-
-        Kiểm thử dữ liệu lịch sử &
-        1.305 & 130 &
-        1 trường hợp thất bại dự kiến (\texttt{xfail}) \\
-
-        API lịch sử, xuất và hợp nhất dữ liệu &
-        157 & 0 &
-        1 cảnh báo \\
-
-        Cơ chế cập nhật $T_x$, API và dashboard &
-        84 & 0 &
-        1 cảnh báo \\
-
-        \bottomrule
-    \end{tabularx}
-\end{table}
-
-Trường hợp thất bại dự kiến trong Bảng 5.8 thuộc phiên
-bản cũ của cơ chế cập nhật $T_x$. Phiên bản này cho phép
-đưa mốc $T_x$ lùi về trước và có thể sử dụng lại kết quả
-của một giai đoạn xử lý đã hoàn tất, dẫn đến nguy cơ bỏ
-sót revision mới. Trong phiên bản được sử dụng để trình
-diễn tại môi trường cục bộ, $T_x$ chỉ được phép tiến
-về phía trước.
-
-Có 130 bài kiểm thử PostgreSQL được bỏ qua do chưa
-cấu hình thông tin kết nối đến cơ sở dữ liệu dành riêng
-cho kiểm thử. Các bài kiểm thử bị bỏ qua không được
-tính là đã đạt. Những cảnh báo trong bảng xuất phát từ
-thư viện được sử dụng, không phải lỗi trong chức năng
-được kiểm tra.
-
-Các lượt kiểm thử được thực hiện trên mã nguồn tại
-thời điểm kiểm tra, chưa được gắn với một commit
-riêng. Lệnh thực hiện và phạm vi kiểm thử được ghi
-trong tài liệu kiểm thử của dự án.
-
-Lượt kiểm thử dashboard sau khi bổ sung dữ liệu lịch sử
-sử dụng API thực tế cho cả hai phiên bản Wikipedia và
-bao gồm đầy đủ năm trang chức năng.
-Kết quả này chưa thay thế cho việc đánh giá hoạt động
-của hệ thống trong thời gian dài.
-
 \section{Kiểm thử với nguồn dữ liệu thực tế}
 
 Nhóm thực hiện các lượt thu thập dữ liệu từ Wikimedia
@@ -480,33 +329,31 @@ từ ba lượt kiểm thử độc lập.
     \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
         \toprule
         \textbf{Chỉ tiêu} &
-        \textbf{LIVE ngày 25/11} &
-        \textbf{Windows} &
-        \textbf{Máy đám mây} \\
+        \textbf{Cục bộ} &
+        \textbf{AWS EC2} \\
         \midrule
 
         Thời gian quan sát &
-        15 phút 25 giây &
         20 phút 45 giây &
         30 phút 44 giây \\
 
         Số sự kiện nhận được &
-        35.243 & -- & 70.252 \\
+        -- & 70.252 \\
 
         Số sự kiện gửi thành công &
-        35.242 & -- & 70.252 \\
+        -- & 70.252 \\
 
         Số sự kiện được xác nhận liên tục &
-        -- & 40.112 & -- \\
+        40.112 & -- \\
 
         Số lần kết nối lại &
-        0 & 6 & 5 \\
+        6 & 5 \\
 
         Số lỗi phân tích dữ liệu đầu vào &
-        0 & 0 & -- \\
+        0 & -- \\
 
         Số lỗi gửi dữ liệu &
-        0 & 0 & 0 \\
+        0 & 0 \\
 
         \bottomrule
     \end{tabularx}
@@ -518,12 +365,7 @@ liên tục được xác định dựa trên các ACK từ Kafka,
 theo cơ chế cập nhật vị trí đọc tiếp của collector
 đã trình bày tại Mục~\ref{sec:live}.
 
-Trong lượt LIVE ngày 25/11/2026, hệ thống tiếp nhận
-35.243 sự kiện và gửi thành công 35.242 sự kiện theo
-bộ đếm tại thời điểm kiểm tra. Sự chênh lệch giữa hai
-giá trị chưa đủ để kết luận có sự kiện bị mất.
-
-Hai lượt thu thập còn lại ghi nhận collector thực hiện
+Hai lượt thu thập ghi nhận collector thực hiện
 kết nối lại mà không ghi nhận lỗi gửi dữ liệu. Kết quả
 cho thấy cơ chế kết nối lại đã được thực hiện trong
 điều kiện nguồn dữ liệu thực tế.
@@ -531,19 +373,6 @@ cho thấy cơ chế kết nối lại đã được thực hiện trong
 Các số liệu trên được lấy từ bộ đếm của collector,
 không phải kết quả đối chiếu từng sự kiện từ nguồn
 đến đầu ra cuối cùng của hệ thống.
-
-\paragraph{Quan sát độ trễ.}
-Đối với một sự kiện cần ưu tiên xem xét trong lượt
-LIVE, chênh lệch giữa thời điểm xảy ra sự kiện và
-thời điểm cập nhật do Spark ghi nhận là 5,188 giây.
-Khoảng thời gian từ thời điểm cập nhật đến khi API
-tạo phản hồi là 20,540 giây.
-
-Các giá trị này chỉ phản ánh một trường hợp quan sát,
-không phải độ trễ từ nguồn đến dashboard. Ngoài ra,
-đồng hồ của máy kiểm thử chưa được xác nhận đồng bộ.
-Do đó, kết quả chưa đủ để đánh giá độ trễ chung của
-hệ thống.
 
 \subsection{Kiểm thử dữ liệu lịch sử}
 
@@ -628,10 +457,6 @@ trên \texttt{viwiki} sau khi lọc. Phạm vi các lượt đánh giá
         \textbf{Số cửa sổ mỗi wiki} \\
         \midrule
 
-        V1 và V2 (Silver) &
-        17:00 ngày 28/11 đến 17:00 ngày 29/11/2026 &
-        3 \\
-
         V1 và V2 (History) &
         Ba tuần bắt đầu vào các ngày 02/02, 01/06
         và 05/10/2026 &
@@ -646,10 +471,17 @@ trên \texttt{viwiki} sau khi lọc. Phạm vi các lượt đánh giá
 \end{table}
 
 Các tuần dữ liệu lịch sử bắt đầu lúc 00:00 UTC và kéo dài
-bảy ngày. Trong mỗi cửa sổ đánh giá, các chỉnh sửa được
-sắp xếp theo điểm giảm dần. Khi bằng điểm, thứ tự được xác
-định dựa trên thời gian chỉnh sửa và mã sự kiện để bảo đảm
-kết quả có thể lặp lại.
+bảy ngày. Nhóm lấy bốn cửa sổ mỗi tuần trên MediaWiki History
+và ba cửa sổ trong một ngày trên Silver, tính riêng theo wiki.
+Danh sách cửa sổ được lưu cùng giá trị khởi tạo ngẫu nhiên
+\texttt{20261203}. Lượt History của \texttt{viwiki} có hai cửa sổ
+được ghi nhận là lựa chọn dự phòng. Các cửa sổ được chọn có
+ít nhất 20 ứng viên, nên mỗi danh sách dùng đủ 20 vị trí.
+
+Trong từng cửa sổ, các chỉnh sửa được sắp xếp theo điểm giảm
+dần. Khi bằng điểm, thứ tự dựa trên thời gian chỉnh sửa và mã
+sự kiện. Phạm vi đánh giá là các cửa sổ đã chọn trong
+Bảng~\ref{tab:scoring-eval-data}.
 
 \textbf{Phương pháp đánh giá.}
 Nhóm sử dụng hai tiêu chí để so sánh kết quả xếp hạng:
@@ -699,14 +531,22 @@ Các chỉnh sửa được phân thành ba nhóm:
 Lượt đánh giá trên dữ liệu Silver gồm 199 mẫu khác nhau,
 với mức đồng thuận 26/30 mẫu được cả hai trợ lý đánh giá.
 Lượt đánh giá trên MediaWiki History gồm 813 mẫu, trong đó
-471 mẫu chưa đủ căn cứ và mức đồng thuận là 50/60 mẫu chung.
+471 mẫu chưa đủ căn cứ, chiếm khoảng 57{,}9\%, và mức
+đồng thuận là 50/60 mẫu chung. Hai tỷ lệ đồng thuận mô tả
+mức độ nhất quán trên những mẫu được cả hai trợ lý rà.
+Tỷ lệ mẫu thiếu căn cứ cao giới hạn kết luận về khả năng
+xếp hạng trên dữ liệu lịch sử.
 
-Đối với tiêu chí hoàn tác, một chỉnh sửa được ghi nhận là
-đã hoàn tác nếu nội dung trước khi chỉnh sửa được khôi phục
-trong vòng 48 giờ. Nhóm sử dụng thông tin khôi phục nội dung
-có sẵn trong MediaWiki History hoặc truy vấn các revision
-tiếp theo qua API MediaWiki và đối chiếu mã SHA-1 đối với
-dữ liệu Silver.
+Đối với tiêu chí hoàn tác, nhãn được xác định từ lịch sử của
+trang sau lần chỉnh sửa đang xét. Một chỉnh sửa được gán
+nhãn \textit{đã hoàn tác} nếu nội dung trước đó được khôi phục
+trong 48 giờ. Nhóm sử dụng thông tin khôi phục có sẵn trong
+MediaWiki History. Với Silver, nhóm truy vấn các revision về
+sau qua API MediaWiki để tìm lại mã SHA-1 của nội dung trước
+khi sửa. Khi đủ thông tin và không thấy nội dung được khôi
+phục trong khoảng đó, chỉnh sửa được gán nhãn \textit{không
+hoàn tác}. Trường hợp thiếu thông tin được ghi là \textit{chưa
+xác định} và loại khỏi mẫu số khi tính tỷ lệ hoàn tác.
 
 Hai tỷ lệ đánh giá được xác định như sau:
 
@@ -727,9 +567,14 @@ giá trị 0, kết quả chưa đủ để khẳng định phương pháp nào
 có khả năng ưu tiên tốt hơn.
 
 \textbf{Kết quả so sánh V1 và V2.}
-Bảng~\ref{tab:scoring-top20} tổng hợp số chỉnh sửa được
-gán nhãn cần xem xét và số chỉnh sửa bị hoàn tác trong
-các danh sách Top 20 của hai phương pháp.
+Bảng~\ref{tab:scoring-top20} báo cáo theo số vị trí của từng
+phương pháp trên từng wiki. MediaWiki History có 12 cửa sổ
+nên mẫu số là $12 \times 20 = 240$. Silver có ba cửa sổ
+nên mẫu số là $3 \times 20 = 60$ khi đủ nhãn. Chẳng hạn,
+28/240 nghĩa là 28 vị trí trong các danh sách Top 20 của V1
+được gán nhãn \textit{cần xem xét}. Khi hai phương pháp cùng
+chọn một revision, nhóm chỉ rà nội dung một lần và dùng
+nhãn đó để tính kết quả cho cả hai danh sách.
 
 \begin{table}[H]
     \centering
@@ -783,10 +628,15 @@ V2 cho 0 điểm. Kết quả này cho thấy các điều kiện dựa trên
 tỷ lệ thay đổi có thể bỏ qua những chỉnh sửa đáng chú ý
 trên các bài viết có kích thước lớn.
 
-Tuy nhiên, kết quả so sánh vẫn chịu ảnh hưởng của số mẫu
-chưa đủ căn cứ và phạm vi các cửa sổ được chọn. Việc một
-chỉnh sửa bị hoàn tác cũng không đồng nghĩa với việc
-chỉnh sửa đó có dấu hiệu phá hoại.
+Kết quả còn chịu ảnh hưởng của các mẫu chưa đủ căn cứ.
+Ví dụ, trong 240 vị trí của mỗi phương pháp trên dữ liệu
+History của \texttt{enwiki}, V1 có 168 vị trí và V2 có 147
+vị trí chưa đủ căn cứ. Sau khi loại ảnh hưởng của các vị trí
+chung, chênh lệch V2 trừ V1 có thể nằm từ $-138$ đến $+89$
+nếu các nhãn chưa rõ được bổ sung. Biên này chứa 0, nên
+kết quả cho thấy V1 đưa lên đầu nhiều ca đã được gán nhãn
+\textit{cần xem xét} hơn trong lượt rà, còn mức chênh lệch
+thực tế vẫn chưa xác định được.
 
 Do đó, kết quả hiện tại chưa đủ để khẳng định V1 có ưu thế
 trong mọi trường hợp hoặc xác định tỷ lệ chỉnh sửa đáng
@@ -798,12 +648,19 @@ ngờ mà hệ thống có thể phát hiện trên toàn bộ luồng dữ li�
 Nhóm dùng hai tuần bắt đầu ngày 02/02 và 01/06/2026 từ MediaWiki
 History để huấn luyện hai phương pháp ở
 Bảng~\ref{tab:scoring-ml-methods}. Với Logistic Regression, nhóm
-chọn cấu hình có AP cao nhất khi dự báo hoàn tác trên tuần bắt
-đầu ngày 05/10. Isolation Forest học các thay đổi kích thước
-thường gặp trên hai tuần huấn luyện. Sau khi chốt mô hình, nhóm
-chấm điểm trên tập kiểm thử từ 19/10 đến trước 26/10/2026, theo
-giờ UTC. Tập này có 581.488 chỉnh sửa \texttt{enwiki} và
-9.713 chỉnh sửa \texttt{viwiki} sau khi lọc.
+chọn cấu hình có Average Precision (AP) cao nhất khi dự báo
+hoàn tác trên tuần bắt đầu ngày 05/10. Isolation Forest chỉ
+học trên hai tuần huấn luyện. Sau khi chốt mô hình, nhóm chấm
+điểm cả V1, V2 và hai mô hình trên tuần kiểm thử từ 19/10 đến
+trước 26/10/2026, theo giờ UTC. Tập này có 581.488 chỉnh sửa
+\texttt{enwiki} và 9.713 chỉnh sửa \texttt{viwiki} sau khi lọc.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/scoring-ml-evaluation.pdf}
+    \caption{Quy trình huấn luyện và đánh giá các mô hình học máy}
+    \label{fig:scoring-ml-evaluation}
+\end{figure}
 
 Nhóm chọn trước tám cửa sổ 15 phút cho mỗi wiki. Lượt rà ban
 đầu gộp Top 20 của V1, V2 và Logistic Regression, thu được
@@ -816,6 +673,17 @@ trộn thêm 24 mẫu đã rà, mỗi wiki 12 mẫu, để các trợ lý không
 nào thuộc nhóm mới. Nhãn gốc của các mẫu trộn thêm được giữ
 theo lượt trước. Tổng cộng, nhóm đã rà 703 mẫu duy nhất
 thuộc ít nhất một danh sách Top 20.
+
+AP đo khả năng đưa các chỉnh sửa bị hoàn tác trong 48 giờ
+lên đầu bảng xếp hạng. Khi hạ ngưỡng điểm để đưa thêm mục
+vào danh sách, \textit{precision} là tỷ lệ ca hoàn tác trong
+các mục đã chọn, còn \textit{recall} là tỷ lệ ca hoàn tác
+đã tìm được trên tổng số ca hoàn tác có nhãn. AP lấy
+trung bình precision với trọng số là phần recall tăng tại
+mỗi ngưỡng. Nhóm tính AP trên các mục xác định được
+trạng thái hoàn tác trong toàn tuần kiểm thử bằng scikit-learn 1.4.2. Hai cột
+đếm trong bảng dùng $8 \times 20 = 160$ vị trí của các
+cửa sổ đã chọn cho mỗi phương pháp và mỗi wiki.
 
 \begin{table}[H]
     \centering
@@ -844,11 +712,14 @@ Hai cột \emph{Cần xem} và \emph{Hoàn tác} cùng xét các vị trí
 Top 20 của tám cửa sổ mỗi wiki. Cột AP xét toàn tuần kiểm thử.
 Trên \texttt{enwiki}, Logistic Regression có nhiều ca hoàn tác
 trong Top 20 hơn V1, lần lượt là 58 và 26. Lượt rà nội dung
-xác nhận 31 ca cần xem ở Logistic Regression và 40 ở V1.
-Trên \texttt{viwiki}, V1, V2 và Logistic Regression cùng có sáu ca cần
-xem xét. Một chỉnh sửa hợp lý có thể bị hoàn tác, nên nhóm
-dùng kết quả rà nội dung để đánh giá khả năng ưu tiên ca cần
-xem xét.
+ghi nhận 31 ca cần xem ở Logistic Regression và 40 ở V1.
+Trên \texttt{viwiki}, V1, V2 và Logistic Regression cùng có sáu ca
+cần xem xét. Nhóm giữ V1 cho dashboard vì mục tiêu sử dụng
+là ưu tiên chỉnh sửa cần người tuần tra xem xét. AP cao hơn
+cho thấy Logistic Regression xếp các ca bị hoàn tác tốt hơn
+trên \texttt{enwiki} trong tuần kiểm thử. Kết quả rà nội dung
+và số mẫu chưa đủ căn cứ chưa cho thấy lợi thế khi đổi mô hình
+cho dashboard.
 
 Isolation Forest có 28 ca được gán nhãn cần xem xét
 ở \texttt{enwiki} và 4 ca ở \texttt{viwiki}. Hai danh
@@ -935,6 +806,45 @@ nên kết quả chưa chứng minh toàn bộ dữ liệu liên quan
 đã được xử lý qua Kafka thực tế.
 
 \subsection{Kiểm thử trên Amazon EKS}
+
+Bảng~\ref{tab:deployment-test-versions} phân biệt các lượt
+kiểm thử theo môi trường, phiên bản và phạm vi. Mã image
+được rút gọn như ghi nhận trong các lượt triển khai.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Phiên bản và phạm vi của các lượt kiểm thử triển khai}
+    \label{tab:deployment-test-versions}
+    \begin{tabularx}{\linewidth}{@{}p{0.22\linewidth}p{0.27\linewidth}X@{}}
+        \toprule
+        \textbf{Lượt kiểm thử} & \textbf{Phiên bản đã ghi nhận} &
+        \textbf{Dữ liệu và phạm vi} \\
+        \midrule
+        Amazon EC2 &
+        Commit \texttt{fb7ce454} &
+        REPLAY từ bản sao mã nguồn, dùng để kiểm tra khả năng
+        dựng môi trường độc lập. \\
+        Amazon EKS, 30/11/2026 &
+        Chưa ghi nhận &
+        Dữ liệu lịch sử cố định và truy cập dashboard qua HTTPS,
+        kiểm tra chuyển định tuyến. \\
+        Amazon EKS, 04/12/2026 &
+        Chưa ghi nhận đầy đủ theo các lần chuyển kho &
+        Kho revision PostgreSQL cho hai wiki, phục hồi bản sao
+        và kiểm thử bù hai đoạn đầu tại $T_x$. \\
+        Amazon EKS, lượt cập nhật chế độ Giờ &
+        API \texttt{7b1cc3aedfcb}, dashboard \texttt{ce9b71c406e4},
+        Spark \texttt{3c5ba55fd30b} &
+        Số liệu Silver theo giờ và hai biểu đồ Continuity LIVE,
+        kiểm tra trên cả hai wiki. \\
+        Amazon EKS, 05/12/2026 &
+        Collector \texttt{1e42fa260614} &
+        Phục hồi thu thập từ EventStreams và kiểm tra nhật ký
+        ACK sau khi mở rộng ổ lưu. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 Ngày 30/11/2026, nhóm thực hiện kiểm thử WikiPulse
 trên Amazon EKS với dữ liệu LIVE và bộ dữ liệu lịch sử
@@ -1042,9 +952,12 @@ Với Trending, nhóm kiểm tra các khoảng 5, 15, 30 và 60 phút,
 cùng chế độ ngày và tháng. Trong một lần đo, trang Trending
 theo tháng tải trong 29{,}09 giây
 với enwiki và 0{,}49 giây với viwiki. Các số liệu trên mô tả
-kết quả tại thời điểm kiểm tra. Phép thử phục hồi tập trung vào
-dữ liệu và tiến độ xử lý. Việc phục hồi quyền truy cập và duy
-trì dịch vụ khi thay máy chủ chưa được kiểm thử trong lượt này.
+kết quả tại thời điểm kiểm tra. Chênh lệch 4{,}08--4{,}41
+giây trong bảng là độ mới của cửa sổ tại lúc truy vấn.
+Độ trễ của $T_x$ đo khoảng cách đến mốc dữ liệu đã xử lý
+liên tục. Phép thử phục hồi tập trung vào dữ liệu và tiến độ
+xử lý của bản sao. Việc phục hồi quyền truy cập và duy trì
+dịch vụ khi thay máy chủ chưa được kiểm thử trong lượt này.
 
 \paragraph{Kiểm thử bổ sung dữ liệu tại $T_x$.}
 Kho theo dõi revision của hai wiki có dữ liệu từ ngày

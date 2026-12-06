@@ -1,0 +1,75 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="page1" name="eks-infrastructure">
+    <mxGraphModel dx="920" dy="520" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="920" pageHeight="520" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="cluster" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F7F9FC;strokeColor=#A6B2C0;strokeWidth=1.5;fontColor=#364B60;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="15" y="10" width="890" height="475" as="geometry" />
+        </mxCell>
+        <mxCell id="auto1" value="Amazon EKS" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=24;fontColor=#43566C;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="30" y="16" width="860" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="cp" value="&lt;div style=&quot;font-size:23px;font-weight:bold;line-height:1.2;&quot;&gt;Managed control plane&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F0F2F5;strokeColor=#A6B2C0;strokeWidth=1.8;fontColor=#364B60;fontFamily=Arial;fontSize=23;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="265" y="62" width="390" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="az" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A6B2C0;strokeWidth=1.5;fontColor=#364B60;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;shadow=0;dashed=1;dashPattern=5 4;" vertex="1" parent="1">
+          <mxGeometry x="42" y="151" width="836" height="199" as="geometry" />
+        </mxCell>
+        <mxCell id="auto2" value="Worker nodes · Single Availability Zone" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=20;fontColor=#43566C;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="54" y="158" width="812" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="node1" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.8;fontColor=#1E3A5F;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="80" y="201" width="344" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="node2" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.8;fontColor=#1E3A5F;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="496" y="201" width="344" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="auto3" value="Worker node 1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=22;fontColor=#1E3A5F;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="95" y="206" width="314" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="auto4" value="Worker node 2" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=22;fontColor=#1E3A5F;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="511" y="206" width="314" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="pods1" value="&lt;div style=&quot;font-size:19px;font-weight:normal;line-height:1.2;&quot;&gt;Pods (illustrative)&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A6B2C0;strokeWidth=1.8;fontColor=#364B60;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="111" y="252" width="282" height="49" as="geometry" />
+        </mxCell>
+        <mxCell id="pods2" value="&lt;div style=&quot;font-size:19px;font-weight:normal;line-height:1.2;&quot;&gt;Pods (illustrative)&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A6B2C0;strokeWidth=1.8;fontColor=#364B60;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="527" y="252" width="282" height="49" as="geometry" />
+        </mxCell>
+        <mxCell id="auto5" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;startArrow=none;dashed=1;dashPattern=6 4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="cp" target="node1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="460" y="137" />
+              <mxPoint x="252" y="137" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="auto6" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;startArrow=none;dashed=1;dashPattern=6 4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="cp" target="node2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="460" y="137" />
+              <mxPoint x="668" y="137" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pvc" value="&lt;div style=&quot;font-size:20px;font-weight:bold;line-height:1.2;&quot;&gt;Persistent volume claims (PVCs)&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.8;fontColor=#74551B;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="265" y="373" width="390" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="auto7" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;startArrow=none;dashed=1;dashPattern=6 4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="az" target="pvc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pv" value="&lt;div style=&quot;font-size:20px;font-weight:bold;line-height:1.2;&quot;&gt;Persistent storage&lt;/div&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.8;fontColor=#74551B;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;shadow=0;" vertex="1" parent="1">
+          <mxGeometry x="265" y="436" width="390" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="auto8" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#75869B;strokeWidth=2.2;endArrow=block;endFill=1;startArrow=none;dashed=1;dashPattern=6 4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="pvc" target="pv">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="auto9" value="Logical view only: workload placement and individual volume mappings are not shown." style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=15;fontColor=#43566C;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="489" width="880" height="26" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

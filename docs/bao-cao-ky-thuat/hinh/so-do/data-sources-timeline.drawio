@@ -1,0 +1,128 @@
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sources-timeline" name="Data sources timeline">
+    <mxGraphModel dx="923" dy="1126" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="740" pageHeight="366" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="guide0" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#A6B2C0;strokeWidth=1.2;dashed=1;dashPattern=5 4;endArrow=none;endFill=1;endSize=5;startArrow=none;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="386" y="52" as="sourcePoint" />
+            <mxPoint x="386" y="307" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="milestone0" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=14;fontColor=#43566C;fontStyle=1;spacing=0;" value="History cutoff" vertex="1">
+          <mxGeometry height="21" width="140" x="316" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="date0" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=13;fontColor=#43566C;fontStyle=0;spacing=0;" value="01 Dec" vertex="1">
+          <mxGeometry height="19" width="110" x="331" y="31" as="geometry" />
+        </mxCell>
+        <mxCell id="guide1" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#A6B2C0;strokeWidth=1.2;dashed=1;dashPattern=5 4;endArrow=none;endFill=1;endSize=5;startArrow=none;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="531" y="52" as="sourcePoint" />
+            <mxPoint x="531" y="307" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="milestone1" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=14;fontColor=#43566C;fontStyle=1;spacing=0;" value="LIVE starts" vertex="1">
+          <mxGeometry height="21" width="140" x="461" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="date1" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=13;fontColor=#43566C;fontStyle=0;spacing=0;" value="03 Dec" vertex="1">
+          <mxGeometry height="19" width="110" x="476" y="31" as="geometry" />
+        </mxCell>
+        <mxCell id="guide2" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#A6B2C0;strokeWidth=1.2;dashed=1;dashPattern=5 4;endArrow=none;endFill=1;endSize=5;startArrow=none;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="661" y="52" as="sourcePoint" />
+            <mxPoint x="661" y="307" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="milestone2" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=14;fontColor=#43566C;fontStyle=1;spacing=0;" value="Now" vertex="1">
+          <mxGeometry height="21" width="140" x="591" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="date2" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=13;fontColor=#43566C;fontStyle=0;spacing=0;" value="04 Dec" vertex="1">
+          <mxGeometry height="19" width="110" x="606" y="31" as="geometry" />
+        </mxCell>
+        <mxCell id="history_name" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=18;fontColor=#364B60;fontStyle=1;spacing=0;" value="MediaWiki History" vertex="1">
+          <mxGeometry height="25" width="212" x="18" y="73" as="geometry" />
+        </mxCell>
+        <mxCell id="history_bar" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=10;html=0;fillColor=#E3EEFB;strokeColor=#81A8D7;strokeWidth=1.7;shadow=0;" value="" vertex="1">
+          <mxGeometry height="55" width="150" x="236" y="71" as="geometry" />
+        </mxCell>
+        <mxCell id="history_bar_main" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=15;fontColor=#1E3A5F;fontStyle=1;spacing=0;" value="Historical data" vertex="1">
+          <mxGeometry height="23" width="150" x="236" y="79" as="geometry" />
+        </mxCell>
+        <mxCell id="history_bar_sub" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=12;fontColor=#1E3A5F;fontStyle=0;spacing=0;" value="Long-term records" vertex="1">
+          <mxGeometry height="18" width="150" x="236" y="102" as="geometry" />
+        </mxCell>
+        <mxCell id="recent_name" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=18;fontColor=#364B60;fontStyle=1;spacing=0;" value="RecentChanges API" vertex="1">
+          <mxGeometry height="25" width="212" x="18" y="151" as="geometry" />
+        </mxCell>
+        <mxCell id="recent_bar" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=10;html=0;fillColor=#F9EFD5;strokeColor=#C7A653;strokeWidth=1.7;shadow=0;" value="" vertex="1">
+          <mxGeometry height="55" width="335" x="326" y="149" as="geometry" />
+        </mxCell>
+        <mxCell id="recent_main" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=15;fontColor=#74551B;fontStyle=1;spacing=0;" value="Recent changes" vertex="1">
+          <mxGeometry height="23" width="335" x="326" y="157" as="geometry" />
+        </mxCell>
+        <mxCell id="recent_detail" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=12;fontColor=#74551B;fontStyle=0;spacing=0;" value="Limited retention period" vertex="1">
+          <mxGeometry height="18" width="335" x="326" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="initial_backfill" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#C7A653;strokeWidth=1.7;dashed=0;dashPattern=5 4;endArrow=none;endFill=1;endSize=5;startArrow=none;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="386" y="221" />
+              <mxPoint x="531" y="221" />
+            </Array>
+            <mxPoint x="386" y="210" as="sourcePoint" />
+            <mxPoint x="531" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="initial_backfill_label" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=13;fontColor=#74551B;fontStyle=1;spacing=0;" value="Initial backfill" vertex="1">
+          <mxGeometry height="21" width="145" x="386" y="223" as="geometry" />
+        </mxCell>
+        <mxCell id="event_name" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=18;fontColor=#364B60;fontStyle=1;spacing=0;" value="EventStreams" vertex="1">
+          <mxGeometry height="25" width="212" x="18" y="252" as="geometry" />
+        </mxCell>
+        <mxCell id="event_bar" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=10;html=0;fillColor=#E5F3E9;strokeColor=#83B69A;strokeWidth=1.7;shadow=0;" value="" vertex="1">
+          <mxGeometry height="50" width="130" x="531" y="248" as="geometry" />
+        </mxCell>
+        <mxCell id="event0" parent="1" style="ellipse;html=0;aspect=fixed;fillColor=#438566;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="7" width="7" x="540.5" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="event1" parent="1" style="ellipse;html=0;aspect=fixed;fillColor=#438566;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="7" width="7" x="560.5" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="event2" parent="1" style="ellipse;html=0;aspect=fixed;fillColor=#438566;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="7" width="7" x="579.5" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="event3" parent="1" style="ellipse;html=0;aspect=fixed;fillColor=#438566;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="7" width="7" x="593.5" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="event4" parent="1" style="ellipse;html=0;aspect=fixed;fillColor=#438566;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="7" width="7" x="617.5" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="event5" parent="1" style="ellipse;html=0;aspect=fixed;fillColor=#438566;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="7" width="7" x="643.5" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="live_label" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=15;fontColor=#23503B;fontStyle=1;spacing=0;" value="LIVE events" vertex="1">
+          <mxGeometry height="22" width="130" x="531" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="live_continues" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#83B69A;strokeWidth=2;dashed=1;dashPattern=5 4;endArrow=block;endFill=1;endSize=5;startArrow=none;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="661" y="273" as="sourcePoint" />
+            <mxPoint x="710" y="273" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="time_axis" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#75869B;strokeWidth=1.8;dashed=0;dashPattern=5 4;endArrow=block;endFill=1;endSize=5;startArrow=none;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="236" y="328" as="sourcePoint" />
+            <mxPoint x="710" y="328" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="past" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=13;fontColor=#43566C;fontStyle=0;spacing=0;" value="Past" vertex="1">
+          <mxGeometry height="20" width="100" x="236" y="337" as="geometry" />
+        </mxCell>
+        <mxCell id="utc" parent="1" style="text;html=0;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=13;fontColor=#43566C;fontStyle=0;spacing=0;" value="Time (UTC)" vertex="1">
+          <mxGeometry height="20" width="120" x="590" y="337" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

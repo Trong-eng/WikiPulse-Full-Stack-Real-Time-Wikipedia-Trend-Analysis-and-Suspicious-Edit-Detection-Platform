@@ -103,14 +103,20 @@ quá trình thu thập, xử lý, lưu trữ và trực quan hóa dữ liệu.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.8\linewidth]{so-do/design-architecture.pdf}
+    \includegraphics[width=\linewidth]{so-do/design-architecture.pdf}
     \caption{Kiến trúc tổng quan của hệ thống WikiPulse}
     \label{fig:kientruc}
 \end{figure}
 
-% Xem lại
-Hình trên mô tả luồng xử lý dữ liệu trực tiếp. Các nguồn
-lịch sử và kho continuity được trình bày ở phần sau.
+Hình~\ref{fig:kientruc} phân biệt hai nhánh xử lý khi hệ thống
+chạy LIVE. Spark dùng sự kiện từ Kafka để tính số liệu hoạt
+động, xu hướng và điểm ưu tiên. Tiến trình theo dõi revision
+đọc Kafka độc lập với Spark và dùng RecentChanges để bổ sung
+dữ liệu khi cần. Kho theo dõi revision được khởi tạo từ bản
+lịch sử đã chuẩn bị. FastAPI cung cấp kết quả phân tích, số
+liệu từ kho theo dõi revision và bản lịch sử cố định cho
+dashboard. Khi chạy REPLAY, dữ liệu mẫu được đưa vào Kafka
+để kiểm thử nhánh phân tích.
 
 Trong WikiPulse, dữ liệu tại tầng Bronze và Silver được tạo 
 bởi các truy vấn Spark đọc trực tiếp từ Kafka. Dữ liệu tại 
@@ -140,7 +146,9 @@ vấn thông qua API và hiển thị trên dashboard, hệ thống cần
         Apache Spark 3.5 (PySpark) & Xử lý và phân tích dữ liệu luồng \\
         Parquet & Lưu trữ dữ liệu tại các tầng Bronze, Silver và Gold \\
         HDFS (tùy chọn) & Hỗ trợ lưu trữ dữ liệu và checkpoint \\
-        Apache Cassandra 4.1 & Lưu trữ kết quả phục vụ truy vấn \\
+        Apache Cassandra 4.1 & Lưu trữ kết quả phân tích phục vụ truy vấn \\
+        SQLite và PostgreSQL & Lưu kho theo dõi revision trong môi trường cục bộ và trên EKS, tương ứng \\
+        Amazon EKS & Vận hành các thành phần của hệ thống LIVE trên Kubernetes \\
         FastAPI & Cung cấp API truy vấn kết quả phân tích \\
         Streamlit & Xây dựng dashboard trực quan hóa dữ liệu \\
         Docker Compose & Triển khai và quản lý các dịch vụ của hệ thống \\
@@ -193,13 +201,49 @@ cũng hỗ trợ lưu checkpoint bền vững khi được cấu hình.
 Checkpoint và kết nối lại không bảo đảm tránh hoàn toàn dữ liệu
 trùng lặp hoặc bỏ sót sự kiện khi xảy ra gián đoạn.
 
-Trên EKS, collector giữ các vị trí đã được Kafka xác nhận
-theo từng phân vùng. Khi có mốc mới, collector ghi mốc tổng
-hợp vào SQLite theo chu kỳ 5 giây. Nếu kết nối được đóng có
-kiểm soát, collector lưu mốc cuối đã xác nhận. Tiến độ xử lý
-trong PostgreSQL của cả hai wiki được dùng để xác định các
-mốc cũ đủ điều kiện dọn. Các mốc đầu và cuối phiên cùng các
-mốc còn cần cho việc phục hồi được giữ lại.
+Collector cần lưu vị trí để có thể tiếp tục thu thập và biết
+những bản ghi nào đã được Kafka tiếp nhận. Các tiến trình đọc
+Kafka lại cần vị trí riêng để tiếp tục xử lý revision. Ba loại
+tiến độ được phân biệt trong Bảng~\ref{tab:live-progress}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Các vị trí theo dõi tiến độ dữ liệu LIVE}
+    \label{tab:live-progress}
+    \begin{tabularx}{\linewidth}{@{}p{0.29\linewidth}X@{}}
+        \toprule
+        \textbf{Vị trí} & \textbf{Ý nghĩa và cách sử dụng} \\
+        \midrule
+        Vị trí đọc tiếp SSE &
+        Mã sự kiện đã xác nhận được gửi trong \texttt{Last-Event-ID}
+        khi collector kết nối lại. Checkpoint giúp giữ mã này qua
+        lần khởi động lại khi được cấu hình. \\
+        Mốc xác nhận Kafka &
+        Vị trí của chuỗi sự kiện đã được Kafka xác nhận liên tiếp.
+        Nhật ký SQLite trên EKS ghi mốc này theo từng phân vùng. \\
+        Tiến độ kho revision &
+        Tiến trình đọc Kafka của mỗi wiki lưu vị trí đã xử lý
+        trong PostgreSQL. Collector dùng tiến độ của cả hai wiki
+        để xác định các mốc cũ có thể dọn. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Ghi một dòng cho mỗi ACK làm nhật ký tăng nhanh. Trên EKS,
+collector gom mốc mới và ghi vào SQLite theo chu kỳ 5 giây.
+Khi đóng kết nối có kiểm soát, collector ghi mốc cuối đã xác
+nhận. Nếu dừng đột ngột giữa hai lần ghi, phần ACK sau mốc
+đã lưu có thể chưa xuất hiện trong nhật ký. Việc tiếp tục thu
+thập vẫn dựa vào vị trí đọc tiếp đã lưu của collector.
+
+Khi dọn nhật ký, collector đối chiếu thời gian và vị trí đọc
+của cả hai wiki trên từng phân vùng, rồi dùng giới hạn thấp
+hơn. Nếu thiếu tiến độ hoặc dữ liệu thuộc nguồn Kafka khác,
+collector bỏ qua lượt dọn. Các mốc đầu, cuối phiên và mốc
+còn dùng để phục hồi được giữ lại. Chương kiểm thử trình bày
+kết quả sau khi áp dụng cách ghi và dọn này ở
+Bảng~\ref{tab:eks-collector-ledger}.
 
 \begin{figure}[H]
     \centering
@@ -217,6 +261,13 @@ thu thập LIVE, hệ thống sử dụng RecentChanges để bổ sung
 khoảng dữ liệu còn thiếu. RecentChanges cũng được sử dụng để
 bổ sung các khoảng gián đoạn của EventStreams trong phạm vi
 dữ liệu nguồn còn lưu.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/data-sources-timeline.pdf}
+    \caption{Phạm vi dữ liệu và vai trò của các nguồn dữ liệu trong WikiPulse}
+    \label{fig:data-sources-timeline}
+\end{figure}
 
 Dữ liệu từ MediaWiki History và RecentChanges được chuẩn hóa,
 kiểm tra phạm vi và đối chiếu theo cặp mã wiki và mã revision.
@@ -241,18 +292,15 @@ không được sử dụng để xếp hạng lịch sử theo ngày hoặc th�
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\linewidth]
+    \includegraphics[width=0.9\linewidth]
         {so-do/design-history-live-flow.pdf}
     \caption{Luồng kết hợp dữ liệu lịch sử và dữ liệu trực tiếp}
     \label{fig:history-live-flow}
 \end{figure}
 
-Với mỗi wiki, $T_x$ là mốc thời gian đến đó hệ thống xác nhận
-dữ liệu đã được xử lý liên tục theo quy trình. Các khoảng
-trước mốc này được gắn trạng thái Full. Sau $T_x$, Data biểu
-thị những khoảng đã ghi nhận revision, còn Gap biểu thị
-những khoảng chưa đủ thông tin để xác nhận tính liên tục
-của dữ liệu.
+Với mỗi wiki, kho theo dõi revision có mốc bắt đầu $T_{\mathrm{start}}$
+và mốc $T_x$. Phần đã xử lý liên tục nằm trong
+$[T_{\mathrm{start}},T_x)$.
 
 \begin{table}[H]
     \centering
@@ -264,9 +312,9 @@ của dữ liệu.
         \textbf{Trạng thái} & \textbf{Ý nghĩa} \\
         \midrule
         Full &
-        Khoảng trước $T_x$ đã được xử lý liên tục theo quy
-        trình của hệ thống. Điều này không bảo đảm tuyệt
-        đối rằng nguồn không thiếu dữ liệu. \\
+        Khoảng thuộc $[T_{\mathrm{start}},T_x)$ đã được xử lý
+        liên tục theo quy trình của hệ thống. Điều này không
+        bảo đảm tuyệt đối rằng nguồn không thiếu dữ liệu. \\
 
         Data &
         Đã ghi nhận revision sau $T_x$, nhưng chưa thể xác
@@ -283,9 +331,15 @@ của dữ liệu.
     \centering
     \includegraphics[width=\linewidth]
         {so-do/timeline-tx-continuity.pdf}
-    \caption{Các trạng thái dữ liệu theo mốc $T_x$}
+    \caption{Minh họa quá trình bổ sung dữ liệu và cập nhật mốc $T_x$}
     \label{fig:timeline-tx}
 \end{figure}
+
+Trong ví dụ ở Hình~\ref{fig:timeline-tx}, hệ thống đã ghi nhận
+revision từ 10:10 UTC, nhưng $T_x$ vẫn ở 10:00 vì đoạn ngay
+sau mốc là Gap. Sau khi bổ sung và ghi thành công đoạn
+$[10{:}00,10{:}05)$, phần Full kéo dài đến 10:05. Khoảng
+$[10{:}05,10{:}10)$ vẫn là Gap và chờ lượt xử lý tiếp theo.
 
 Trong quá trình cập nhật, một tiến trình đọc dữ liệu từ Kafka,
 còn tiến trình khác bổ sung dữ liệu từ RecentChanges. Trước đây,
@@ -294,16 +348,23 @@ Khi thiếu dấu vết này, một Gap cũ có thể nằm ngoài phạm vi bù
 và giữ $T_x$ ở đầu Gap. Cơ chế hiện tại bắt đầu từ Gap tại $T_x$,
 kể cả khi chưa biết nguyên nhân gây gián đoạn.
 
-Khi $T_x$ chạm Gap, hệ thống truy vấn đoạn $[T_x, t_{\text{kết}})$.
-Biên kết thúc là mốc sớm nhất giữa cuối Gap, $T_x$ cộng 5 phút
-và thời điểm hiện tại trừ 2 phút. Tiến trình Kafka vẫn tiếp tục
-ghi dữ liệu. Các bản ghi từ hai nguồn được hợp nhất theo cặp mã
-wiki và mã revision. Nếu đã đọc đủ các trang và kết quả hợp lệ,
-hệ thống ghi dữ liệu và tiến $T_x$ trong cùng giao dịch PostgreSQL.
-Điều này cũng áp dụng khi đoạn đã kiểm tra có 0 revision. Khi
-truy vấn bị lỗi, còn trang chưa đọc hoặc có xung đột, hệ thống giữ
-nguyên $T_x$. Với dữ liệu LIVE bên ngoài Gap, hệ thống tiếp tục
-kiểm tra tiến độ xử lý Kafka trước khi tiến mốc.
+Khi $T_x$ chạm Gap, hệ thống truy vấn đoạn
+$[T_x,t_{\mathrm{kết}})$, với
+\[
+    t_{\mathrm{kết}} =
+    \min\bigl(t_{\mathrm{cuối\ Gap}}, T_x + 5\,\text{phút},
+              T_{\mathrm{current}} - 2\,\text{phút}\bigr).
+\]
+Giới hạn 5 phút giúp mỗi lượt xử lý một đoạn nhỏ. Khoảng
+chờ 2 phút tránh truy vấn sát thời điểm hiện tại, khi nguồn
+có thể còn bổ sung sự kiện. Nếu biên kết thúc chưa vượt
+$T_x$, tiến trình chờ lượt tiếp theo.
+
+Trong quá trình bổ sung dữ liệu từ RecentChanges, tiến trình
+đọc Kafka vẫn tiếp tục tiếp nhận và lưu các revision mới.
+Do cùng một revision có thể xuất hiện ở cả hai nguồn,
+kho theo dõi revision sử dụng cặp mã wiki và mã revision
+để hợp nhất dữ liệu, tránh đếm trùng.
 
 \begin{figure}[H]
     \centering
@@ -333,11 +394,7 @@ hiện các kịch bản xử lý dữ liệu.
 Topic \path{wikipedia.recentchange.raw} tiếp nhận dữ liệu từ
 cả hai chế độ LIVE và REPLAY. Trên EKS, topic được cấu hình
 với ba partition, hệ số nhân bản bằng 1 và thời hạn lưu dữ
-liệu bảy ngày. Collector gửi bản ghi với \texttt{acks=all}
-và thực hiện tối đa năm lần thử lại. Tuy nhiên, cụm Kafka
-chỉ có một broker nên không có bản sao dự phòng. Do đó,
-\texttt{acks=all} không tạo khả năng chịu lỗi khi broker
-gặp sự cố.
+liệu bảy ngày. 
 
 Mỗi truy vấn Spark sử dụng một checkpoint riêng. Khi chưa
 có checkpoint, truy vấn mới bắt đầu đọc dữ liệu từ
@@ -406,6 +463,14 @@ vào Cassandra hoặc Parquet tùy cấu hình, còn kết quả đã
 chốt được lưu trong Gold. Kết quả điểm ưu tiên và chi
 tiết sự kiện cũng được lưu vào Cassandra hoặc Parquet
 theo cấu hình triển khai.
+
+Spark dùng \path{event_time} sau chuẩn hóa để chia cửa sổ
+và áp dụng watermark. Giá trị này lấy từ \path{meta.dt},
+hoặc từ \path{timestamp} của bản ghi nguồn nếu thiếu giá
+trị hợp lệ ở trường đầu tiên. \path{ingested_at} là mốc
+tiếp nhận do collector ghi. Khi trường này thiếu hoặc lỗi,
+Spark dùng thời gian từ Kafka, rồi mới dùng thời điểm xử lý.
+Mốc tiếp nhận có vai trò riêng với thời gian dùng để chia cửa sổ.
 
 \begin{table}[H]
 \centering\small
@@ -482,9 +547,7 @@ gồm bảy trường:
 
 JSON được tạo với tùy chọn giữ lại các trường null.
 Vì vậy, trường không có giá trị vẫn tham gia vào cấu
-trúc dữ liệu được băm. Cách tạo ID này không sử dụng
-tên người sửa, salt, comment, kích thước nội dung,
-thời điểm tiếp nhận hoặc Kafka offset.
+trúc dữ liệu được băm. 
 
 Thông tin người sửa được băm riêng để tạo
 \path{user_hash}, theo công thức:
@@ -536,12 +599,6 @@ hoàn tác. Theo các quy tắc mặc định, sự kiện nhận
 hoàn tác và 10 điểm do là chỉnh sửa ẩn danh không phải
 bot. Tổng điểm ưu tiên là 60.
 
-Sự kiện này đồng thời đóng góp một lượt chỉnh sửa vào
-cửa sổ một phút tương ứng theo \path{event_time}.
-Nếu thiếu \path{page_id} nhưng có tên trang hợp lệ,
-sự kiện vẫn có thể tham gia các phép tổng hợp theo trang
-thông qua \path{page_key} được tạo ở nhánh analytics.
-
 \begin{table}[H]
 \centering\small
 \renewcommand{\arraystretch}{1.2}
@@ -584,7 +641,7 @@ Append \\
 Trends Update &
 Silver; tính xu hướng theo cửa sổ năm phút,
 trượt mỗi phút. &
-Cassandra hoặc Parquet tùy cấu hình. &
+Cassandra hoặc bộ ghi Parquet chạy theo từng batch. &
 Update \\
 
 Trends Append &
@@ -602,7 +659,6 @@ Append \\
 \end{tabularx}
 \end{table}
 
-Số lượng truy vấn streaming thực tế phụ thuộc các chức năng được bật.
 Mỗi truy vấn sử dụng một checkpoint riêng để lưu tiến độ
 đọc và trạng thái xử lý, phục vụ việc khôi phục khi
 tiến trình Spark bị gián đoạn.
@@ -652,17 +708,25 @@ dựa trên ba chỉ số: số lượt chỉnh sửa ($e$), số biên tập vi
  S = 0{,}50\min(e/50,1) + 0{,}25\min(u/20,1)
      + 0{,}25\min(b/10000,1).
 \]
-Các ngưỡng chuẩn hóa và trọng số trong công thức có thể thay đổi 
-theo cấu hình. Số biên tập viên được ước tính bằng hàm 
+Công thức dành trọng số lớn nhất cho số lượt sửa. Hai thành
+phần còn lại bổ sung thông tin về số người tham gia và độ
+lớn thay đổi. Việc giới hạn từng thành phần ở mức 1 giúp
+một giá trị rất lớn không chi phối toàn bộ điểm. Các ngưỡng
+và trọng số là tham số của cấu hình mặc định. Số biên tập viên
+được ước tính bằng hàm
 \texttt{approx\_count\_distinct} trên các định danh đã băm; 
 các giá trị thiếu không được tính. Ví dụ, với $e=25$, $u=10$ 
 và $b=5000$, điểm xu hướng của trang là $0{,}50$.
 
 Kết quả được cập nhật sau mỗi micro-batch khi có thay đổi. 
-Tùy cấu hình, kết quả đang cập nhật được lưu vào Cassandra hoặc 
-Parquet; kết quả của các cửa sổ đã chốt theo watermark được lưu 
-tại tầng Gold. Do các cửa sổ trượt có thể chồng lấn, không cộng 
-trực tiếp kết quả của nhiều cửa sổ để tính tổng cho một khoảng thời gian dài hơn.
+Ở chế độ \texttt{Update}, Spark chuyển kết quả qua
+\texttt{foreachBatch}. Kết quả được cập nhật trong Cassandra
+hoặc ghi vào một thư mục Parquet theo \texttt{batch\_id}.
+Khi chạy lại cùng batch, bộ ghi Parquet ghi đè đúng thư mục
+của batch đó. Kết quả đã chốt theo watermark được ghi vào
+Gold bằng truy vấn \texttt{Append} riêng. Một lượt sửa lúc
+10:04 có thể xuất hiện trong cả cửa sổ 10:00--10:05 và
+10:01--10:06, nên cộng hai cửa sổ sẽ đếm lặp chỉnh sửa này.
 
 \subsection{Tính điểm ưu tiên cho chỉnh sửa}
 \label{sec:risk-scoring}
@@ -674,8 +738,11 @@ tính điểm dựa trên mức thay đổi kích thước nội dung (V2) và
 hai mô hình học máy để so sánh khả năng xếp hạng chỉnh sửa.
 
 \textbf{Phương pháp tính điểm V1.}
-Điểm ưu tiên của mỗi chỉnh sửa được tính bằng tổng điểm của 
-các điều kiện được thỏa mãn trong Bảng~\ref{tab:risk-score}.
+V1 chỉ tính điểm cho sự kiện chỉnh sửa. Điểm là tổng điểm
+của các điều kiện được thỏa mãn trong Bảng~\ref{tab:risk-score}.
+Việc đưa một chỉnh sửa lên đầu danh sách giúp người tuần tra
+chọn mục cần kiểm tra trước. Cùng một dấu hiệu, chẳng hạn xóa
+nhiều nội dung, cũng có thể xuất hiện khi loại bỏ thông tin sai.
 
 \begin{table}[H]
     \centering
@@ -696,7 +763,11 @@ các điều kiện được thỏa mãn trong Bảng~\ref{tab:risk-score}.
 
 Với ba quy tắc mặc định, điểm tối đa của một chỉnh sửa là 60. 
 Hệ thống cũng áp dụng mức trần điểm theo cấu hình, mặc định 
-là 100.
+là 100 để giới hạn điểm khi cấu hình quy tắc thay đổi.
+Giảm nhiều byte được ưu tiên cao nhất vì thay đổi này có
+thể ảnh hưởng nhiều nội dung. Dấu hiệu hoàn tác cho biết
+lần chỉnh sửa đang xét có thể là một thao tác khôi phục.
+Tính ẩn danh chỉ đóng góp một phần nhỏ trong tổng điểm.
 
 Dấu hiệu hoàn tác được nhận diện từ phần đầu của tóm tắt 
 chỉnh sửa thông qua các mẫu như \texttt{revert}, 
@@ -708,7 +779,16 @@ một điều kiện, hệ thống không cộng điểm cho điều kiện đó
 Cùng một mức giảm kích thước có thể chiếm phần lớn nội dung 
 của một bài viết ngắn nhưng chỉ chiếm một phần nhỏ của bài 
 viết dài. Vì vậy, V2 kết hợp mức thay đổi tuyệt đối và tỷ lệ 
-thay đổi kích thước giữa hai revision.
+thay đổi kích thước giữa hai revision. Hình~\ref{fig:scoring-v1-v2}
+minh họa hai trường hợp cùng giảm 500 byte và chỉ xét tín
+hiệu kích thước.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{so-do/scoring-v1-v2.pdf}
+    \caption{Minh họa sự khác biệt giữa phương pháp tính điểm V1 và V2}
+    \label{fig:scoring-v1-v2}
+\end{figure}
 
 Gọi $L_0$ và $L_1$ lần lượt là kích thước revision trước và 
 sau khi chỉnh sửa, tính bằng byte. Mức thay đổi tuyệt đối $d$ 
@@ -787,10 +867,13 @@ lượng cảnh báo. Kết quả so sánh V1 và V2 được trình bày
 tại Mục~\ref{sec:scoring-benchmark}.
 
 \textbf{Phương pháp học máy.}
-Nhóm thử nghiệm hai mô hình học máy trên dữ liệu lịch sử, 
-bao gồm Logistic Regression và Isolation Forest. Các mô 
-hình được huấn luyện riêng cho \texttt{enwiki} và 
-\texttt{viwiki}.
+Nhóm thử nghiệm hai cách xếp hạng trên dữ liệu lịch sử.
+Logistic Regression kiểm tra xem đặc trưng có tại thời điểm
+chỉnh sửa có dự đoán được việc bị hoàn tác trong 48 giờ hay
+không. Isolation Forest kiểm tra liệu những thay đổi kích
+thước ít gặp có giúp đưa các ca cần xem xét lên đầu danh
+sách. Mỗi mô hình được huấn luyện riêng cho \texttt{enwiki}
+và \texttt{viwiki}.
 
 Cả hai mô hình đều sử dụng các đặc trưng về kích thước 
 revision trước khi chỉnh sửa, số byte tăng hoặc giảm và 
@@ -1093,16 +1176,16 @@ Trang Trending xếp hạng các trang theo số revision có page ID.
 Trang Revision History hiển thị riêng dữ liệu từ kho theo dõi
 revision và bộ dữ liệu lịch sử cố định.
 
+Ở chế độ Giờ của Overview và Trending
+đọc kết quả Spark tổng hợp từ Silver và lưu trong Cassandra,
+cùng nguồn phục vụ với chế độ Phút.
+
 \begin{figure}[H]
     \centering
     \includegraphics[width=\linewidth]{so-do/design-dashboard-sources.pdf}
     \caption{Nguồn dữ liệu phục vụ các trang dashboard}
     \label{fig:dashboard-sources}
 \end{figure}
-
-Trong bản đang vận hành, chế độ Giờ của Overview và Trending
-đọc kết quả Spark tổng hợp từ Silver và lưu trong Cassandra,
-cùng nguồn phục vụ với chế độ Phút.
 
 \subsection{Xử lý truy vấn và lỗi}
 
@@ -1117,7 +1200,7 @@ về thông báo lỗi thay vì trả về kết quả không đầy đủ.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\linewidth]{so-do/api-request.png}
+    \includegraphics[width=0.9\linewidth]{so-do/api-request.png}
     \caption{Các bước xử lý yêu cầu xếp hạng trang}
     \label{fig:api-request}
 \end{figure}
@@ -1251,13 +1334,8 @@ Người dùng có thể xem thông tin chi tiết của từng sự kiện.
     \label{fig:suspicious-edits-list}
 \end{figure}
 
-\paragraph{System Status.}
-Hiển thị trạng thái hoạt động của API và Cassandra, giúp
-người dùng kiểm tra tình trạng dịch vụ khi dashboard không
-thể truy xuất dữ liệu.
-
 \paragraph{Revision History.}
-Thẻ \textit{Continuity LIVE} hiển thị mốc $T_x$, độ trễ và
+Hiển thị mốc $T_x$, độ trễ và
 số revision quan sát. Hai biểu đồ \textit{Continuity Timeline}
 và \textit{Revision quan sát theo thời gian} dùng chung trục UTC
 và cùng đánh dấu $T_x$. Biểu đồ thứ nhất thể hiện các đoạn
@@ -1272,9 +1350,6 @@ khoảng 20\% chiều ngang. Khi cần, hệ thống mở rộng về trước
 để đủ 60 phút, trong giới hạn của kho. Số revision được nhóm
 theo phút khi khoảng hiển thị không quá 2 giờ, theo giờ khi
 không quá 14 ngày và theo ngày với khoảng dài hơn.
-
-Thẻ \textit{Publication} hiển thị bộ dữ liệu lịch sử cố định.
-Người dùng có thể chọn khoảng UTC và nhóm theo ngày, tuần hoặc tháng.
 
 \begin{figure}[H]
     \centering
@@ -1305,11 +1380,11 @@ Người dùng có thể chọn khoảng UTC và nhóm theo ngày, tuần hoặc
         Suspicious Edits & 1, 5, 10, 15 phút &
         Danh sách các chỉnh sửa cần ưu tiên xem xét \\
 
+        Revision History & Tự chọn khoảng &
+        Số revision và trạng thái dữ liệu theo thời gian \\
+
         System Status & 15, 30, 60 phút &
         Trạng thái dịch vụ và lịch sử kiểm tra trong phiên \\
-
-        Revision History & Continuity tự chọn khoảng. Publication chọn khoảng và nhóm theo ngày, tuần, tháng. &
-        Số revision và trạng thái dữ liệu theo thời gian \\
 
         \bottomrule
     \end{tabularx}
@@ -1321,14 +1396,10 @@ yêu cầu cập nhật dữ liệu mỗi 60 giây. Trạng thái tạm
 dừng tự làm mới trên trang Suspicious Edits được duy trì
 trong phiên Streamlit.
 
-Trình duyệt duy trì phiên Streamlit thông qua WebSocket.
-Kết nối này phục vụ hoạt động của giao diện, không dùng
-để truyền trực tiếp sự kiện Wikimedia đến trình duyệt.
-Dashboard vẫn lấy dữ liệu từ API thông qua HTTP/JSON.
-
-Dashboard phân biệt kết quả truy vấn rỗng với lỗi truy
-xuất. Dữ liệu không có không được tự động chuyển thành
-giá trị 0.
+\paragraph{System Status.}
+Hiển thị trạng thái hoạt động của API và Cassandra, giúp
+người dùng kiểm tra tình trạng dịch vụ khi dashboard không
+thể truy xuất dữ liệu.
 
 \section{Triển khai hệ thống}
 
@@ -1361,43 +1432,29 @@ hoặc bộ phát lại để sử dụng dữ liệu mẫu (REPLAY).
 Cả hai chế độ đều sử dụng chung các thành phần xử lý
 và lưu trữ phía sau.
 
-Hệ thống hỗ trợ hai cấu hình lưu trữ cho dữ liệu Parquet
-và checkpoint của Spark, được trình bày trong
-Bảng~\ref{tab:deployment-storage}.
-
-\begin{table}[H]
-    \centering
-    \small
-    \renewcommand{\arraystretch}{1.2}
-    \caption{Các cấu hình lưu trữ trong Docker Compose}
-    \label{tab:deployment-storage}
-    \begin{tabularx}{\linewidth}{@{}lXX@{}}
-        \toprule
-        \textbf{Cấu hình} &
-        \textbf{Dữ liệu Parquet} &
-        \textbf{Checkpoint Spark} \\
-        \midrule
-        Mặc định & Hệ thống tệp cục bộ &
-        Hệ thống tệp cục bộ \\
-
-        Full & HDFS & HDFS \\
-        \bottomrule
-    \end{tabularx}
-\end{table}
-
 Dữ liệu và checkpoint được lưu trữ độc lập với vòng đời
 của các container xử lý, cho phép tiếp tục sử dụng khi
 các container được khởi động lại.
 
 \subsection{Triển khai trên Amazon EKS}
 
-WikiPulse vận hành ở chế độ LIVE trên Amazon EKS. Các thành
-phần thu thập, xử lý, lưu trữ và cung cấp dữ liệu chạy trong
-cụm Kubernetes. Cấu hình được kiểm thử sử dụng hai máy chủ
-trong cùng một vùng sẵn sàng.
+Nhóm dùng Docker Compose để phát triển và kiểm thử cục bộ.
+Để vận hành LIVE, nhóm chọn Amazon EKS nhằm tổ chức các
+dịch vụ trong Kubernetes, cập nhật từng thành phần và giữ
+dữ liệu qua các lần khởi động lại. Amazon EKS quản lý mặt
+phẳng điều khiển Kubernetes. Cấu hình được kiểm thử sử dụng
+hai máy chủ chạy ứng dụng trong cùng một vùng sẵn sàng.
 
-Hình~\ref{fig:eks-deployment} minh họa kiến trúc triển khai
-WikiPulse trên Amazon EKS.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{so-do/eks-infrastructure.pdf}
+    \caption{Tổ chức hạ tầng triển khai WikiPulse trên Amazon EKS}
+    \label{fig:eks-infrastructure}
+\end{figure}
+
+Hình~\ref{fig:eks-infrastructure} minh họa hạ tầng ở mức
+khái quát. Hình~\ref{fig:eks-deployment} trình bày cách các
+dịch vụ trao đổi dữ liệu và phục vụ dashboard.
 
 \begin{figure}[H]
     \centering
@@ -1428,3 +1485,38 @@ liệu lịch sử cố định vẫn được phục vụ từ Parquet ở th�
 
 Các vùng lưu trữ bền vững được gắn qua Persistent Volume
 Claim (PVC) để giữ dữ liệu và vị trí đọc khi pod khởi động lại.
+Bảng~\ref{tab:eks-workloads} tóm tắt các thành phần chính
+trong cấu hình đã dùng để kiểm thử.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Các thành phần và dữ liệu lưu trên Amazon EKS}
+    \label{tab:eks-workloads}
+    \begin{tabularx}{\linewidth}{@{}p{0.24\linewidth}p{0.25\linewidth}X@{}}
+        \toprule
+        \textbf{Thành phần} & \textbf{Cách chạy} &
+        \textbf{Dữ liệu cần giữ} \\
+        \midrule
+        Collector & Một tiến trình thu thập LIVE &
+        Nhật ký ACK trong SQLite trên PVC riêng. \\
+        Kafka và Cassandra & Mỗi dịch vụ có một bản chạy &
+        Kafka lưu sự kiện để đọc lại. Cassandra lưu kết quả
+        phân tích. Mỗi dịch vụ dùng PVC riêng. \\
+        Spark & Một driver xử lý dữ liệu &
+        Dữ liệu Parquet và checkpoint của các truy vấn trên PVC Spark. \\
+        Theo dõi revision & Tiến trình đọc Kafka và bổ sung
+        Gap chạy độc lập theo wiki &
+        PostgreSQL lưu revision, mốc $T_x$ và vị trí đọc.
+        Cơ sở dữ liệu dùng PVC riêng. \\
+        API và dashboard & Dịch vụ ứng dụng trong cụm &
+        API đọc các kho dữ liệu. Dashboard truy vấn API để hiển thị. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Khi thay phiên bản, nhóm triển khai image của thành phần
+cần cập nhật rồi kiểm tra tuyến phục vụ. Có thể kiểm tra
+phục hồi kho revision bằng cách nạp bản sao PostgreSQL
+vào một cơ sở dữ liệu kiểm thử và so lại mốc, vị trí đọc,
+cùng số revision theo một khoảng mẫu.
