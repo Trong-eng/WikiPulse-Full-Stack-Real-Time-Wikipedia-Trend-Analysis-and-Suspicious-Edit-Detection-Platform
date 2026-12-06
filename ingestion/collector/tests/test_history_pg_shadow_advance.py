@@ -35,7 +35,7 @@ def context(tmp_path, history_wiki):
             db.execute(sql.SQL('SET search_path TO {}').format(sql.Identifier(schema)))
             store = MonotonicCoordinator(db)
             store.initialize()
-            now = datetime.now(timezone.utc)
+            now, = db.execute('SELECT clock_timestamp()').fetchone()
             tx = now - timedelta(seconds=310)
             db.execute('INSERT INTO state(wiki,scope_start,tx) VALUES(%s,%s,%s)',
                        (history_wiki, (tx - timedelta(days=1)).timestamp(), tx.timestamp()))
@@ -49,6 +49,10 @@ def context(tmp_path, history_wiki):
                                    ((tx - timedelta(seconds=1)).isoformat(),))
                 log.record_ack_prefix(epoch, 'a' * 32, (now - timedelta(seconds=2)).isoformat(), None,
                                       SimpleNamespace(topic='synthetic', partition=0, offset=9))
+                # Align synthetic ACK telemetry with the clock used by the SQL guard.
+                with log.db:
+                    log.db.execute("UPDATE ack_prefix SET recorded_at=?",
+                                   ((now - timedelta(seconds=1)).isoformat(),))
                 import_collector_ack(store, history_wiki, path, **SOURCE)
             yield db, store, tx.timestamp(), role
         finally:

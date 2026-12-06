@@ -65,6 +65,9 @@ def main():
     parser.add_argument('wiki', choices=SCHEMAS)
     parser.add_argument('--tail-receipt', type=Path)
     parser.add_argument('--invalid-record-recovery', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--common-recentchanges', action='store_true')
+    mode.add_argument('--archive-common', action='store_true')
     args = parser.parse_args()
     wiki = args.wiki
     schema = SCHEMAS[wiki]
@@ -82,6 +85,8 @@ def main():
             raise ValueError('legacy RecentChanges request still active')
         writer = wiki+'_continuity_writer'
         install_frontier_repair(db,wiki,'wp_tx_'+uuid4().hex,worker=writer,reader=wiki+'_continuity_reader')
+        if args.common_recentchanges or args.archive_common:
+            db.execute('SELECT policy2_frontier_archive_jobs(%s,%s)', (wiki,args.archive_common))
         if args.invalid_record_recovery:
             install_invalid_records(db, worker=writer)
         if args.tail_receipt:

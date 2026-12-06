@@ -169,8 +169,9 @@ def repair_loop(db, *, retained, wiki='viwiki', auto_recovery=False, paused=Fals
     previous_ack = None
     next_archive_check = 0.0
     recover_invalid = frontier_recovery and os.environ.get('HISTORY_PG_RECOVER_INVALID_KAFKA') == '1'
+    common_recentchanges = frontier_recovery and os.environ.get('HISTORY_PG_FRONTIER_COMMON_RC') == '1'
     verify_tail = None
-    if frontier_recovery and os.environ.get('HISTORY_PG_AUTO_VERIFY_SSE_TAIL') == '1':
+    if frontier_recovery and not common_recentchanges and os.environ.get('HISTORY_PG_AUTO_VERIFY_SSE_TAIL') == '1':
         identity, = db.execute('SELECT instance_id,cluster_id,topic_id,topic_name FROM policy2_kafka_streams '
                                'WHERE wiki=%s', (wiki,)).fetchall()
         partitions = tuple(sorted(Policy2KafkaStore(db, wiki, identity).checkpoints()))
@@ -187,7 +188,7 @@ def repair_loop(db, *, retained, wiki='viwiki', auto_recovery=False, paused=Fals
         client = RecentChangesPageClient(session)
         invalid = InvalidRecordRepair(db, wiki) if recover_invalid else None
         frontier = FrontierRepair(db, wiki, client, confirm_gap=confirmed_collector_gap,
-                                  verify_tail=verify_tail) if frontier_recovery else None
+                                  verify_tail=verify_tail, common_recentchanges=common_recentchanges) if frontier_recovery else None
         while True:
             if paused:
                 status = 'paused'
@@ -207,11 +208,12 @@ def repair_loop(db, *, retained, wiki='viwiki', auto_recovery=False, paused=Fals
                 status = repair_once(db, client, wiki=wiki, auto_recovery=auto_recovery)
             else:
                 status = repair.tick(client, may_request=True)[0]
-            if status != previous or (frontier is not None and status=='gap_committed'):
+            committed = status in {'gap_committed', 'frontier_rc_committed'}
+            if status != previous or committed:
                 tx, = db.execute('SELECT tx FROM state WHERE wiki=%s', (wiki,)).fetchone()
                 print(json.dumps({'wiki': wiki, 'worker': 'repair', 'status': status, 'tx': tx}), flush=True)
                 previous = status
-            time.sleep(COOLDOWN if retained and status == 'gap_committed' else 2)
+            time.sleep(COOLDOWN if retained and committed else 2)
 
 
 def main():

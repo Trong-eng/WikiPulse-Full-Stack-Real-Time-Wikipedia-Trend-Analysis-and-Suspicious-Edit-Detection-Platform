@@ -839,15 +839,18 @@ khi stage có cột này, vì audit v1 chưa xác thực giá trị ID; snapshot
 v2 và cách dùng ID trong canonical/index chưa được triển khai hoặc nghiệm thu. Prototype
 không tạo bằng chứng nguồn tin cậy và không được dùng để cập nhật T_x hay publication LIVE.
 
-## Đối soát đoạn trước Gap trên Ohio
+## Repair T_x trên Ohio
 
-Khi eqiad chỉ thiếu mốc offset sau đoạn trước ngắt, repair có thể đối soát
-đoạn đó qua RecentChanges nếu ACK cuối và biên SSE khớp, codfw đủ mốc và các
-checkpoint Kafka đã đi qua phần đọc kiểm chứng. Tác vụ lưu cursor riêng trong
-PostgreSQL. Log `sse_recentchanges_tail_committed` ghi nhận lần tiến T_x tới
-lúc báo ngắt. Gap kế tiếp vẫn bù theo biên gốc. Chạy lại
-`eks/frontier-migration.py <wiki> --invalid-record-recovery` để bổ sung bảng
-và hàm cho schema Ohio. Xem [plan BL-THANH-75](../../docs/plans/thanh-repair-eqiad-tail.md).
+Chạy migration với tham số `<wiki> --invalid-record-recovery --common-recentchanges`
+trong module `ingestion.collector.eks.frontier-migration` khi pod worker của wiki đã dừng.
+Migration lưu các tác vụ repair kiểu cũ vào PostgreSQL. Bật `HISTORY_PG_FRONTIER_COMMON_RC=1`
+trong container `repair`, cùng `HISTORY_PG_FRONTIER_RECOVERY=1`, rồi khởi động lại deployment.
+Log `frontier_rc_committed` ghi một lần tiến T_x bằng RecentChanges. Log `fenced`
+cần đối chiếu xung đột hoặc trạng thái chặn trong PostgreSQL.
+
+Để quay lại phiên bản cũ, dừng worker, chạy migration mới với `<wiki> --archive-common`,
+rồi khôi phục image repair và cấu hình trước đó. Receipt đã ghi và T_x được giữ lại.
+Xem [plan BL-THANH-76](../../docs/plans/thanh-repair-recentchanges-chung.md).
 
 ## Thu thập LIVE
 

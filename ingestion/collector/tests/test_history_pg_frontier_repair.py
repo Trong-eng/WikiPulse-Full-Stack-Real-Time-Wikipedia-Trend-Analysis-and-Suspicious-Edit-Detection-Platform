@@ -379,3 +379,115 @@ def test_eqiad_repair_resumes_then_commits_tail_and_gap_separately(context, hist
                      (wiki, start, stop, 'resume'), (wiki, stop, reconnect, None)]
     store.initialize()
 
+
+
+def test_common_repair_crosses_codfw_hole_and_short_epoch_without_ack(context, history_wiki):
+    db, store, start, role = context
+    wiki = history_wiki
+    gap, reconnect = start + 0.5, start + 1.7
+    install_frontier_repair(db, wiki, role)
+    store.record_observed_gap(wiki, gap, reconnect, cause='sse_transport_error')
+    db.execute('UPDATE policy2_collector_ack SET connected_at=to_timestamp(%s) WHERE wiki=%s',
+               (reconnect, wiki))
+    calls = []
+
+    class Source:
+        def fetch_with_page_ids(self, selected, lower, upper, cursor):
+            calls.append((selected, lower.timestamp(), upper.timestamp(), cursor))
+            if len(calls) == 1:
+                return {'cursor': 'next', 'complete': False, 'missing': 0, 'observations': []}
+            if len(calls) == 2:
+                raise SourcePageError('rate limited', retry_after=90)
+            return {'cursor': None, 'complete': True, 'missing': 0, 'observations': []}
+
+    def worker():
+        return FrontierRepair(db, wiki, Source(), common_recentchanges=True)
+
+    assert worker().tick() == 'frontier_rc_page'
+    assert db.execute('SELECT tx FROM state').fetchone() == (start,)
+    row = db.execute('SELECT start_time,end_time,cursor,blocker FROM policy2_frontier_rc_job').fetchone()
+    assert row[0] == start and row[1] > reconnect and row[2] == 'next'
+    assert calls == [(wiki, row[0], row[1], None)]
+    db.execute("UPDATE policy2_frontier_rc_job SET next_request='-infinity'")
+    assert worker().tick() == 'source_error'
+    assert db.execute('SELECT tx FROM state').fetchone() == (start,)
+    db.execute("UPDATE policy2_frontier_rc_job SET next_request='-infinity'")
+    assert worker().tick() == 'frontier_rc_committed'
+    assert db.execute('SELECT tx FROM state').fetchone() == (row[1],)
+    assert calls[1:] == [(wiki, row[0], row[1], 'next')]*2
+    assert db.execute('SELECT start_time,end_time FROM policy2_frontier_rc_windows').fetchone() == row[:2]
+    assert db.execute('SELECT start_time,end_time FROM policy2_observed_gaps').fetchone() == (gap, reconnect)
+    store.initialize()
+
+
+def test_common_repair_uses_live_before_requesting_source(context, history_wiki):
+    db, _, start, role = context
+    install_frontier_repair(db, history_wiki, role)
+
+    class Source:
+        def fetch_with_page_ids(self, *args):
+            pytest.fail('LIVE evidence should advance without RecentChanges')
+
+    assert FrontierRepair(db, history_wiki, Source(), common_recentchanges=True).tick() == 'advanced'
+    assert db.execute('SELECT tx FROM state').fetchone()[0] > start
+    assert db.execute('SELECT 1 FROM policy2_frontier_rc_job').fetchone() is None
+
+
+def test_common_repair_conflict_rolls_back_and_safe_kafka_enrichment_does_not_fence(context, history_wiki):
+    from ingestion.collector.app.history_pg_kafka import Policy2KafkaStore
+    from ingestion.collector.tests.test_history_pg_policy2_kafka import event
+    from ingestion.collector.tests.test_history_pg_shadow_advance import KAFKA
+
+    db, _, start, role = context
+    wiki = history_wiki
+    stamp = int(start) + 1
+    kafka = Policy2KafkaStore(db, wiki, KAFKA)
+    install_frontier_repair(db, wiki, role)
+    db.execute('UPDATE policy2_collector_ack SET connected_at=to_timestamp(%s) WHERE wiki=%s', (start+1, wiki))
+    kafka.apply_records(0, [(10, event(wiki, 41, stamp, page=99))], low=0, high=11)
+
+    class Source:
+        def fetch_with_page_ids(self, *args):
+            return {'cursor': None, 'complete': True, 'missing': 0,
+                    'observations': [(40, stamp, 'edit', None), (41, stamp, 'edit', 7)]}
+
+    worker = FrontierRepair(db, wiki, Source(), common_recentchanges=True)
+    assert worker.tick() == 'fenced'
+    assert db.execute('SELECT tx FROM state').fetchone() == (start,)
+    assert db.execute('SELECT revision_id,page_id,sources FROM revisions').fetchall() == [(41, 99, 4)]
+    assert db.execute('SELECT count FROM minutes').fetchone() == (1,)
+    assert db.execute('SELECT 1 FROM policy2_frontier_rc_windows').fetchone() is None
+    assert db.execute('SELECT complete FROM policy2_frontier_rc_job').fetchone() == (True,)
+
+    db.execute('UPDATE revisions SET page_id=NULL WHERE revision_id=41')
+    assert worker.tick() == 'frontier_rc_committed'
+    tx, = db.execute('SELECT tx FROM state').fetchone()
+    assert tx > stamp
+    kafka.apply_records(0, [(11, event(wiki, 40, stamp, page=8))], low=0, high=12)
+    assert db.execute('SELECT revision_id,page_id,sources FROM revisions ORDER BY revision_id').fetchall() == [
+        (40, 8, 6), (41, 7, 6)]
+    assert db.execute('SELECT 1 FROM policy2_issues').fetchone() is None
+    assert db.execute('SELECT count FROM minutes').fetchone() == (2,)
+
+    kafka.apply_records(0, [(12, event(wiki, 42, stamp, page=8))], low=0, high=13)
+    assert kafka.checkpoints() == {0: 13}
+    assert db.execute('SELECT revision_id,kind FROM policy2_issues').fetchone() == (42, 'late_revision')
+    assert db.execute('SELECT tx FROM state').fetchone() == (tx,)
+    assert worker.tick() == 'fenced'
+
+
+def test_common_migration_archives_pending_jobs_without_changing_tx(context, history_wiki):
+    db, _, start, role = context
+    wiki = history_wiki
+    install_frontier_repair(db, wiki, role)
+    db.execute("INSERT INTO policy2_frontier_rc_job(wiki,start_time,end_time,cursor) VALUES(%s,%s,%s,'old')",
+               (wiki, start, start+1))
+    db.execute('SELECT policy2_frontier_archive_jobs(%s,false)', (wiki,))
+    assert db.execute('SELECT 1 FROM policy2_frontier_rc_job').fetchone() is None
+    db.execute("INSERT INTO policy2_frontier_rc_job(wiki,start_time,end_time,blocker) VALUES(%s,%s,%s,'backlog')",
+               (wiki, start, start+1))
+    db.execute('SELECT policy2_frontier_archive_jobs(%s,true)', (wiki,))
+    assert db.execute('SELECT 1 FROM policy2_frontier_rc_job').fetchone() is None
+    assert db.execute("SELECT job_kind,payload->>'cursor' FROM policy2_frontier_rc_archive ORDER BY archived_at"
+                      ).fetchall() == [('gap', 'old'), ('common', None)]
+    assert db.execute('SELECT tx FROM state').fetchone() == (start,)

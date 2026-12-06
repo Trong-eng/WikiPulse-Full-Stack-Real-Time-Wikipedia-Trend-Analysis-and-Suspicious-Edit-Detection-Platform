@@ -95,6 +95,8 @@ Format, mỗi item 1–3 dòng:
 
 ## Thành
 
+- **BL-THANH-76** · DONE (Ohio) · bug · P1 · owner: Thành — Dùng một tác vụ RecentChanges khi repair Ohio gặp điểm chặn. Nghiệm thu hai wiki tự vượt biên hiện tại rồi tiếp tục tiến. · Lịch: [plan](plans/thanh-repair-recentchanges-chung.md)
+
 - **BL-THANH-75** · DONE (Ohio) · bug · P1 · owner: Thành — Repair dùng RecentChanges để đối soát đoạn trước Gap khi eqiad thiếu đúng mốc offset phía sau. Cả hai wiki đã tự vượt biên kết nối lại trên Ohio. · Lịch: [plan](plans/thanh-repair-eqiad-tail.md)
 
 - **BL-THANH-55** · DONE (2026-11-30; nhóm review, chưa PR/commit) · bug · P1 · owner: Thành — Recovery export hiện có thể đóng gói bridge chưa hết pagination, còn merge cuối không chặn bundle đó. Thêm gate khớp job completed, wiki/khoảng/route/counts; bảo vệ registry ở chế độ chỉ đọc; không biến hoàn tất thành coverage verified. Xem [plan recovery/publication](plans/thanh-recovery-publication-gate.md) · Lịch: —
