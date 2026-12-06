@@ -19,10 +19,12 @@ API continuity v2 và dashboard, kiểm thử local rồi triển khai lên EKS 
 ## Quyết định
 
 - Trending theo Giờ xếp theo revision quan sát có page ID. Overview hiển thị cả các giờ chưa có số liệu.
-- Revision History tự nhóm theo phút khi cửa sổ ≤2 giờ, theo giờ khi ≤14 ngày, theo ngày khi dài hơn.
+- Revision History tự nhóm theo 5 phút đến hết 1 ngày, 15 phút khi trên 1 đến 6 ngày, 1 giờ khi trên 6 đến 14 ngày và 1 ngày khi dài hơn.
 - Revision History tự mở cửa sổ LIVE; chỉ hiện lựa chọn **Chọn khoảng thời gian** để nhập thủ công.
 
 ## Nhật ký
+
+- 2026-12-06 — Triển khai độ rộng cột Revision History theo khoảng xem lên Ohio trên nền repo chính. Giữ vùng Full trước T_x và bố cục hai biểu đồ, đưa bộ chọn kỳ vào đúng chế độ dùng nó. Lượt đầu tự khôi phục do probe đọc nhầm biểu diễn vạch T_x. Sửa probe, chạy lại cùng ba image và nghiệm thu đạt.
 
 - 2026-12-04 — Chốt phạm vi và các biên thời gian để triển khai local.
 - 2026-12-04 — Thêm nhóm phút/giờ cho API continuity v2, bộ chọn Giờ cho hai trang và cửa sổ tự động theo T_x.
@@ -41,7 +43,25 @@ API continuity v2 và dashboard, kiểm thử local rồi triển khai lên EKS 
 - 2026-12-04 — Bổ sung phần trăm Overview theo Giờ và mở rộng hai biểu đồ Revision History để phần Full trước T_x chiếm khoảng 20%, tối thiểu 60 phút khi đủ phạm vi. API trả kỳ trước từ cùng snapshot. Job đọc bổ sung counts một lần khi khởi tạo dữ liệu so sánh rồi giữ tối đa 48 giờ.
 - 2026-12-04 — EKS Ohio đã chạy job `hourly-kpi-1204161046` và rollout API/dashboard. Đối chiếu API cho hai wiki và nghiệm thu giao diện HTTPS bằng Edge headless trong hồ sơ tạm.
 
+- 2026-12-05 — Bắt đầu chỉnh Overview Giờ: giữ KPI trên các giờ đã tổng hợp, thêm giờ đang tích lũy từ API Phút vào biểu đồ và căn vạch chia theo giờ UTC.
+
+- 2026-12-05 — Hoàn thành Overview Giờ LIVE và tự review. Biểu đồ cộng các phút đã nhận của giờ hiện tại và chừa trống giờ vừa kết thúc trong khi chờ kết quả tổng hợp. KPI so sánh theo các giờ đã tổng hợp.
+
+- 2026-12-05 — Triển khai Overview Giờ trên EKS Ohio. Image dùng dashboard đang chạy làm nền và cập nhật ba file Python của Overview.
+
+- 2026-12-05 — Bỏ hai dòng chú thích KPI và giờ đang tích lũy trên Overview Giờ theo yêu cầu.
+
 ## Kết quả
+
+- Lượt độ rộng cột Revision History: `python -m pytest api/tests -q -p no:cacheprovider` đạt 313 test, 25 bỏ qua. Cùng lệnh cho `dashboard/tests` đạt 319 test. Dùng thư mục `--basetemp` ngắn ngoài checkout khi chạy trên Windows.
+- Ohio, 06/12/2026 lúc 11:00–11:01 UTC. `kubectl -n wikipulse rollout status deployment/<tên>` đạt cho `viwiki-continuity` (`12c22532cd56…`), `enwiki-continuity` (`e8c19389edb3…`) và `dashboard` (`5170752ff482…`). API trả HTTP 200 cho cả `5min` và `15min`, tổng revision khớp khi nhóm cùng khoảng UTC.
+- AppTest trong pod dashboard, với API LIVE thật, xác nhận cả hai wiki dùng 15 phút/cột và mỗi wiki có 245 kỳ. enwiki xem từ 03/12 22:08:09 tới 06/12 11:00:37 UTC với 415.646 revision. viwiki xem từ 03/12 22:08:03 tới 06/12 11:01:00 UTC với 6.556 revision. T_x của cả hai mẫu là 04/12 10:18:39 UTC. Hai biểu đồ dùng cùng trục UTC và T_x, bộ chọn kỳ hiện đúng theo chế độ. `curl.exe -fsS https://wikipulse.recruitai.io.vn/_stcore/health` trả `ok`, trang gốc trả HTTP 200. Dữ liệu đối chiếu và digest đầy đủ trong `artifacts/ohio-revision-adaptive-20261206/` của worktree triển khai.
+
+- Bỏ hai chú thích Overview Giờ: 26 ca pytest trong `test_hourly_history.py`, `test_overview_charts.py` và `test_overview_kpi.py` đều đạt. Rollout `deployment/dashboard` hoàn tất với digest `sha256:aeffa7454773d86d9beeb23a10d748f8ae7d13339ad661e2e48bb723a2905979`, pod Ready và HTTPS health trả `ok`. AppTest trong pod xác nhận cả hai wiki còn 4 biểu đồ, 4 KPI và điểm LIVE; hai dòng chú thích đã bỏ.
+
+- Rollout Overview Giờ trên EKS Ohio: `kubectl -n wikipulse rollout status deployment/dashboard` hoàn tất, pod Ready 1/1 và `curl.exe -fsS https://wikipulse.recruitai.io.vn/_stcore/health` trả `ok`. Tag `overview-live-hour-20261205080749`, digest mới `sha256:c7da5ce19edb6103de3b1c9dfb2de5efb91b7be1ba96070a0e22f5d3df90de18`. Digest để khôi phục `sha256:ce9b71c406e46b8628a0d202a740edf815fd82ca8792a9d6de03390ee90f8d23`. Test dashboard trước rollout đạt 319 ca với `python -m pytest dashboard/tests -q -p no:cacheprovider --basetemp <thư_mục_tạm_mới>`. AppTest trong pod đối chiếu API Phút LIVE [08:00, 08:09) UTC: enwiki 1.438 chỉnh sửa, viwiki 18, cùng 9 dòng phút mỗi wiki. Edge qua HTTPS xác nhận ở cả hai wiki, hai biểu đồ xu hướng có các mốc 06:00, 07:00, 08:00 UTC và nhãn giờ 08:00 đang tích lũy 10/10 phút.
+
+- Lượt Overview Giờ LIVE: `python -m pytest dashboard/tests -q -p no:cacheprovider --disable-warnings` → 319 passed. AppTest kiểm tra hai wiki, hai lần làm mới, phút thiếu, API lỗi, sang giờ, REPLAY và KPI. Kiểm tra preview qua `kubectl -n wikipulse port-forward service/api 18842:8000` và `streamlit run dashboard/app.py --server.port 18843 --server.headless true` với `DASHBOARD_API_URL=http://127.0.0.1:18842`. Đối chiếu `/api/v1/activity/range` trong [08:00, 08:05) UTC ngày 05/12: mỗi wiki có 5 phút, biểu đồ khớp 524 chỉnh sửa của enwiki và 11 của viwiki. Ảnh Edge ở khung 1440px và 410px xác nhận hai trục hiện 06:00, 07:00, 08:00 UTC và có điểm rỗng ở 08:00.
 
 - Lượt bổ sung KPI và Full coverage: `python -m pytest api/tests -q -p no:cacheprovider` → 309 passed, 25 skipped. `python -m pytest dashboard/tests -q -p no:cacheprovider` → 313 passed. Hai ca Spark trong `processing/spark/tests/test_hourly_dashboard.py` đạt khi chạy trong container Spark.
 - Ohio ghi 13 giờ Silver quan sát cho mỗi wiki tại 16:00 UTC ngày 04/12. API có đủ hai kỳ cho 2 và 4 giờ. Cửa sổ 8 giờ có 8/8 và 5/8 dòng, còn 16 và 24 giờ có 13 dòng kỳ đang chọn, 0 dòng kỳ trước. Dashboard ẩn phần trăm khi kỳ thiếu dữ liệu.

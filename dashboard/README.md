@@ -136,7 +136,7 @@ segments, mốc T_x và vạch trên hai biểu đồ lấy từ cùng phản h�
 Trang mặc định tự cập nhật mỗi 60 giây, gồm mốc T_x và khoảng theo dõi LIVE.
 Có thể tắt **Tự động cập nhật mỗi phút**; lựa chọn được giữ khi đổi trang.
 
-- Cửa sổ tự động kết thúc tại `as_of` và mở rộng trước `T_x` thêm một phần tư độ trễ để phần Full chiếm khoảng 20% trục thời gian. Giữ tối thiểu 60 phút khi phạm vi dữ liệu cho phép. Biểu đồ revision tự nhóm theo phút khi khoảng dài tối đa 2 giờ, theo giờ khi tối đa 14 ngày và theo ngày khi dài hơn. Các kỳ ngày/tuần/tháng thuộc phần lịch sử. API giới hạn 24 tháng lịch, 100.000 segments và 733 kỳ. Bảng hiển thị tối đa 2.000 segments.
+- Cửa sổ tự động kết thúc tại `as_of` và mở rộng trước `T_x` thêm một phần tư độ trễ để phần Full chiếm khoảng 20% trục thời gian. Giữ tối thiểu 60 phút khi phạm vi dữ liệu cho phép. Biểu đồ revision tự nhóm theo 5 phút đến hết 1 ngày, 15 phút khi trên 1 đến 6 ngày, 1 giờ khi trên 6 đến 14 ngày và 1 ngày khi dài hơn. Bộ chọn ngày/tuần/tháng hiển thị khi bật **Chọn khoảng thời gian** hoặc mở tab **Publication**. API giới hạn 24 tháng lịch, 100.000 segments và 733 kỳ. Bảng hiển thị tối đa 2.000 segments.
 - T_x và độ trễ lấy từ server. `as_of` là thời điểm server đọc state. Tổng revision chỉ tính các khóa quan sát trong khoảng được hiển thị.
 - `full` là continuity theo policy của project trước T_x, không bảo đảm đủ tuyệt đối và không tương đương `verified`. Sau T_x, `data` là phút có revision quan sát, `gap` là phút chưa có quan sát, không chứng minh mất sự kiện. Segments chỉ bao phủ khoảng truy vấn. Coverage ngày/tuần/tháng có thể gom nhiều trạng thái; xem segments để biết biên T_x chính xác.
 - Bucket `gap` có `revision_count=null`: bảng ghi **Chưa biết**. Trong khoảng tự động, nền màu hổ phách đánh dấu kỳ có Gap, cột chỉ hiện nếu có revision quan sát. Bucket Full rỗng vẫn có số đếm hợp lệ bằng 0.
@@ -161,7 +161,7 @@ Phần publication chỉ GET `/api/v1/history/revisions`, `/api/v1/history/cover
 
 ## Kiểm thử
 
-Overview và Trending có lựa chọn Phút/Giờ/Ngày/Tháng. Giờ dùng cùng bộ biểu đồ với Phút và có các khoảng 2, 4, 8, 16, 24 giờ, mặc định 2 giờ. API trả số liệu từ Silver theo mốc UTC đã tổng hợp, bỏ trống giờ chưa có quan sát. Overview so sánh với kỳ UTC liền trước có cùng độ dài khi đủ dòng giờ ở cả hai kỳ và giá trị gốc khác 0. `DASHBOARD_HOURLY_API_URL` trỏ tới API Giờ nếu dashboard đi qua một proxy riêng. Ngày và Tháng của Trending xếp hạng theo số revision có page ID;
+Overview và Trending có lựa chọn Phút/Giờ/Ngày/Tháng. Giờ dùng cùng bộ biểu đồ với Phút và có các khoảng 2, 4, 8, 16, 24 giờ, mặc định 2 giờ. API trả số liệu từ Silver theo mốc UTC đã tổng hợp, bỏ trống giờ chưa có quan sát. Overview ở chế độ LIVE hiển thị thêm giờ đang tích lũy trên bốn biểu đồ, cộng các dòng Phút đã nhận kể từ đầu giờ UTC. Hai trục thời gian chỉ có vạch ở mốc tròn giờ. Khi sang giờ mới, giờ vừa qua lên biểu đồ sau khi có kết quả tổng hợp. KPI dùng các giờ đã tổng hợp và so sánh với kỳ UTC liền trước có cùng độ dài khi đủ dòng giờ ở cả hai kỳ và giá trị gốc khác 0. `DASHBOARD_HOURLY_API_URL` trỏ tới API Giờ nếu dashboard đi qua một proxy riêng. Ngày và Tháng của Trending xếp hạng theo số revision có page ID;
 tên trang tra từ Wikipedia là tên hiện tại, không phải tên lịch sử. Nếu không tra được,
 dashboard hiển thị page ID. Nguồn publication chỉ hiện các lựa chọn lịch sử Ngày/Tháng.
 
