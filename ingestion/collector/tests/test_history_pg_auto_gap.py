@@ -92,6 +92,7 @@ def test_automatic_recovery(recovery_context, history_wiki, case):
     db, store, tx, _ = recovery_context
     wiki = history_wiki
     end = tx + 24
+    request_bounds = (math.ceil(tx), math.ceil(end) - 1)
     calls = []
     stamp = math.ceil(tx) + 1
 
@@ -153,13 +154,13 @@ def test_automatic_recovery(recovery_context, history_wiki, case):
             assert db.execute('SELECT tx FROM state').fetchone() == (tx,)
             db.execute("UPDATE egress_dispatcher SET next_allowed='-infinity'")
         assert repair.tick(api, may_request=True) == ('gap_page', True)
-        assert set(calls) == {(tx, end)}
+        assert set(calls) == {request_bounds}
         assert db.execute('SELECT tx FROM state').fetchone() == (tx,)
         if case == 'restart':
             repair = worker()
             db.execute("UPDATE egress_dispatcher SET next_allowed='-infinity'")
             assert repair.tick(api, may_request=True) == ('gap_page', True)
-            assert calls == [(tx, end), (tx, end)]
+            assert calls == [request_bounds, request_bounds]
             assert db.execute('SELECT tx FROM state').fetchone() == (tx,)
         assert repair.tick(api, may_request=True) == ('gap_committed', False)
     assert db.execute('SELECT tx FROM state').fetchone() == (end,)

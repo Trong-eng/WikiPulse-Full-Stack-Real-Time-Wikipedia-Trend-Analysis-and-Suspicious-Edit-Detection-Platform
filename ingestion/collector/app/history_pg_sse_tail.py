@@ -47,25 +47,27 @@ class SourceTailRecords:
         if self.positions[origin].setdefault(offset, item) != item:
             raise SourceTailError('tail_conflicting_source_offset')
 
-    def prove(self, start, end):
+    def prove(self, start, end, *, allow_eqiad_tail=False):
         anchors, revisions = {}, {}
         for name, records in self.positions.items():
             left = max((offset for offset, (at, _) in records.items() if at < start), default=-1)
             right = min((offset for offset, (at, _) in records.items() if at >= end), default=-1)
-            if left < 0 or right <= left:
+            missing_right = allow_eqiad_tail and name == ORIGINS[1] and right == -1
+            if left < 0 or (not missing_right and right <= left):
                 return None
+            limit = max(records) if missing_right else right
             covered = 0
             for offset, (at, revision) in records.items():
-                if left <= offset <= right:
+                if left <= offset <= limit:
                     covered += 1
                 if start <= at < end:
-                    if not left < offset < right:
+                    if not left < offset <= limit or offset == right:
                         return None
                     if revision and revisions.setdefault(revision[0], revision) != revision:
                         raise SourceTailError('tail_conflicting_revision')
-            if covered != right - left + 1:
+            if covered != limit - left + 1:
                 return None
-            anchors[name] = [left, right]
+            anchors[name] = [left, None if missing_right else right]
         keys = ('revision_id', 'event_time', 'event_type', 'page_id')
         return anchors, [dict(zip(keys, revisions[rid], strict=True)) for rid in sorted(revisions)]
 
@@ -86,7 +88,7 @@ class KafkaTailReader:
                 left, right, deadline, records = self.snapshot
                 if (deadline >= end + SETTLE_SECONDS
                         and all(left[p] <= terminal[p] <= right[p] <= checkpoints[p] for p in checkpoints)):
-                    result = records.prove(start, end)
+                    result = records.prove(start, end, allow_eqiad_tail=True)
                     if result is not None:
                         return self.result(right, result)
             upper_time = min(end + LOOKAROUND, now - SETTLE_SECONDS)
@@ -150,7 +152,7 @@ class KafkaTailReader:
             if self.probe() != self.identity:
                 return 'tail_source_identity'
             self.snapshot = (left, right, upper_time, records)
-            result = records.prove(start, end)
+            result = records.prove(start, end, allow_eqiad_tail=True)
             return self.result(right, result) if result is not None else 'tail_unproven_source_offsets'
         except SourceTailError as error:
             return str(error)

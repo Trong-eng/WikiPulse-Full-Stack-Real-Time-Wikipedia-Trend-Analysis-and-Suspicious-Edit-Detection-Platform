@@ -839,6 +839,16 @@ khi stage có cột này, vì audit v1 chưa xác thực giá trị ID; snapshot
 v2 và cách dùng ID trong canonical/index chưa được triển khai hoặc nghiệm thu. Prototype
 không tạo bằng chứng nguồn tin cậy và không được dùng để cập nhật T_x hay publication LIVE.
 
+## Đối soát đoạn trước Gap trên Ohio
+
+Khi eqiad chỉ thiếu mốc offset sau đoạn trước ngắt, repair có thể đối soát
+đoạn đó qua RecentChanges nếu ACK cuối và biên SSE khớp, codfw đủ mốc và các
+checkpoint Kafka đã đi qua phần đọc kiểm chứng. Tác vụ lưu cursor riêng trong
+PostgreSQL. Log `sse_recentchanges_tail_committed` ghi nhận lần tiến T_x tới
+lúc báo ngắt. Gap kế tiếp vẫn bù theo biên gốc. Chạy lại
+`eks/frontier-migration.py <wiki> --invalid-record-recovery` để bổ sung bảng
+và hàm cho schema Ohio. Xem [plan BL-THANH-75](../../docs/plans/thanh-repair-eqiad-tail.md).
+
 ## Thu thập LIVE
 
 Collector nhận Wikimedia EventStreams SSE và gửi raw topic Kafka bằng envelope chung với replay. `PIPELINE_MODE=LIVE` là bắt buộc. Dữ liệu raw giữ payload nguồn và có thể chứa username/IP; không ghi payload hoặc SSE ID vào log.

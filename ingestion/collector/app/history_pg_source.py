@@ -71,10 +71,16 @@ class RecentChangesPageClient:
                 previous = _continuation(json.loads(cursor, object_pairs_hook=_unique))
         except (TypeError, ValueError, OverflowError):
             raise SourcePageError('invalid source preflight', not_sent=True) from None
+        first = start.replace(microsecond=0) + timedelta(seconds=bool(start.microsecond))
+        last = end.replace(microsecond=0) - timedelta(seconds=not end.microsecond)
+        if first > last:
+            if previous is not None:
+                raise SourcePageError('unexpected continuation for empty interval', not_sent=True)
+            return {'cursor': None, 'complete': True, 'missing': 0, 'observations': []}
         params = {'action': 'query', 'list': 'recentchanges', 'format': 'json', 'formatversion': 2,
                   'rctype': 'edit|new', 'rcprop': 'ids|timestamp', 'rclimit': 'max', 'rcdir': 'newer',
-                  'rcstart': start.isoformat().replace('+00:00', 'Z'),
-                  'rcend': end.isoformat().replace('+00:00', 'Z'), 'maxlag': 5}
+                  'rcstart': first.isoformat().replace('+00:00', 'Z'),
+                  'rcend': last.isoformat().replace('+00:00', 'Z'), 'maxlag': 5}
         if change is not None:
             params['rcprop'] += '|title'
         if previous is not None:

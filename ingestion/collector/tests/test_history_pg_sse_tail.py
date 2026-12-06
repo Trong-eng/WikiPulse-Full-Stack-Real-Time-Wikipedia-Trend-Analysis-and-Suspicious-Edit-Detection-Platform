@@ -42,6 +42,22 @@ def test_empty_tail_and_revision_out_of_source_position():
     assert records.prove(100, 101) is None
 
 
+def test_eqiad_fallback_requires_only_the_missing_right_anchor():
+    from ingestion.collector.app.history_pg_sse_tail import SourceTailRecords
+
+    records = SourceTailRecords('enwiki')
+    records.add(payload('codfw', 10, 99))
+    records.add(payload('codfw', 11, 100.5, revision=42))
+    records.add(payload('codfw', 12, 102))
+    assert records.prove(100, 101, allow_eqiad_tail=True) is None
+    records.add(payload('eqiad', 20, 99))
+    assert records.prove(100, 101) is None
+    anchors, revisions = records.prove(100, 101, allow_eqiad_tail=True)
+    assert anchors == {'codfw.mediawiki.recentchange': [10, 12], 'eqiad.mediawiki.recentchange': [20, None]}
+    assert [row['revision_id'] for row in revisions] == [42]
+    records.add(payload('eqiad', 22, 100.5))
+    assert records.prove(100, 101, allow_eqiad_tail=True) is None
+
 
 def test_changed_or_conflicting_origin_is_rejected():
     from ingestion.collector.app.history_pg_sse_tail import SourceTailError, SourceTailRecords

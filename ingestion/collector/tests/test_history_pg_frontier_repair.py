@@ -1,7 +1,7 @@
 """Exercise the same start-at-T_x repair on both Ohio schemas."""
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from psycopg import sql
@@ -303,3 +303,79 @@ def test_auto_tail_checks_canonical_atomically_then_repairs_only_the_actual_gap(
     assert db.execute('SELECT tx FROM state').fetchone() == (reconnect,)
     assert db.execute('SELECT count(*) FROM revisions').fetchone() == (1,)
     store.initialize()
+
+
+def test_eqiad_repair_resumes_then_commits_tail_and_gap_separately(context, history_wiki):
+    db, store, start, role = context
+    wiki = history_wiki
+    at = datetime.fromtimestamp(start, timezone.utc)
+    stop = (at + timedelta(microseconds=1_019_773)).timestamp()
+    reconnect = (at + timedelta(microseconds=2_305_723)).timestamp()
+    install_frontier_repair(db, wiki, role)
+    store.record_observed_gap(wiki, stop, reconnect, cause='sse_eof')
+    pin_gap_ack(db, wiki, reconnect)
+    evidence = {
+        'epoch': 'e'*32, 'ack': {'0': 10}, 'end_offsets': {'0': 11},
+        'source': db.execute('SELECT identity FROM policy2_collector_source').fetchone()[0],
+        'stream': db.execute('SELECT instance_id,cluster_id,topic_id,topic_name FROM policy2_kafka_streams').fetchone(),
+        'anchors': {'codfw.mediawiki.recentchange': [10, 12], 'eqiad.mediawiki.recentchange': [20, None]},
+        'revisions': [],
+    }
+    event = int(start) + 1
+    db.execute('INSERT INTO revisions VALUES(%s,42,%s,NULL,4)', (wiki, event))
+    db.execute('INSERT INTO minutes VALUES(%s,%s,1)', (wiki, event//60*60))
+    calls = []
+
+    class Source:
+        def fetch_with_page_ids(self, selected, left, right, cursor):
+            bounds = selected, left.timestamp(), right.timestamp(), cursor
+            calls.append(bounds)
+            if bounds == (wiki, stop, reconnect, None):
+                return {'cursor': None, 'complete': True, 'missing': 0, 'observations': []}
+            assert bounds[:3] == (wiki, start, stop)
+            if cursor is None:
+                return {'cursor': 'resume', 'complete': False, 'missing': 0,
+                        'observations': [(43, event, 'edit', 8), (42, event, 'edit', 7)]}
+            if len(calls) == 2:
+                raise SourcePageError('source retry', retry_after=75)
+            return {'cursor': None, 'complete': True, 'missing': 0, 'observations': [(42, event, 'edit', 7)]}
+
+    source = Source()
+    def proof(selected, frontier):
+        return (stop, reconnect, stop, 'sse_eof', evidence) if frontier == start else None
+
+    def worker():
+        return FrontierRepair(db, wiki, source, confirm_gap=lambda a,b: stop<=a<b<=reconnect, verify_tail=proof)
+
+    assert worker().tick() == 'tail_boundary_changed'
+    db.execute('''INSERT INTO policy2_collector_ack_epochs
+       VALUES(%s,%s,to_timestamp(%s),2,%s,to_timestamp(%s),to_timestamp(%s),%s,true)''',
+               (wiki, 'e'*32, start-2, 'a'*32, start, start, Jsonb({'0': 10})))
+    assert worker().tick() == 'tail_waiting_kafka' and not calls
+    db.execute('UPDATE policy2_kafka_checkpoints SET next_offset=11 WHERE wiki=%s', (wiki,))
+    assert worker().tick() == 'tail_rc_page'
+    assert db.execute('SELECT cursor,pages FROM policy2_frontier_tail_rc_job').fetchone() == ('resume', 1)
+    assert db.execute('SELECT 1 FROM policy2_frontier_rc_job').fetchone() is None
+    db.execute("UPDATE policy2_frontier_tail_rc_job SET next_request='-infinity'")
+    assert worker().tick() == 'source_error'
+    assert db.execute('SELECT tx FROM state').fetchone() == (start,)
+    assert db.execute('SELECT sources,page_id FROM revisions').fetchone() == (4, None)
+    db.execute("UPDATE policy2_frontier_tail_rc_job SET next_request='-infinity'")
+    db.execute('UPDATE revisions SET page_id=9 WHERE revision_id=42')
+    assert worker().tick() == 'fenced'
+    assert db.execute('SELECT tx FROM state').fetchone() == (start,)
+    assert db.execute('SELECT revision_id FROM revisions').fetchall() == [(42,)]
+    assert db.execute('SELECT 1 FROM policy2_frontier_auto_tails').fetchone() is None
+    db.execute('UPDATE revisions SET page_id=NULL WHERE revision_id=42')
+    assert worker().tick() == 'sse_recentchanges_tail_committed'
+    assert db.execute('SELECT tx FROM state').fetchone() == (stop,)
+    assert db.execute("SELECT evidence->>'method' FROM policy2_frontier_auto_tails").fetchone() == ('recentchanges_eqiad_tail',)
+    assert db.execute('SELECT sources,page_id FROM revisions ORDER BY revision_id').fetchall() == [(6, 7), (2, 8)]
+    assert db.execute('SELECT count FROM minutes').fetchone() == (2,)
+    assert worker().tick() == 'gap_committed'
+    assert db.execute('SELECT tx FROM state').fetchone() == (reconnect,)
+    assert db.execute('SELECT start_time,end_time FROM policy2_frontier_rc_windows').fetchone() == (stop, reconnect)
+    assert calls == [(wiki, start, stop, None), (wiki, start, stop, 'resume'),
+                     (wiki, start, stop, 'resume'), (wiki, stop, reconnect, None)]
+    store.initialize()
+

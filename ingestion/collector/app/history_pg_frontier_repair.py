@@ -10,6 +10,8 @@ from ingestion.collector.app.history_pg_shadow_advance import _advance_body, ins
 from ingestion.collector.app.history_pg_source import SourcePageError
 
 COOLDOWN = 12
+GAP_JOB = 'policy2_frontier_rc_job'
+TAIL_JOB = 'policy2_frontier_tail_rc_job'
 
 
 def _gap_body(s):
@@ -60,6 +62,7 @@ def _commit_source_body(s):
           OR EXISTS(SELECT 1 FROM {s}.policy2_legacy_evidence WHERE wiki=w)
           OR EXISTS(SELECT 1 FROM {s}.reconciliation_fences WHERE wiki=w)
           OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_rc_job WHERE wiki=w)
+          OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_tail_rc_job WHERE wiki=w)
         THEN RETURN current_tx; END IF;
         UPDATE {s}.state SET tx=proof.end_time,generation=generation+1 WHERE wiki=w;
         RETURN proof.end_time;
@@ -67,7 +70,7 @@ def _commit_source_body(s):
     '''
 
 
-def _commit_verified_tail_body(s):
+def _check_tail_body(s):
     return f'''
       DECLARE current_tx double precision;
       BEGIN
@@ -88,6 +91,14 @@ def _commit_verified_tail_body(s):
                     AND (g.start_time,g.end_time,g.cause)<>(observed_start,reconnect,cause_value))
           OR ((proof->'anchors') ?& ARRAY['codfw.mediawiki.recentchange','eqiad.mediawiki.recentchange'])
              IS DISTINCT FROM true
+          OR jsonb_typeof(proof->'anchors'->'codfw.mediawiki.recentchange'->0) IS DISTINCT FROM 'number'
+          OR jsonb_typeof(proof->'anchors'->'codfw.mediawiki.recentchange'->1) IS DISTINCT FROM 'number'
+          OR jsonb_typeof(proof->'anchors'->'eqiad.mediawiki.recentchange'->0) IS DISTINCT FROM 'number'
+          OR (allow_rc AND (observed_start<>disconnect OR
+              proof->'anchors'->'eqiad.mediawiki.recentchange'->1 IS DISTINCT FROM 'null'::jsonb))
+          OR (NOT allow_rc AND (
+              jsonb_typeof(proof->'anchors'->'eqiad.mediawiki.recentchange'->1) IS DISTINCT FROM 'number'
+              OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_tail_rc_job WHERE wiki=w)))
           OR jsonb_typeof(proof->'revisions') IS DISTINCT FROM 'array'
           OR EXISTS(SELECT 1 FROM {s}.policy2_issues WHERE wiki=w)
           OR EXISTS(SELECT 1 FROM {s}.conflicts WHERE wiki=w)
@@ -108,9 +119,41 @@ def _commit_verified_tail_body(s):
                       AND t.event_type=p.event_type AND (r.sources & 4)=4
                       AND (p.page_id IS NULL OR r.page_id=p.page_id)))
         THEN RETURN 'tail_revision_mismatch'; END IF;
-        INSERT INTO {s}.policy2_frontier_auto_tails VALUES(w,current_tx,disconnect,reconnect,proof);
+        RETURN 'ready';
+      END
+    '''
+
+
+def _commit_verified_tail_body(s):
+    return f'''
+      DECLARE verdict text;
+      BEGIN
+        verdict := {s}.policy2_frontier_check_tail(w,frontier,disconnect,reconnect,observed_start,cause_value,proof,false);
+        IF verdict<>'ready' THEN RETURN verdict; END IF;
+        INSERT INTO {s}.policy2_frontier_auto_tails VALUES(w,frontier,disconnect,reconnect,proof);
         UPDATE {s}.state SET tx=disconnect,generation=generation+1 WHERE wiki=w;
         RETURN 'sse_source_tail_committed';
+      END
+    '''
+
+
+def _commit_tail_rc_body(s):
+    return f'''
+      DECLARE work record; verdict text;
+      BEGIN
+        PERFORM 1 FROM {s}.state WHERE wiki=w FOR UPDATE;
+        SELECT * INTO work FROM {s}.policy2_frontier_tail_rc_job WHERE wiki=w FOR UPDATE;
+        IF NOT FOUND OR NOT work.complete OR work.cursor IS NOT NULL
+          THEN RETURN 'tail_boundary_changed'; END IF;
+        verdict := {s}.policy2_frontier_check_tail(w,work.start_time,work.end_time,work.reconnect_time,
+                      work.end_time,work.cause,work.evidence,true);
+        IF verdict<>'ready' THEN RETURN verdict; END IF;
+        INSERT INTO {s}.policy2_frontier_auto_tails VALUES(w,work.start_time,work.end_time,work.reconnect_time,
+          work.evidence||jsonb_build_object('method','recentchanges_eqiad_tail','pages',work.pages,
+                    'recentchanges_count',jsonb_array_length(work.rows)));
+        UPDATE {s}.state SET tx=work.end_time,generation=generation+1 WHERE wiki=w;
+        DELETE FROM {s}.policy2_frontier_tail_rc_job WHERE wiki=w;
+        RETURN 'sse_recentchanges_tail_committed';
       END
     '''
 
@@ -129,6 +172,7 @@ def _commit_body(s, wiki):
         OR EXISTS(SELECT 1 FROM {s}.policy2_issues WHERE wiki={wiki})
         OR EXISTS(SELECT 1 FROM {s}.conflicts WHERE wiki={wiki})
         OR EXISTS(SELECT 1 FROM {s}.policy2_legacy_evidence WHERE wiki={wiki})
+        OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_tail_rc_job WHERE wiki={wiki})
         OR EXISTS(SELECT 1 FROM {s}.reconciliation_fences f JOIN {s}.state x USING(wiki)
                   WHERE f.wiki={wiki} AND (f.frontier,f.query_start,f.query_end,f.batch_id)
                   IS DISTINCT FROM (current_tx,x.scope_start,current_tx,NULL::text))
@@ -151,7 +195,8 @@ def _live_body(s):
                                 'coalesce(v_gap,\'Infinity\'::double precision),floor(v_tx/60)*60+60);')
     return original.replace('SELECT min(x.start_time) INTO v_gap', f'''
         IF {s}.policy2_frontier_gap_end(p_wiki,v_tx,v_tx+300) IS NOT NULL
-           OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_rc_job WHERE wiki=p_wiki) THEN
+           OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_rc_job WHERE wiki=p_wiki)
+           OR EXISTS(SELECT 1 FROM {s}.policy2_frontier_tail_rc_job WHERE wiki=p_wiki) THEN
             RETURN QUERY SELECT 'gap'::text,v_tx; RETURN;
         END IF;
         SELECT min(x.start_time) INTO v_gap''').replace('WHERE g.wiki=p_wiki AND g.end_time>v_tx',
@@ -177,6 +222,11 @@ def install_frontier_repair(db, wiki, role, *, worker=None, reader=None):
           rows jsonb NOT NULL DEFAULT '[]', complete boolean NOT NULL DEFAULT false,
           next_request timestamptz NOT NULL DEFAULT '-infinity')''')
         db.execute('ALTER TABLE policy2_frontier_rc_job ADD COLUMN IF NOT EXISTS ack_vector jsonb')
+        db.execute('''CREATE TABLE IF NOT EXISTS policy2_frontier_tail_rc_job (
+          LIKE policy2_frontier_rc_job INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+          PRIMARY KEY(wiki), FOREIGN KEY(wiki) REFERENCES state(wiki),
+          reconnect_time double precision NOT NULL CHECK(reconnect_time>end_time),
+          cause text NOT NULL, evidence jsonb NOT NULL)''')
         db.execute('''CREATE TABLE IF NOT EXISTS policy2_frontier_rc_windows (
           wiki text NOT NULL, start_time double precision NOT NULL, end_time double precision NOT NULL,
           PRIMARY KEY(wiki,start_time), CHECK(end_time>start_time))''')
@@ -210,18 +260,25 @@ def install_frontier_repair(db, wiki, role, *, worker=None, reader=None):
              _commit_body(s, sql.Literal(wiki).as_string(db))),
             ('policy2_frontier_commit_source', 'w text', 'text', 'double precision',
              'plpgsql', _commit_source_body(s)),
+            ('policy2_frontier_check_tail',
+             'w text,frontier double precision,disconnect double precision,reconnect double precision,'
+             'observed_start double precision,cause_value text,proof jsonb,allow_rc boolean',
+             'text,double precision,double precision,double precision,double precision,text,jsonb,boolean', 'text',
+             'plpgsql', _check_tail_body(s)),
             ('policy2_frontier_commit_verified_tail',
              'w text,frontier double precision,disconnect double precision,reconnect double precision,'
              'observed_start double precision,cause_value text,proof jsonb',
              'text,double precision,double precision,double precision,double precision,text,jsonb', 'text',
              'plpgsql', _commit_verified_tail_body(s)),
+            ('policy2_frontier_commit_tail_rc', 'w text', 'text', 'text', 'plpgsql', _commit_tail_rc_body(s)),
             ('policy2_frontier_live_advance', 'p_wiki text,p_source text,p_instance text,p_cluster text,p_topic_id text,p_topic text',
              'text,text,text,text,text,text', 'TABLE(status text,frontier double precision)', 'plpgsql', _live_body(s)),
         )
-        for table in ('revisions','minutes','policy2_frontier_rc_job','policy2_frontier_rc_windows','policy2_kafka_checkpoints',
+        for table in ('revisions','minutes',GAP_JOB,TAIL_JOB,'policy2_frontier_rc_windows','policy2_kafka_checkpoints',
                       'policy2_frontier_source_windows','policy2_frontier_auto_tails','policy2_kafka_types'):
             db.execute(sql.SQL('GRANT SELECT ON {} TO {}').format(sql.Identifier(schema,table),owner_id))
-        db.execute(sql.SQL('GRANT UPDATE,DELETE ON {} TO {}').format(sql.Identifier(schema,'policy2_frontier_rc_job'),owner_id))
+        for table in (GAP_JOB, TAIL_JOB):
+            db.execute(sql.SQL('GRANT UPDATE,DELETE ON {} TO {}').format(sql.Identifier(schema,table),owner_id))
         db.execute(sql.SQL('GRANT INSERT ON {} TO {}').format(sql.Identifier(schema,'policy2_frontier_rc_windows'),owner_id))
         db.execute(sql.SQL('GRANT INSERT ON {} TO {}').format(sql.Identifier(schema,'policy2_frontier_auto_tails'),owner_id))
         for name, arguments, types, result, language, body in functions:
@@ -237,8 +294,9 @@ def install_frontier_repair(db, wiki, role, *, worker=None, reader=None):
         if worker:
             db.execute(sql.SQL('GRANT SELECT ON {} TO {}').format(
                 sql.Identifier(schema,'policy2_frontier_source_windows'),sql.Identifier(worker)))
-            db.execute(sql.SQL('GRANT SELECT,INSERT,UPDATE ON {} TO {}').format(
-                sql.Identifier(schema,'policy2_frontier_rc_job'),sql.Identifier(worker)))
+            for table in (GAP_JOB, TAIL_JOB):
+                db.execute(sql.SQL('GRANT SELECT,INSERT,UPDATE ON {} TO {}').format(
+                    sql.Identifier(schema,table),sql.Identifier(worker)))
             db.execute(sql.SQL('REVOKE EXECUTE ON FUNCTION {}(text,text,text,text,text,text) FROM {}').format(
                 sql.Identifier(schema,'policy2_shadow_advance'),sql.Identifier(worker)))
         if reader:
@@ -311,33 +369,75 @@ class FrontierRepair:
                                   (self.wiki,Jsonb(vector))).fetchone()
         return result
 
-    def _defer(self, seconds):
-        self.db.execute("UPDATE policy2_frontier_rc_job SET next_request=clock_timestamp()+%s*interval '1 second' WHERE wiki=%s",
-                        (seconds,self.wiki))
+    def _reserve_tail(self, proposal):
+        db, wiki = self.db, self.wiki
+        with db.transaction():
+            tx, now = db.execute('SELECT tx,extract(epoch FROM clock_timestamp())::double precision '
+                                 'FROM state WHERE wiki=%s FOR UPDATE', (wiki,)).fetchone()
+            work = db.execute('''SELECT start_time,end_time,cursor,pages,seen,complete,next_request<=clock_timestamp(),
+                                  ack_vector,reconnect_time,cause,evidence
+                                  FROM policy2_frontier_tail_rc_job WHERE wiki=%s FOR UPDATE''', (wiki,)).fetchone()
+            if work is None:
+                if proposal is None:
+                    return 'tail_boundary_changed', None
+                stop, reconnect, observed_start, cause, evidence = proposal
+                if observed_start != stop:
+                    return 'tail_boundary_changed', None
+                work = (tx, stop, None, 0, [], False, True, evidence['ack'], reconnect, cause, evidence)
+            start, stop, _, _, _, complete, due, vector, reconnect, cause, evidence = work
+            status, = db.execute('SELECT policy2_frontier_check_tail(%s,%s,%s,%s,%s,%s,%s,true)',
+                                 (wiki,start,stop,reconnect,stop,cause,Jsonb(evidence))).fetchone()
+            if status != 'ready':
+                return status, None
+            if complete:
+                return 'complete', work
+            if start <= now - 29*86400:
+                return 'outside_recentchanges_retention', None
+            if not due:
+                return 'cooldown', None
+            db.execute('''INSERT INTO policy2_frontier_tail_rc_job
+              (wiki,start_time,end_time,reconnect_time,cause,ack_vector,evidence) VALUES(%s,%s,%s,%s,%s,%s,%s)
+              ON CONFLICT(wiki) DO NOTHING''', (wiki,start,stop,reconnect,cause,Jsonb(vector),Jsonb(evidence)))
+            self._defer(45, TAIL_JOB)
+            return 'ready', work
 
-    def _finish(self):
+    def _defer(self, seconds, table=GAP_JOB):
+        self.db.execute(sql.SQL("""UPDATE {} SET next_request=clock_timestamp()+%s*interval '1 second'
+                                   WHERE wiki=%s""").format(sql.Identifier(table)), (seconds,self.wiki))
+
+    def _finish(self, table):
         db, wiki = self.db, self.wiki
         with db.transaction():
             db.execute('SELECT tx FROM state WHERE wiki=%s FOR UPDATE',(wiki,))
-            rows, = db.execute('SELECT rows FROM policy2_frontier_rc_job WHERE wiki=%s AND complete FOR UPDATE',(wiki,)).fetchone()
+            rows, = db.execute(sql.SQL('SELECT rows FROM {} WHERE wiki=%s AND complete FOR UPDATE')
+                               .format(sql.Identifier(table)), (wiki,)).fetchone()
             unique = {}
             for revision,stamp,kind,page_id in rows:
                 item = (stamp,kind,page_id)
                 if unique.setdefault(revision,item) != item:
                     raise ValueError('RecentChanges returned conflicting revisions')
             merge_recentchanges_rows(db,wiki,unique)
+            if table == TAIL_JOB:
+                status, = db.execute('SELECT policy2_frontier_commit_tail_rc(%s)', (wiki,)).fetchone()
+                if status != 'sse_recentchanges_tail_committed':
+                    raise ValueError(status)
+                return status
             db.execute('SELECT policy2_frontier_commit()').fetchone()
         return 'gap_committed'
 
     def tick(self):
         db, wiki = self.db, self.wiki
         tx, = db.execute('SELECT tx FROM state WHERE wiki=%s', (wiki,)).fetchone()
+        if db.execute('SELECT 1 FROM policy2_frontier_tail_rc_job WHERE wiki=%s', (wiki,)).fetchone():
+            return self._run_job(*self._reserve_tail(None), TAIL_JOB)
         if self.verify_tail is not None:
             proposal = self.verify_tail(wiki, tx)
             if isinstance(proposal, str):
                 return proposal
             if proposal is not None:
                 disconnect, reconnect, observed_start, cause, proof = proposal
+                if proof['anchors'].get('eqiad.mediawiki.recentchange', ())[-1:] == [None]:
+                    return self._run_job(*self._reserve_tail(proposal), TAIL_JOB)
                 return db.execute('SELECT policy2_frontier_commit_verified_tail(%s,%s,%s,%s,%s,%s,%s)',
                                   (wiki,tx,disconnect,reconnect,observed_start,cause,Jsonb(proof))).fetchone()[0]
         elif db.execute('SELECT 1 FROM policy2_frontier_source_windows WHERE wiki=%s AND start_time=%s',
@@ -346,21 +446,28 @@ class FrontierRepair:
             if advanced > tx:
                 return 'sse_source_tail_committed'
         status,job = self._reserve()
-        if status == 'complete':
-            return self._finish_or_fence()
         if status == 'data_or_settling':
             source = db.execute('SELECT identity FROM policy2_collector_source WHERE wiki=%s',(wiki,)).fetchone()
             kafka = db.execute('SELECT instance_id,cluster_id,topic_id,topic_name FROM policy2_kafka_streams WHERE wiki=%s',(wiki,)).fetchone()
             if source and kafka:
                 return db.execute('SELECT status FROM policy2_frontier_live_advance(%s,%s,%s,%s,%s,%s)',
                                   (wiki,source[0],*kafka)).fetchone()[0]
+        return self._run_job(status, job, GAP_JOB)
+
+    def _run_job(self, status, job, table):
+        db, wiki = self.db, self.wiki
+        tail = table == TAIL_JOB
+        if status == 'complete':
+            return self._finish_or_fence(table)
         if status != 'ready':
             return status
-        start,end,cursor,pages,seen,_,_,_ = job
-        if self.confirm_gap is not None and not self.confirm_gap(start, end):
+        start,end,cursor,pages,seen = job[:5]
+        gap_start, gap_end = (end, job[8]) if tail else (start, end)
+        if self.confirm_gap is not None and not self.confirm_gap(gap_start, gap_end):
             return 'waiting_for_confirmed_sse_gap'
         try:
-            print(f'frontier_recentchanges wiki={wiki} start={start:.6f} end={end:.6f} page={pages+1}',flush=True)
+            kind = 'eqiad_tail' if tail else 'gap'
+            print(f'frontier_recentchanges wiki={wiki} start={start:.6f} end={end:.6f} page={pages+1} kind={kind}',flush=True)
             page = self.client.fetch_with_page_ids(wiki,datetime.fromtimestamp(start,timezone.utc),
                                                    datetime.fromtimestamp(end,timezone.utc),cursor)
             next_cursor = page['cursor']
@@ -368,19 +475,19 @@ class FrontierRepair:
                     or pages >= 100 or any(not start <= row[1] < end for row in page['observations'])):
                 raise SourcePageError('incomplete or conflicting RecentChanges page')
         except SourcePageError as error:
-            self._defer(max(60,error.retry_after or 0))
+            self._defer(max(60,error.retry_after or 0), table)
             return 'source_error'
-        result = db.execute('''UPDATE policy2_frontier_rc_job SET rows=rows || %s,seen=seen || %s,
+        result = db.execute(sql.SQL('''UPDATE {} SET rows=rows || %s,seen=seen || %s,
              cursor=%s,pages=pages+1,complete=%s,next_request=clock_timestamp()+%s*interval '1 second'
-             WHERE wiki=%s AND start_time=%s AND end_time=%s AND pages=%s AND NOT complete''',
+             WHERE wiki=%s AND start_time=%s AND end_time=%s AND pages=%s AND NOT complete''').format(sql.Identifier(table)),
              (Jsonb(page['observations']),Jsonb([next_cursor] if next_cursor is not None else []),next_cursor,
               page['complete'],COOLDOWN,wiki,start,end,pages))
         if result.rowcount != 1:
             raise ValueError('RecentChanges page lost its reservation')
-        return self._finish_or_fence() if page['complete'] else 'gap_page'
+        return self._finish_or_fence(table) if page['complete'] else 'tail_rc_page' if tail else 'gap_page'
 
-    def _finish_or_fence(self):
+    def _finish_or_fence(self, table):
         try:
-            return self._finish()
+            return self._finish(table)
         except ValueError:
             return 'fenced'

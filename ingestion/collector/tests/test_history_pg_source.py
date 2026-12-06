@@ -61,6 +61,19 @@ def test_continuation_is_validated_and_resumed():
     assert len(session.calls) == 1
 
 
+def test_fractional_bounds_request_only_the_whole_second_in_the_interval():
+    candidates = [{'type': 'edit', 'revid': n, 'timestamp': f'2026-11-27T10:18:{second:02d}Z'}
+                  for n, second in enumerate((39, 40, 41), 1)]
+    session = Session(Response({'query': {'recentchanges': candidates}}))
+    client = RecentChangesPageClient(session, clock=lambda: NOW)
+    start = START.replace(hour=10, minute=18, second=39, microsecond=205755)
+    end = START.replace(hour=10, minute=18, second=40, microsecond=225528)
+    assert [row[0] for row in client.fetch_with_page_ids('enwiki', start, end, None)['observations']] == [2]
+    params = session.calls[0][1]['params']
+    assert params['rcstart'] == params['rcend'] == '2026-11-27T10:18:40Z'
+    assert client.fetch_with_page_ids('enwiki', end, end+timedelta(milliseconds=50), None)['complete']
+    assert len(session.calls) == 1
+
 
 def test_invalid_kafka_record_lookup_requires_matching_metadata_and_keeps_it_private():
     from ingestion.collector.app.history_pg_invalid import title_hash
