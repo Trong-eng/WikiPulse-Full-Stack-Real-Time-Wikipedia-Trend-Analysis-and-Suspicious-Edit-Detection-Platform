@@ -2,6 +2,14 @@
 
 import re
 
+RUNTIME_SHADOW_SCHEMAS = {wiki: 'wp_shadow_ohio_v2_' + wiki for wiki in ('viwiki', 'enwiki')}
+VIWIKI_CUTOVER_SCHEMA = 'wp_shadow_p4_viwiki_20261204'
+RUNTIME_SHADOW_LAG_SECONDS = 120
+
+
+def _is_runtime_schema(schema):
+    return schema == VIWIKI_CUTOVER_SCHEMA or schema in RUNTIME_SHADOW_SCHEMAS.values()
+
 
 def _guard_body(role):
     return f'''
@@ -21,11 +29,33 @@ def _guard_body(role):
                 END '''
 
 
-def _advance_body(schema):
+def _advance_body(schema, *, archived_ack=True, runtime=None):
+    if runtime is None:
+        runtime = _is_runtime_schema(schema.strip('"'))
+    clock = f"v_now - interval '{RUNTIME_SHADOW_LAG_SECONDS} seconds'" if runtime else 'v_now'
+    archive = runtime and archived_ack
+    declarations = ' v_archived boolean := false;' if archive else ''
+    select_archive = f"""
+            IF FOUND AND v_ack.status='observed' AND v_ack.connected_at>to_timestamp(v_tx) THEN
+                SELECT 'observed'::text AS status,e.epoch,e.connected_at,e.marker_at,e.recorded_at,
+                       e.vector,v_ack.imported_at AS imported_at INTO v_ack
+                FROM {schema}.policy2_collector_ack_epochs e
+                WHERE e.wiki=p_wiki AND e.closed AND e.connected_at<=to_timestamp(v_tx)
+                   AND e.marker_at>to_timestamp(v_tx)
+                   AND e.recorded_at<v_ack.connected_at
+                   AND 1=(SELECT count(*) FROM {schema}.policy2_collector_ack_epochs c
+                       WHERE c.wiki=p_wiki AND c.closed AND c.connected_at<=to_timestamp(v_tx)
+                         AND c.marker_at>to_timestamp(v_tx) AND c.recorded_at<v_ack.connected_at);
+                v_archived := FOUND;
+            END IF;""" if archive else ''
+    age_guard = "v_now-v_ack.recorded_at > interval '120 seconds'"
+    if archive:
+        age_guard = f'(NOT v_archived AND {age_guard})'
+    epoch_guard = 'e.closed=v_archived' if archive else 'NOT e.closed'
     return f'''
         DECLARE v_tx double precision; v_ack record; v_fence record; v_now timestamptz;
                 v_count bigint; v_key text; v_value text; v_offset bigint;
-                v_gap double precision; v_target double precision;
+                v_gap double precision; v_target double precision;{declarations}
         BEGIN
             IF p_wiki NOT IN ('enwiki','viwiki') THEN
                 RAISE EXCEPTION 'invalid wiki' USING ERRCODE='22023';
@@ -43,16 +73,16 @@ def _advance_body(schema):
                 RETURN QUERY SELECT 'unknown'::text,v_tx; RETURN;
             END IF;
             SELECT * INTO v_ack FROM {schema}.policy2_collector_ack a WHERE a.wiki=p_wiki;
-            v_now := clock_timestamp();
+            v_now := clock_timestamp();{select_archive}
             IF NOT FOUND OR v_ack.status <> 'observed' OR v_ack.epoch IS NULL
                OR v_ack.connected_at IS NULL OR v_ack.marker_at IS NULL OR v_ack.recorded_at IS NULL
                OR v_ack.connected_at > to_timestamp(v_tx) OR v_ack.connected_at > v_ack.marker_at
                OR v_ack.marker_at > v_ack.recorded_at OR v_ack.recorded_at > v_now
-               OR v_now-v_ack.recorded_at > interval '120 seconds'
+               OR {age_guard}
                OR v_ack.imported_at > v_now OR v_now-v_ack.imported_at > interval '120 seconds'
                OR v_ack.vector IS NULL OR jsonb_typeof(v_ack.vector) <> 'object'
                OR NOT EXISTS(SELECT 1 FROM {schema}.policy2_collector_ack_epochs e
-                             WHERE e.wiki=p_wiki AND e.epoch=v_ack.epoch AND NOT e.closed
+                             WHERE e.wiki=p_wiki AND e.epoch=v_ack.epoch AND {epoch_guard}
                                AND (e.connected_at,e.marker_at,e.recorded_at,e.vector)=
                                    (v_ack.connected_at,v_ack.marker_at,v_ack.recorded_at,v_ack.vector)) THEN
                 RETURN QUERY SELECT 'unknown'::text,v_tx; RETURN;
@@ -87,7 +117,7 @@ def _advance_body(schema):
                 RETURN QUERY SELECT 'unknown'::text,v_tx; RETURN;
             END IF;
             v_target := least(extract(epoch FROM v_ack.marker_at)::double precision,
-                              extract(epoch FROM v_now)::double precision, v_tx+300,
+                              extract(epoch FROM {clock})::double precision, v_tx+300,
                               coalesce(v_gap,'Infinity'::double precision));
             IF v_target<=v_tx THEN RETURN QUERY SELECT 'wait'::text,v_tx; RETURN; END IF;
             UPDATE {schema}.state s SET tx=v_target,generation=generation+1 WHERE s.wiki=p_wiki;
@@ -124,7 +154,43 @@ def shadow_guard_is_valid(db, schema, guard):
         FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner
         WHERE n.nspname=current_schema() AND p.proname='policy2_shadow_advance'
           AND oidvectortypes(p.proargtypes)='text, text, text, text, text, text' ''').fetchone()
-    return function == (True, _advance_body(schema_name), ['search_path=pg_catalog'], role, False)
+    if not function:
+        return False
+    allowed = {_advance_body(schema_name), _advance_body(schema_name, archived_ack=False)}
+    if schema == VIWIKI_CUTOVER_SCHEMA:
+        allowed.add(_advance_body(schema_name, runtime=False))
+    return function[1] in allowed and function == (True, function[1], ['search_path=pg_catalog'], role, False)
+
+
+def upgrade_runtime_shadow_advancer(db):
+    """Update only the known runtime shadow function while keeping its restricted owner."""
+    from psycopg import sql
+
+    from ingestion.collector.app.history_pg_monotonic import MonotonicCoordinator
+
+    with db.transaction():
+        schema, = db.execute('SELECT current_schema()').fetchone()
+        if not _is_runtime_schema(schema):
+            raise ValueError('runtime shadow schema required')
+        MonotonicCoordinator(db).initialize()
+        schema_id = sql.Identifier(schema)
+        schema_name = schema_id.as_string(db)
+        source, = db.execute('''SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname=%s AND p.proname='policy2_shadow_advance'
+              AND oidvectortypes(p.proargtypes)='text, text, text, text, text, text' ''', (schema,)).fetchone()
+        if source == _advance_body(schema_name):
+            return
+        previous = {_advance_body(schema_name, archived_ack=False)}
+        if schema == VIWIKI_CUTOVER_SCHEMA:
+            previous.add(_advance_body(schema_name, runtime=False))
+        if source not in previous:
+            raise ValueError('unexpected shadow advancer')
+        db.execute(sql.SQL('''CREATE OR REPLACE FUNCTION {}.policy2_shadow_advance(
+            p_wiki text,p_source text,p_instance text,p_cluster text,p_topic_id text,p_topic text)
+            RETURNS TABLE(status text,frontier double precision)
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS {}''')
+            .format(schema_id, sql.Literal(_advance_body(schema_name))))
+        MonotonicCoordinator(db).initialize()
 
 
 def install_shadow_advancer(db, role):
@@ -153,11 +219,11 @@ def install_shadow_advancer(db, role):
                    .format(role_id))
         db.execute('CREATE TABLE policy2_shadow_advancer (singleton BOOLEAN PRIMARY KEY CHECK(singleton), role_name TEXT NOT NULL)')
         db.execute('INSERT INTO policy2_shadow_advancer VALUES(true,%s)', (role,))
-        db.execute('''CREATE TABLE policy2_shadow_gap_resolutions (
+        db.execute('''CREATE TABLE IF NOT EXISTS policy2_shadow_gap_resolutions (
             wiki TEXT NOT NULL, start_time DOUBLE PRECISION NOT NULL, end_time DOUBLE PRECISION NOT NULL,
             resolved_until DOUBLE PRECISION NOT NULL, PRIMARY KEY(wiki,start_time),
             CHECK(start_time<end_time AND resolved_until>=start_time AND resolved_until<=end_time))''')
-        db.execute('''CREATE TABLE policy2_shadow_gap_barriers (
+        db.execute('''CREATE TABLE IF NOT EXISTS policy2_shadow_gap_barriers (
             wiki TEXT NOT NULL, batch_id TEXT NOT NULL, frontier DOUBLE PRECISION NOT NULL,
             gap_end DOUBLE PRECISION NOT NULL, observation_start DOUBLE PRECISION NOT NULL,
             observation_end DOUBLE PRECISION NOT NULL, cause TEXT NOT NULL, source TEXT NOT NULL, instance TEXT NOT NULL,

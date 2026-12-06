@@ -57,7 +57,10 @@ class RecentChangesPageClient:
         """Read page IDs for the isolated policy-2 adapter, not the legacy dispatcher."""
         return self._fetch(wiki, start, end, cursor, include_page_ids=True)
 
-    def _fetch(self, wiki, start, end, cursor, *, include_page_ids):
+    def fetch_invalid_record(self, wiki, start, end, cursor, change):
+        return self._fetch(wiki, start, end, cursor, include_page_ids=True, change=change)
+
+    def _fetch(self, wiki, start, end, cursor, *, include_page_ids, change=None):
         try:
             now, start, end = _utc(self.clock()), _utc(start), _utc(end)
             if (wiki not in {'enwiki', 'viwiki'} or start >= end
@@ -72,6 +75,8 @@ class RecentChangesPageClient:
                   'rctype': 'edit|new', 'rcprop': 'ids|timestamp', 'rclimit': 'max', 'rcdir': 'newer',
                   'rcstart': start.isoformat().replace('+00:00', 'Z'),
                   'rcend': end.isoformat().replace('+00:00', 'Z'), 'maxlag': 5}
+        if change is not None:
+            params['rcprop'] += '|title'
         if previous is not None:
             params.update(previous)
         try:
@@ -103,6 +108,7 @@ class RecentChangesPageClient:
                 if continuation == previous:
                     raise ValueError('unchanged continuation')
             rows, missing = [], 0
+            matches = []
             for event in events:
                 stamp = _utc(datetime.fromisoformat(event['timestamp'].replace('Z', '+00:00')))
                 if not start <= stamp < end:
@@ -110,6 +116,17 @@ class RecentChangesPageClient:
                 kind, revision = event['type'], event.get('revid')
                 if kind not in {'edit', 'new'}:
                     raise ValueError('unexpected type')
+                if change is not None:
+                    if type(event.get('rcid')) is not int:
+                        raise ValueError('invalid recent change ID')
+                    if event['rcid'] != change['rcid']:
+                        continue
+                    from ingestion.collector.app.history_pg_invalid import title_hash
+
+                    if (kind != change['kind'] or event.get('ns') != change['namespace']
+                            or not isinstance(event.get('title'), str)
+                            or title_hash(event['title']) != change['title_hash']):
+                        continue
                 if type(revision) is not int or not 0 < revision < 2**63:
                     missing += 1
                 else:
@@ -118,9 +135,14 @@ class RecentChangesPageClient:
                         if page_id is not None and (type(page_id) is not int or not 0 < page_id < 2**63):
                             raise ValueError('invalid page id')
                         rows.append((revision, stamp.timestamp(), kind, page_id))
+                        if change is not None:
+                            matches.append(rows[-1])
                     else:
                         rows.append((revision, stamp.timestamp(), kind))
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             raise SourcePageError('invalid source page') from None
-        return {'cursor': json.dumps(continuation, sort_keys=True, separators=(',', ':')) if continuation else None,
-                'complete': continuation is None, 'missing': missing, 'observations': rows}
+        result = {'cursor': json.dumps(continuation, sort_keys=True, separators=(',', ':')) if continuation else None,
+                  'complete': continuation is None, 'missing': missing, 'observations': rows}
+        if change is not None:
+            result['matches'] = matches
+        return result

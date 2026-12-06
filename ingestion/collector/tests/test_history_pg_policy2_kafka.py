@@ -222,6 +222,126 @@ def test_consumer_rejects_changed_identity_before_writing(store):
     assert store.db.execute('SELECT count(*) FROM revisions').fetchone() == (0,)
 
 
+@pytest.mark.parametrize('broker_high,message', [
+    ({}, 'retention bounds unavailable'),
+    ({0: 4}, 'checkpoint outside retention'),
+])
+def test_empty_poll_rejects_unusable_broker_offsets(store, broker_high, message):
+    from unittest.mock import Mock
+
+    from ingestion.collector.app.history_pg_kafka import Policy2KafkaConsumer, Policy2KafkaStore
+
+    writer = Policy2KafkaStore(store.db, 'enwiki', IDENTITY)
+    writer.initialize({0: 5})
+    consumer = Mock()
+    consumer.partitions_for_topic.return_value = {0}
+    consumer.beginning_offsets.side_effect = lambda parts: dict.fromkeys(parts, 0)
+    consumer.end_offsets.side_effect = lambda parts: dict.fromkeys(parts, 10)
+    consumer.poll.return_value = {}
+    worker = Policy2KafkaConsumer(consumer, writer, lambda: IDENTITY)
+    worker.initialize()
+    consumer.end_offsets.side_effect = lambda parts: {
+        part: broker_high[part.partition] for part in parts if part.partition in broker_high
+    }
+
+    with pytest.raises(ValueError, match=message):
+        worker.poll_once()
+    assert writer.checkpoints() == {0: 5}
+    assert store.db.execute('SELECT count(*) FROM revisions').fetchone() == (0,)
+
+
+@pytest.mark.parametrize('active_partition', [False, True])
+def test_ohio_worker_reopens_from_committed_offsets_when_partitions_stall(
+        store, monkeypatch, capsys, active_partition):
+    from types import SimpleNamespace
+
+    from ingestion.collector.app import history_pg_eks_viwiki as runtime
+    from ingestion.collector.app.history_pg_kafka import Policy2KafkaStore
+
+    class Finished(Exception):
+        pass
+
+    now = [0]
+    opened = []
+
+    class Consumer:
+        def __init__(self, recovered):
+            self.recovered = recovered
+            self.positions = {}
+            self.polls = 0
+            self.closed = False
+
+        def partitions_for_topic(self, topic):
+            return {0, 1, 2}
+
+        def beginning_offsets(self, parts):
+            return dict.fromkeys(parts, 0)
+
+        def end_offsets(self, parts):
+            return dict.fromkeys(parts, 20)
+
+        def assign(self, parts):
+            self.parts = parts
+
+        def seek(self, part, offset):
+            self.positions[part.partition] = offset
+
+        def poll(self, **kwargs):
+            self.polls += 1
+            now[0] += 10
+            if self.recovered:
+                if self.polls > 1:
+                    raise Finished()
+                expected = {0: 5, 1: 5, 2: 9 if active_partition else 5}
+                assert self.positions == expected
+                parts = self.parts
+            else:
+                assert self.polls <= 4, 'consumer stayed attached to the stalled partitions'
+                parts = [self.parts[2]] if active_partition else []
+            batch = {}
+            for part in parts:
+                offset = self.positions[part.partition]
+                revision = part.partition * 100 + offset
+                batch[part] = [SimpleNamespace(offset=offset, value=event(revision=revision))]
+                self.positions[part.partition] += 1
+            return batch
+
+        def close(self):
+            self.closed = True
+
+    def open_consumer(broker):
+        assert len(opened) < 2
+        if opened:
+            assert opened[0].closed
+        consumer = Consumer(recovered=bool(opened))
+        opened.append(consumer)
+        return consumer
+
+    writer = Policy2KafkaStore(store.db, 'enwiki', IDENTITY)
+    writer.initialize({0: 5, 1: 5, 2: 5})
+    monkeypatch.setattr(runtime, 'time', SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: None))
+    monkeypatch.setattr(runtime, 'AdminClient', lambda config: None)
+    monkeypatch.setattr(runtime, 'KafkaAdminIdentityProbe', lambda *args, **kwargs: lambda: IDENTITY)
+    monkeypatch.setattr(runtime, 'import_collector_ack', lambda *args, **kwargs: None)
+    monkeypatch.setattr(runtime, 'create_consumer', open_consumer)
+
+    with pytest.raises(Finished):
+        runtime.kafka_loop(store, IDENTITY, 'enwiki')
+
+    assert all(consumer.closed for consumer in opened)
+    assert writer.checkpoints() == {0: 6, 1: 6, 2: 10 if active_partition else 6}
+    expected_revisions = [5, 105, *range(205, 210 if active_partition else 206)]
+    assert store.db.execute('SELECT revision_id FROM revisions ORDER BY revision_id').fetchall() == [
+        (revision,) for revision in expected_revisions
+    ]
+    assert store.db.execute('SELECT sum(count) FROM minutes').fetchone() == (len(expected_revisions),)
+    assert store.db.execute("SELECT tx FROM state WHERE wiki='enwiki'").fetchone() == (2000.0,)
+    logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    recovered, = [item for item in logs if item.get('status') == 'reopen_from_checkpoint']
+    assert set(recovered['stalled_partitions']) == ({'0', '1'} if active_partition else {'0', '1', '2'})
+    assert recovered['stalled_partitions']['0'] == {'checkpoint': 5, 'end_offset': 20, 'backlog': 15}
+
+
 def test_kafka_and_repair_stage_progress_independently(store):
     from ingestion.collector.app.history_pg_egress import Policy2Dispatcher
     from ingestion.collector.app.history_pg_kafka import Policy2KafkaStore
@@ -287,6 +407,7 @@ def test_real_synthetic_kafka_two_wikis_and_restart(store):
 
     from ingestion.collector.app.history_continuity_kafka import create_consumer
     from ingestion.collector.app.history_pg_kafka import Policy2KafkaConsumer, Policy2KafkaStore
+    from ingestion.collector.app.history_pg_invalid import install_invalid_records
 
     container, topic = 'wikipulse-policy2-kafka-test', 'wikipulse-synthetic-policy2'
     assert subprocess.run(['docker', 'port', container, '19092/tcp'], check=True, capture_output=True,
@@ -300,6 +421,7 @@ def test_real_synthetic_kafka_two_wikis_and_restart(store):
     topic_id = next(line.split(': ', 1)[1] for line in metadata.splitlines() if line.startswith('topic_id: '))
     identity = ('synthetic-instance', IDENTITY[1], topic_id, topic)
     store.db.execute("INSERT INTO state(wiki,scope_start,tx) VALUES('viwiki',1000,2000)")
+    install_invalid_records(store.db)
     initial = create_consumer('127.0.0.1:29092')
     try:
         parts = [TopicPartition(topic, p) for p in (0, 1)]
@@ -309,13 +431,14 @@ def test_real_synthetic_kafka_two_wikis_and_restart(store):
         initial.close()
     producer = KafkaProducer(bootstrap_servers='127.0.0.1:29092')
     try:
+        producer.send(topic, b'{"comment":"unterminated', partition=0).get(timeout=10)
         for wiki, rid, part in [('enwiki', 7, 0), ('viwiki', 8, 1), ('enwiki', 7, 0)]:
             producer.send(topic, event(wiki, rid), partition=part).get(timeout=10)
     finally:
         producer.close()
-    expected = {0: checkpoints[0] + 2, 1: checkpoints[1] + 1}
+    expected = {0: checkpoints[0] + 3, 1: checkpoints[1] + 1}
     for wiki in ('enwiki', 'viwiki'):
-        writer = Policy2KafkaStore(store.db, wiki, identity)
+        writer = Policy2KafkaStore(store.db, wiki, identity, quarantine_invalid=True)
         writer.initialize(checkpoints)
         broker = create_consumer('127.0.0.1:29092')
         try:
@@ -336,3 +459,5 @@ def test_real_synthetic_kafka_two_wikis_and_restart(store):
             broker.close()
         assert store.db.execute('SELECT count(*) FROM revisions WHERE wiki=%s', (wiki,)).fetchone() == (1,)
         assert store.db.execute('SELECT tx FROM state WHERE wiki=%s', (wiki,)).fetchone() == (2000.0,)
+        assert store.db.execute('SELECT kafka_offset,status FROM policy2_invalid_kafka_records WHERE wiki=%s',
+                                (wiki,)).fetchall() == [(checkpoints[0], 'pending')]

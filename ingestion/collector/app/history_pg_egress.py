@@ -72,10 +72,13 @@ class Dispatcher:
     def _batch_start(self, wiki, state, fence):
         return state[0]
 
-    def register(self):
+    def register(self, *, secret=None):
         if self._secret is not None:
             raise EgressBlocked("dispatcher already registered")
-        secret = secrets.token_bytes(32)
+        if secret is None:
+            secret = secrets.token_bytes(32)
+        if type(secret) is not bytes or len(secret) != 32:
+            raise ValueError('dispatcher requires a 32-byte key')
         with self.db.transaction():
             row = self.db.execute("""INSERT INTO egress_dispatcher(singleton,secret_hash,status)
                 VALUES(true,%s,'idle') ON CONFLICT(singleton) DO UPDATE
@@ -87,6 +90,17 @@ class Dispatcher:
             if not row:
                 raise EgressBlocked("dispatcher already exists; manual physical fencing required")
         self._secret = secret
+
+    def reattach_idle(self, secret):
+        """Resume only a settled dispatcher with the same key."""
+        if self._secret is not None or type(secret) is not bytes or len(secret) != 32:
+            raise ValueError('invalid dispatcher recovery key')
+        gate = self.db.execute('SELECT secret_hash,status FROM egress_dispatcher WHERE singleton').fetchone()
+        if (not gate or gate[1] != 'idle'
+                or not secrets.compare_digest(gate[0], hashlib.sha256(secret).hexdigest())):
+            return False
+        self._secret = secret
+        return True
 
     def release(self):
         """Release an idle dispatcher only after every batch is closed."""

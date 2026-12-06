@@ -13,6 +13,10 @@ class UnsafeKafkaBatch(ValueError):
     """Kafka ingestion lacks proof of complete source-record processing."""
 
 
+class KafkaCheckpointSafetyError(ValueError):
+    """A safe diagnostic for a topic identity or checkpoint bounds failure."""
+
+
 class KafkaWriter:
     """Disabled public writer; it performs no database operations."""
 
@@ -26,7 +30,7 @@ class KafkaWriter:
 class Policy2KafkaStore:
     """Isolated raw-record writer. Caller-supplied identity is not broker proof."""
 
-    def __init__(self, db, wiki, identity):
+    def __init__(self, db, wiki, identity, *, quarantine_invalid=False):
         from ingestion.collector.app.history_handover_guard import _kafka_id, _topic_name
 
         if (not db.autocommit or wiki not in {'enwiki', 'viwiki'}
@@ -36,6 +40,7 @@ class Policy2KafkaStore:
                 or not _topic_name(identity[3])):
             raise ValueError('invalid Kafka identity')
         self.db, self.wiki, self.identity = db, wiki, identity
+        self.quarantine_invalid = quarantine_invalid
 
     def initialize(self, checkpoints):
         """Explicit bootstrap; these supplied offsets are not source evidence."""
@@ -91,6 +96,7 @@ class Policy2KafkaStore:
             KafkaContinuityError,
             parse_revision,
         )
+        from ingestion.collector.app.history_pg_invalid import invalid_record_evidence, quarantine_record
         from ingestion.collector.app.history_pg_monotonic import MonotonicCoordinator
 
         if (type(partition) is not int or not 0 <= partition < 2**31
@@ -98,6 +104,7 @@ class Policy2KafkaStore:
                 or not isinstance(records, list) or not records):
             raise ValueError('invalid Kafka batch')
         seen = {}
+        invalid = {}
         batch_conflict = None
         start = None
         for index, item in enumerate(records):
@@ -111,9 +118,15 @@ class Policy2KafkaStore:
             if offset != start + index:
                 raise ValueError('Kafka offsets not contiguous')
             try:
-                revision = parse_revision(payload, self.wiki)
                 event = json.loads(payload)
-            except (KafkaContinuityError, ValueError, TypeError):
+            except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                if not self.quarantine_invalid:
+                    raise ValueError('invalid Kafka record') from None
+                invalid[offset] = invalid_record_evidence(payload, error)
+                continue
+            try:
+                revision = parse_revision(payload, self.wiki)
+            except KafkaContinuityError:
                 raise ValueError('invalid Kafka record') from None
             if revision is None:
                 continue
@@ -175,6 +188,8 @@ class Policy2KafkaStore:
                                                           revision_id=rid, source='kafka')
                 self.db.execute('UPDATE state SET generation=generation+1 WHERE wiki=%s', (self.wiki,))
             else:
+                for offset, evidence in invalid.items():
+                    quarantine_record(self.db, self.wiki, self.identity[2], partition, offset, evidence)
                 for rid, (stamp, page, kind) in seen.items():
                     old = self.db.execute('SELECT page_id FROM revisions WHERE wiki=%s AND revision_id=%s',
                                           (self.wiki, rid)).fetchone()
@@ -200,6 +215,29 @@ class Policy2KafkaStore:
             raise KafkaConflict('Kafka revision conflict; checkpoint preserved')
 
 
+class KafkaPartitionStalls:
+    """Detect stalled checkpoints independently on one consumer connection."""
+
+    def __init__(self):
+        self.waiting = {}
+
+    def observe(self, progress, *, now):
+        stalled = {}
+        for partition, (checkpoint, end_offset) in progress.items():
+            if checkpoint == end_offset:
+                self.waiting.pop(partition, None)
+                continue
+            previous, since, samples = self.waiting.get(partition, (checkpoint, now, 0))
+            if checkpoint != previous:
+                since, samples = now, 0
+            samples += 1
+            self.waiting[partition] = (checkpoint, since, samples)
+            if samples >= 3 and now - since >= 30:
+                stalled[partition] = {'checkpoint': checkpoint, 'end_offset': end_offset,
+                                      'backlog': end_offset - checkpoint}
+        return stalled
+
+
 class Policy2KafkaConsumer:
     """Explicitly assigned raw Kafka consumer for an isolated policy-2 store.
 
@@ -211,17 +249,35 @@ class Policy2KafkaConsumer:
             raise ValueError('invalid Kafka consumer configuration')
         self.consumer, self.store, self.identity_probe = consumer, store, identity_probe
         self.parts = []
+        self._last_bounds = None
 
     def _check_identity(self):
-        if self.identity_probe() != self.store.identity:
-            raise ValueError('Kafka identity mismatch')
+        try:
+            identity = self.identity_probe()
+        except ValueError:
+            raise KafkaCheckpointSafetyError('Kafka identity unavailable or mismatch') from None
+        if identity != self.store.identity:
+            raise KafkaCheckpointSafetyError('Kafka identity mismatch')
 
     def _bounds(self):
         low = self.consumer.beginning_offsets(self.parts)
         high = self.consumer.end_offsets(self.parts)
         if set(low) != set(self.parts) or set(high) != set(self.parts):
-            raise ValueError('Kafka retention bounds unavailable')
+            raise KafkaCheckpointSafetyError('Kafka retention bounds unavailable')
         return low, high
+
+    def partition_progress(self):
+        """Return committed checkpoints alongside the last observed broker offsets."""
+        if self._last_bounds is None:
+            raise KafkaCheckpointSafetyError('Kafka retention bounds unavailable')
+        low, high = self._last_bounds
+        checkpoints = self.store.checkpoints()
+        if checkpoints.keys() != {part.partition for part in self.parts}:
+            raise KafkaCheckpointSafetyError('Kafka partition mismatch')
+        for part in self.parts:
+            if not low[part] <= checkpoints[part.partition] <= high[part]:
+                raise KafkaCheckpointSafetyError('Kafka checkpoint outside retention')
+        return {part.partition: (checkpoints[part.partition], high[part]) for part in self.parts}
 
     def initialize(self):
         from kafka import TopicPartition
@@ -230,12 +286,13 @@ class Policy2KafkaConsumer:
         checkpoints = self.store.checkpoints()
         partitions = self.consumer.partitions_for_topic(self.store.identity[3])
         if not partitions or set(partitions) != set(checkpoints):
-            raise ValueError('Kafka partition mismatch')
+            raise KafkaCheckpointSafetyError('Kafka partition mismatch')
         self.parts = [TopicPartition(self.store.identity[3], part) for part in sorted(partitions)]
         low, high = self._bounds()
+        self._last_bounds = (low, high)
         for part in self.parts:
             if not low[part] <= checkpoints[part.partition] <= high[part]:
-                raise ValueError('Kafka checkpoint outside retention')
+                raise KafkaCheckpointSafetyError('Kafka checkpoint outside retention')
         self._check_identity()
         self.consumer.assign(self.parts)
         for part in self.parts:
@@ -247,7 +304,7 @@ class Policy2KafkaConsumer:
         try:
             self._check_identity()
             if set(self.consumer.partitions_for_topic(self.store.identity[3]) or ()) != {p.partition for p in self.parts}:
-                raise ValueError('Kafka partition mismatch')
+                raise KafkaCheckpointSafetyError('Kafka partition mismatch')
             batches = self.consumer.poll(timeout_ms=timeout_ms, max_records=max_records)
             self._check_identity()
             low, high = self._bounds()
@@ -260,6 +317,9 @@ class Policy2KafkaConsumer:
                     self.store.apply_records(part.partition, [(record.offset, record.value) for record in records],
                                              low=low[part], high=high[part])
                     processed += len(records)
+            self._last_bounds = (low, high)
+            if not processed:
+                self.partition_progress()
             return processed
         except BaseException:
             checkpoints = self.store.checkpoints()

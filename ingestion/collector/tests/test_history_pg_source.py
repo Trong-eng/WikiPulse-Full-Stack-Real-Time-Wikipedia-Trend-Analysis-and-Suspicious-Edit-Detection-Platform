@@ -61,6 +61,25 @@ def test_continuation_is_validated_and_resumed():
     assert len(session.calls) == 1
 
 
+
+def test_invalid_kafka_record_lookup_requires_matching_metadata_and_keeps_it_private():
+    from ingestion.collector.app.history_pg_invalid import title_hash
+
+    template = {'type': 'new', 'ns': 0, 'timestamp': '2026-11-27T00:01:00Z', 'pageid': 9}
+    session = Session(Response({'query': {'recentchanges': [
+        {**template, 'rcid': 31, 'revid': 1, 'title': 'PRIVATE title'},
+        {**template, 'rcid': 31, 'revid': 2, 'title': 'Fixture page'},
+        {**template, 'rcid': 32, 'revid': 3, 'title': 'Fixture page'},
+    ]}}))
+    locator = {'rcid': 31, 'kind': 'new', 'namespace': 0, 'title_hash': title_hash('Fixture_page')}
+    client = RecentChangesPageClient(session, clock=lambda: NOW)
+    page = client.fetch_invalid_record('enwiki', START, END, None, locator)
+    assert page['matches'] == [(2, START.timestamp()+60, 'new', 9)]
+    assert page['complete'] and page['missing'] == 0
+    assert 'PRIVATE' not in repr(page) and 'Fixture' not in repr(page)
+    assert session.calls[0][1]['params']['rcprop'] == 'ids|timestamp|title'
+
+
 @pytest.mark.parametrize('start,end', [
     (NOW - timedelta(days=29), END),
     (START, NOW - timedelta(seconds=119)),

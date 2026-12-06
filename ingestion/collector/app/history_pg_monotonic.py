@@ -29,6 +29,15 @@ GUARD_BODY = '''
                 END '''
 
 
+def has_frontier_rc(db):
+    return db.execute("SELECT to_regclass('policy2_frontier_rc_windows') IS NOT NULL").fetchone()[0]
+
+
+def frontier_rc_covers(db, wiki, start, end):
+    return has_frontier_rc(db) and db.execute('SELECT policy2_frontier_rc_covers(%s,%s,%s)',
+                                             (wiki,start,end)).fetchone()[0]
+
+
 def _reader_body(db, schema, *, shadow=False):
     from psycopg import sql
 
@@ -132,7 +141,7 @@ def import_collector_gaps(store, wiki, path, *, source, broker, topic, run_id):
         return sum(store.record_observed_gap(wiki, start, end, cause=cause) for start, end, cause in gaps)
 
 
-def import_collector_ack(store, wiki, path, *, source, broker, topic, run_id):
+def import_collector_ack(store, wiki, path, *, source, broker, topic, run_id, gap_recovery_since=None):
     """Persist one collector observation; it does not authorize T_x advancement."""
     from psycopg.types.json import Jsonb
 
@@ -144,12 +153,24 @@ def import_collector_ack(store, wiki, path, *, source, broker, topic, run_id):
 
     if not isinstance(store, MonotonicCoordinator) or wiki not in {'enwiki', 'viwiki'}:
         raise ValueError('invalid collector ACK import')
-    snapshot = read_current_ack_snapshot(path, source=source, broker=broker, topic=topic, run_id=run_id)
+    snapshot = read_current_ack_snapshot(path, source=source, broker=broker, topic=topic, run_id=run_id,
+                                         gap_recovery_since=gap_recovery_since)
     with store.db.transaction():
         store.initialize()
-        store.db.execute("SELECT pg_advisory_xact_lock(hashtextextended('wikipulse-policy2-ack-init',0))")
+        store.db.execute("SELECT pg_advisory_xact_lock(hashtextextended("
+                         "'wikipulse-policy2-ack-init:' || current_schema(),0))")
         if not store.db.execute('SELECT 1 FROM state WHERE wiki=%s FOR UPDATE', (wiki,)).fetchone():
             raise ValueError('wiki not bootstrapped')
+        if gap_recovery_since is not None:
+            from ingestion.collector.app.history_pg_gap_commit import initialize_recovery_evidence, record_sse_resume
+
+            initialize_recovery_evidence(store.db)
+            store.db.execute('INSERT INTO policy2_gap_recovery_config VALUES(%s,%s) ON CONFLICT DO NOTHING',
+                             (wiki, gap_recovery_since))
+        if store.db.execute("SELECT to_regclass('policy2_gap_recovery_config')").fetchone()[0]:
+            pinned = store.db.execute('SELECT since FROM policy2_gap_recovery_config WHERE wiki=%s', (wiki,)).fetchone()
+            if pinned and pinned[0] != gap_recovery_since:
+                raise ValueError('automatic gap recovery boundary changed')
         store.db.execute('''CREATE TABLE IF NOT EXISTS policy2_collector_ack (
             wiki TEXT PRIMARY KEY REFERENCES state(wiki), observation_id BIGINT NOT NULL,
             status TEXT NOT NULL, epoch TEXT, connected_at TIMESTAMPTZ, marker_at TIMESTAMPTZ,
@@ -185,13 +206,21 @@ def import_collector_ack(store, wiki, path, *, source, broker, topic, run_id):
                                     (wiki,)).fetchone()
         if old_open and old_open != new_open and not any((start, cause) == old_open for start, _, cause in gaps):
             raise ValueError('recorded open gap disappeared or changed')
-        for start, end, cause in gaps:
+        for start, end, cause in sorted(set(gaps) - existing):
             store.record_observed_gap(wiki, start, end, cause=cause)
+        if gap_recovery_since is not None and any(gap.get('resume_vector') for gap in snapshot['gaps']):
+            partitions = {str(part) for part, in store.db.execute(
+                'SELECT partition FROM policy2_kafka_checkpoints WHERE wiki=%s', (wiki,))}
+            for gap, (start, end, _) in zip(snapshot['gaps'], gaps, strict=True):
+                vector = gap.get('resume_vector')
+                if vector and set(vector) == partitions:
+                    record_sse_resume(store.db, wiki, start, end, vector)
         if old_open and old_open != new_open:
             store.db.execute('DELETE FROM policy2_collector_open_gap WHERE wiki=%s', (wiki,))
         if new_open and old_open != new_open:
             state = store.db.execute('SELECT scope_start,tx FROM state WHERE wiki=%s', (wiki,)).fetchone()
-            if new_open[0] < state[1] and state[0] < state[1]:
+            if (new_open[0] < state[1] and state[0] < state[1]
+                    and not frontier_rc_covers(store.db, wiki, max(new_open[0],state[0]), state[1])):
                 store.record_pre_frontier_issue(wiki, max(new_open[0], state[0]), kind='gap_before_tx',
                                                 revision_id=0, source='sse')
             store.db.execute('INSERT INTO policy2_collector_open_gap VALUES(%s,%s,%s)', (wiki, *new_open))
@@ -332,6 +361,9 @@ class MonotonicCoordinator(Coordinator):
                 resolved_check = ('''AND NOT EXISTS (SELECT 1 FROM policy2_shadow_gap_resolutions r
                     WHERE r.wiki=g.wiki AND r.start_time=g.start_time AND r.end_time=g.end_time
                     AND r.resolved_until>=LEAST(g.end_time,s.tx))''' if shadow_resolutions else '')
+                if has_frontier_rc(self.db):
+                    resolved_check += ''' AND NOT policy2_frontier_rc_covers(g.wiki,GREATEST(g.start_time,s.scope_start),
+                                                                            LEAST(g.end_time,s.tx))'''
                 invalid_gap = self.db.execute('''SELECT 1 FROM policy2_observed_gaps g
                     JOIN state s ON s.wiki=g.wiki
                     WHERE g.start_time<s.tx AND g.end_time>s.scope_start AND NOT EXISTS (
@@ -414,7 +446,8 @@ class MonotonicCoordinator(Coordinator):
                 and self.db.execute('''SELECT 1 FROM policy2_shadow_gap_resolutions
                     WHERE wiki=%s AND start_time=%s AND end_time=%s AND resolved_until>=LEAST(%s,%s)''',
                                     (wiki, start, end, end, state[1])).fetchone())
-            if start < state[1] and end > state[0] and not shadow_resolved:
+            if (start < state[1] and end > state[0] and not shadow_resolved
+                    and not frontier_rc_covers(self.db,wiki,max(start,state[0]),min(end,state[1]))):
                 self.record_pre_frontier_issue(wiki, max(start, state[0]), kind='gap_before_tx',
                                                revision_id=0, source='sse')
             if not old:

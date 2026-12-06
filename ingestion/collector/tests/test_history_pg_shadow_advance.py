@@ -19,7 +19,12 @@ KAFKA = ('synthetic-instance', 'AQIDBAUGBwgJCgsMDQ4PEA', 'ERITFBUWFxgZGhscHR4fIA
 
 
 @pytest.fixture
-def context(tmp_path):
+def history_wiki():
+    return 'enwiki'
+
+
+@pytest.fixture
+def context(tmp_path, history_wiki):
     from psycopg import sql
 
     suffix = uuid4().hex
@@ -33,8 +38,8 @@ def context(tmp_path):
             now = datetime.now(timezone.utc)
             tx = now - timedelta(seconds=310)
             db.execute('INSERT INTO state(wiki,scope_start,tx) VALUES(%s,%s,%s)',
-                       ('enwiki', (tx - timedelta(days=1)).timestamp(), tx.timestamp()))
-            Policy2KafkaStore(db, 'enwiki', KAFKA).initialize({0: 10})
+                       (history_wiki, (tx - timedelta(days=1)).timestamp(), tx.timestamp()))
+            Policy2KafkaStore(db, history_wiki, KAFKA).initialize({0: 10})
             path = tmp_path / 'ack.sqlite'
             with LiveObservations(path, **SOURCE, ack_telemetry=True) as log:
                 epoch = log.begin_epoch()
@@ -44,7 +49,7 @@ def context(tmp_path):
                                    ((tx - timedelta(seconds=1)).isoformat(),))
                 log.record_ack_prefix(epoch, 'a' * 32, (now - timedelta(seconds=2)).isoformat(), None,
                                       SimpleNamespace(topic='synthetic', partition=0, offset=9))
-                import_collector_ack(store, 'enwiki', path, **SOURCE)
+                import_collector_ack(store, history_wiki, path, **SOURCE)
             yield db, store, tx.timestamp(), role
         finally:
             db.execute('SET search_path TO public')

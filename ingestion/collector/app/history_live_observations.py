@@ -48,6 +48,15 @@ def validate_observation_transition(previous, current):
         raise ValueError('collector epoch changed without connection observation')
 
 
+def unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate vector partition')
+        result[key] = value
+    return result
+
+
 def read_epoch_snapshot(path, *, source, broker, topic, run_id):
     """Read one identity/epoch snapshot; liveness and source provenance remain unknown."""
     identity = _identity(source, broker, topic, run_id)
@@ -120,7 +129,7 @@ def read_ack_snapshot(path, *, source, broker, topic, run_id):
         raise CheckpointError('observations unavailable') from None
 
 
-def read_current_ack_snapshot(path, *, source, broker, topic, run_id):
+def read_current_ack_snapshot(path, *, source, broker, topic, run_id, gap_recovery_since=None):
     """Read the connection and its latest ACK together; never assert completeness."""
     identity, path = _identity(source, broker, topic, run_id), Path(path)
     if path.is_symlink() or not path.is_file():
@@ -131,14 +140,6 @@ def read_current_ack_snapshot(path, *, source, broker, topic, run_id):
             if stamp.tzinfo is None or stamp.utcoffset() != timedelta(0):
                 raise ValueError('invalid UTC timestamp')
             return stamp
-
-        def unique_pairs(pairs):
-            result = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError('duplicate vector partition')
-                result[key] = value
-            return result
 
         with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
             db.execute('PRAGMA query_only=ON')
@@ -151,11 +152,14 @@ def read_current_ack_snapshot(path, *, source, broker, topic, run_id):
             if len(state) != 1 or state[0][0] != 1 or not _valid_epoch(state[0][1]):
                 raise ValueError('invalid epoch')
             previous, last, connected, pending, gaps = None, None, False, None, []
+            observations = []
             for row in db.execute('SELECT id,kind,observed_at FROM observations ORDER BY id'):
                 stamp = utc(row[2])
                 if row[1] not in LiveObservations.KINDS or (previous is not None and stamp < previous):
                     raise ValueError('invalid observation chronology')
                 previous, last = stamp, row
+                if gap_recovery_since is not None:
+                    observations.append((row[1], stamp))
                 if row[1] == 'sse_connected':
                     if pending is not None:
                         if stamp <= pending['start']:
@@ -169,6 +173,10 @@ def read_current_ack_snapshot(path, *, source, broker, topic, run_id):
                     connected = False
             if last is None:
                 raise ValueError('missing observations')
+            if gap_recovery_since is not None:
+                from ingestion.collector.app.history_sse_recovery import recovery_gaps
+
+                gaps, pending = recovery_gaps(db, observations, gap_recovery_since)
             epoch = state[0][1]
             unknown = {'status': 'unknown', 'observation_id': last[0], 'identity': identity,
                        'gaps': gaps, 'open_gap': pending, 'liveness_proven': False}
@@ -233,37 +241,41 @@ def read_historical_ack_snapshot(path, *, source, broker, topic, run_id, after):
             if interval is None:
                 return None
             start, end, end_kind, next_kind = interval
-            rows = db.execute('SELECT epoch,marker_at,recorded_at,vector FROM ack_prefix '
-                              'WHERE marker_at>=? AND marker_at<? ORDER BY rowid',
-                              (start.strftime('%Y-%m-%dT%H:%M:%S'),
-                               (end + timedelta(seconds=1)).strftime('%Y-%m-%dT%H:%M:%S'))).fetchall()
-            rows = [row for row in rows if start <= utc(row[1]) < end]
+            # The timestamp index bounds the read. Sorting the selected epoch in
+            # Python preserves ledger order without a SQLite temp file on EKS.
+            candidates = db.execute('SELECT rowid,epoch,marker,marker_at,recorded_at,vector FROM ack_prefix '
+                                    'WHERE marker_at>=? AND marker_at<?',
+                                    (start.strftime('%Y-%m-%dT%H:%M:%S'),
+                                     (end + timedelta(seconds=1)).strftime('%Y-%m-%dT%H:%M:%S')))
+            rows = sorted((row for row in candidates if start <= utc(row[3]) < end), key=lambda row: row[0])
             if not rows:
                 return None
-            epochs = {row[0] for row in rows}
-            if len(epochs) != 1 or not _valid_epoch(rows[0][0]) or rows[0][0] is None:
+            epochs = {row[1] for row in rows}
+            if len(epochs) != 1 or not _valid_epoch(rows[0][1]) or rows[0][1] is None:
                 raise ValueError('ambiguous connection epoch')
-            epoch, previous, selected = rows[0][0], None, None
-            for _, marker_text, recorded_text, vector_text in rows:
+            epoch, previous, selected = rows[0][1], None, None
+            for ack_id, _, marker_id, marker_text, recorded_text, vector_text in rows:
                 marker, recorded = utc(marker_text), utc(recorded_text)
-                if (not start <= marker <= recorded < end
+                if (type(ack_id) is not int or ack_id < 1 or not _valid_epoch(marker_id) or marker_id is None
+                        or not start <= marker <= recorded < end
                         or (previous is not None and marker < previous
                             and (marker.microsecond == 0
                                  or marker.replace(microsecond=0) != previous.replace(microsecond=0)))):
                     raise ValueError('invalid acknowledgement chronology')
                 previous = max(previous, marker) if previous is not None else marker
-                selected = (marker_text, recorded_text, vector_text)
+                selected = (ack_id, marker_id, marker_text, recorded_text, vector_text)
             if previous < frontier:
                 return None
-            vector = json.loads(selected[2])
+            vector = json.loads(selected[4], object_pairs_hook=unique_pairs)
             if (type(vector) is not dict or not vector or any(
                     type(key) is not str or not key.isascii() or not key.isdecimal()
                     or str(int(key)) != key or int(key) >= 2**31
                     or type(value) is not int or not 0 <= value < 2**63
                     for key, value in vector.items())):
                 raise ValueError('invalid offsets')
-            return {'epoch': epoch, 'offsets': {int(k): v for k, v in vector.items()},
-                    'marker_at': selected[0], 'recorded_at': selected[1],
+            return {'identity': identity, 'epoch': epoch, 'ack_id': selected[0], 'marker': selected[1],
+                    'offsets': {int(k): v for k, v in vector.items()},
+                    'marker_at': selected[2], 'recorded_at': selected[3],
                     'connected_at': start.isoformat(), 'disconnect_at': end.isoformat(),
                     'disconnect_kind': end_kind,
                     'clean_reconnect': end_kind in {'sse_eof', 'sse_transport_error'}
