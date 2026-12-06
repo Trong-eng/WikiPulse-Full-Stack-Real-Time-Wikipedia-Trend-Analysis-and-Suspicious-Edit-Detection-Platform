@@ -186,8 +186,10 @@ def _follow_window(scope):
     full_context = (end - tx) / 4
     start = max(scope_start, min(tx - full_context, end - timedelta(hours=1)))
     duration = end - start
-    period = "minute" if duration <= timedelta(hours=2) else "hour" if duration <= timedelta(days=14) else "day"
-    return start, end, period
+    for days, period in ((1, "5min"), (6, "15min"), (14, "hour")):
+        if duration <= timedelta(days=days):
+            return start, end, period
+    return start, end, "day"
 
 
 def _continuity_unavailable(result):
@@ -197,6 +199,33 @@ def _continuity_unavailable(result):
                    "trạng thái continuity hoặc số revision đã ghi nhận. Vui lòng thử lại sau.")
     else:
         st.warning(f"**Chưa thể tải dữ liệu continuity**\n\n{result.message or 'Vui lòng thử lại sau.'}")
+
+
+def _group_by(key, peer):
+    labels = {"day": "Nhóm theo ngày", "week": "Nhóm theo tuần", "month": "Nhóm theo tháng"}
+    st.session_state.setdefault(key, st.session_state.get(peer, "day"))
+
+    def sync_period():
+        st.session_state[peer] = st.session_state[key]
+
+    return st.selectbox("Nhóm theo (UTC)", options=tuple(labels), key=key,
+                        format_func=labels.__getitem__, on_change=sync_period)
+
+
+def _custom_window(wiki, lower, upper):
+    start_key, end_key = f"continuity_start_{wiki}", f"continuity_end_{wiki}"
+    start_saved, end_saved = f"{start_key}_saved", f"{end_key}_saved"
+    start_default = max(lower, upper - timedelta(hours=1)).isoformat()
+    st.session_state.setdefault(start_key, st.session_state.get(start_saved, start_default))
+    st.session_state.setdefault(end_key, st.session_state.get(end_saved, upper.isoformat()))
+    left, right = st.columns(2)
+    first = left.text_input("LIVE start UTC (bao gồm)", key=start_key)
+    last = right.text_input("LIVE end UTC (exclusive)", key=end_key)
+    st.session_state[start_saved], st.session_state[end_saved] = first, last
+    start, end = utc(first), utc(last)
+    if not lower <= start < end <= upper:
+        raise ValueError("outside continuity scope")
+    return start, end
 
 
 def _continuity(client, wiki):
@@ -210,6 +239,14 @@ def _continuity(client, wiki):
     if start >= end:
         st.info("Chưa có khoảng LIVE để hiển thị.")
         return
+    custom = st.checkbox("Chọn khoảng thời gian", key="continuity_custom")
+    if custom:
+        period = _group_by("history_live_period", "history_period")
+        try:
+            start, end = _custom_window(wiki, utc(scope.payload["scope_start"]), end)
+        except (ValueError, OverflowError):
+            st.warning("Nhập hai mốc ISO theo UTC, theo thứ tự bắt đầu đến kết thúc, trong phạm vi LIVE.")
+            return
     result = client.get_policy2_revisions(wiki, start=start, end=end, period=period)
     if result.state != "ok":
         _continuity_unavailable(result)
@@ -227,7 +264,11 @@ def _continuity(client, wiki):
     st.subheader("Continuity Timeline")
     st.altair_chart(_timeline_chart(payload["segments"], domain=domain, tx=tx), use_container_width=True)
     st.subheader("Revision quan sát theo thời gian")
-    st.altair_chart(_continuous_chart(rows, domain=domain, tx=tx, segments=payload["segments"]),
+    axis_title = "Khoảng LIVE (UTC)"
+    if not custom:
+        width = {"5min": "5 phút", "15min": "15 phút", "hour": "1 giờ", "day": "1 ngày"}[period]
+        axis_title += f" · {width}/cột"
+    st.altair_chart(_continuous_chart(rows, axis_title=axis_title, domain=domain, tx=tx, segments=payload["segments"]),
                     use_container_width=True)
     st.dataframe(payload["segments"][:2000], hide_index=True, use_container_width=True)
     if len(payload["segments"]) > 2000:
@@ -310,10 +351,6 @@ def _frozen_continuity(client, wiki, period, raw):
 def render(client: APIClient, wiki: str) -> None:
     st.title("Revision History")
     st.write("Theo dõi dữ liệu revision, kiểm tra tính liên tục và xem các bản dữ liệu lịch sử đã được công bố.")
-    period = st.selectbox("Nhóm theo dữ liệu lịch sử (UTC)",
-                          ["day", "week", "month"], key="history_period",
-                          format_func=lambda value: {"day": "Nhóm theo ngày", "week": "Nhóm theo tuần",
-                                                     "month": "Nhóm theo tháng"}[value])
     continuity_tab, publication_tab = st.tabs(["Continuity", "Publication"])
     with continuity_tab:
         frozen = os.environ.get("DASHBOARD_FROZEN_WINDOWS")
@@ -322,8 +359,9 @@ def render(client: APIClient, wiki: str) -> None:
         elif frozen is None:
             _continuity(client, wiki)
         else:
-            _frozen_continuity(client, wiki, period, frozen)
+            _frozen_continuity(client, wiki, st.session_state.get("history_period", "day"), frozen)
     with publication_tab:
+        period = _group_by("history_period", "history_live_period")
         _publication(client, wiki, period)
 
 

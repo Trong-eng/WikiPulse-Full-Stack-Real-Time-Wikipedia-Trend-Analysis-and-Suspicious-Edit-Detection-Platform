@@ -333,7 +333,7 @@ class APIClient:
 
         periods = ("day", "week", "month")
         if policy_version == 2:
-            periods += ("minute", "hour")
+            periods += ("minute", "5min", "15min", "hour")
         try:
             lower, upper = window(start, end)
             if period is not None and period not in periods:

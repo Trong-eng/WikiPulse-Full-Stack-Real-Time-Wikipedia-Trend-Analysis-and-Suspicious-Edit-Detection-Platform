@@ -27,9 +27,11 @@ def continuity_payload(period=None, *, start=START, end=END, wiki="enwiki"):
             {"start": observed_end.isoformat(), "end": end.isoformat(), "status": "gap"},
         ],
     }
-    if period == "minute":
-        step = timedelta(minutes=1)
-        stamp = start.replace(second=0, microsecond=0)
+    subday_minutes = {"minute": 1, "5min": 5, "15min": 15, "hour": 60}
+    if period in subday_minutes:
+        minutes = subday_minutes[period]
+        step = timedelta(minutes=minutes)
+        stamp = start.replace(minute=start.minute // minutes * minutes, second=0, microsecond=0)
         data = []
         while stamp < end:
             lower, upper = max(stamp, start), min(stamp + step, end)
@@ -231,17 +233,27 @@ def test_gap_series_has_no_zero_bar(live_view):
 
 def test_period_and_wiki_query_current_live_source(live_view):
     app = live_view["app"]
+    assert not app.tabs[0].selectbox
+    assert [widget.key for widget in app.tabs[1].selectbox] == ["history_period"]
     app.selectbox(key="history_period").set_value("week").run()
     app.selectbox(key="wiki").set_value("viwiki").run()
     assert not app.exception
     request = next(request for request in reversed(live_view["requests"])
                    if request.url.path.endswith("/continuous-revisions"))
-    assert request.url.params["period"] == "minute" and request.url.params["wiki"] == "viwiki"
-    assert all(widget.key != "continuity_custom" for widget in app.checkbox)
+    assert request.url.params["period"] == "5min" and request.url.params["wiki"] == "viwiki"
+    app.checkbox(key="continuity_custom").check().run()
+    assert app.tabs[0].selectbox(key="history_live_period").value == "week"
+    app.tabs[0].selectbox(key="history_live_period").set_value("month").run()
+    assert app.tabs[1].selectbox(key="history_period").value == "month"
+    request = next(request for request in reversed(live_view["requests"])
+                   if request.url.path.endswith("/continuous-revisions"))
+    assert request.url.params["period"] == "month"
+    app.checkbox(key="continuity_custom").uncheck().run()
+    assert not app.tabs[0].selectbox
     assert any(header.value == "Revision quan sát theo thời gian" for header in app.subheader)
 
 
-@pytest.mark.parametrize("period", ["day", "week", "month", "minute", "hour"])
+@pytest.mark.parametrize("period", ["day", "week", "month", "minute", "5min", "15min", "hour"])
 def test_client_accepts_actual_api_store_and_conflict_fails_closed(tmp_path, monkeypatch, period):
     import json
     import logging
@@ -258,7 +270,7 @@ def test_client_accepts_actual_api_store_and_conflict_fails_closed(tmp_path, mon
     tx = START + timedelta(minutes=20)
     revision = {"revision_id": 1, "event_time": (START + timedelta(minutes=2)).isoformat(), "page_id": 7}
     recent_revision = {"revision_id": 2, "event_time": (tx + timedelta(seconds=30)).isoformat(), "page_id": 7}
-    policy2 = period in {"minute", "hour"}
+    policy2 = period in {"minute", "5min", "15min", "hour"}
     with ContinuityStore(path) as store:
         store.bootstrap("enwiki", START, tx.isoformat(), [revision])
         store.observe("enwiki", [recent_revision], "sse")
